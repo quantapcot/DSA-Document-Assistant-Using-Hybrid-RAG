@@ -1,0 +1,292 @@
+{
+  "baseline_clean": {
+    "head": "0a0eefa3a721fd0ca7b48f58d0644244f6a96bb5",
+    "tracked_diff": [],
+    "relocation": {
+      "ok": false,
+      "checked_count": 161,
+      "missing": [
+        "evaluation/results/generation/controlled_agent/generated_answers.jsonl",
+        "evaluation/results/generation/controlled_agent/packed_contexts_budget.jsonl",
+        "evaluation/results/generation/controlled_agent/packed_contexts_main.jsonl",
+        "evaluation/results/performance/latency_raw.jsonl",
+        "evaluation/results/retrieval/retrieval_rankings.jsonl",
+        "evaluation/results/robustness/controlled/robustness_prepared.jsonl",
+        "evaluation/results/study_features/controlled/study_prepared.json"
+      ],
+      "mismatches": [
+        {
+          "path": "evaluation/results/evidence/knowledge_unit_coverage.jsonl",
+          "expected_sha256": "e7638816b19c675f330d71699321f5e1382efb2086f9150fa5047e07bb776154",
+          "actual_sha256": "c3acb0426d93d32020d022dbe1ca91850f523d5cbace91577c9b7eec8ce242ca"
+        },
+        {
+          "path": "evaluation/results/generation/controlled_agent/answer_judgments.jsonl",
+          "expected_sha256": "b8a5d812e57dde51fde7c9a4044c776f4d1241c0e701d44b0c0892ff39afc025",
+          "actual_sha256": "10148682382ec5ec807990a1fda573fedb9b6cf727781cf7c8bd0a192f8c8d8e"
+        },
+        {
+          "path": "evaluation/results/generation/controlled_agent/context_budget_answers.jsonl",
+          "expected_sha256": "ac8f49bf304aa1c443166f49e574d1a730f762198484e0f8eb3b3447ac3eb9b8",
+          "actual_sha256": "9b3d112068a06f53c5e38bdcced2ce0c3d0baac80dca0d03ed8d0be3fff2911b"
+        },
+        {
+          "path": "evaluation/results/generation/controlled_agent/no_rag_baseline_answers.jsonl",
+          "expected_sha256": "af05fe645fa7834daebb037c7ded95d5424b086be52bd58ee18f2334ffbf19a1",
+          "actual_sha256": "2691f01f7506e39f3352b4c3c345a70e9df4f30fca9f29a1e7b498f7cafc1469"
+        },
+        {
+          "path": "evaluation/results/sensitivity/candidate_pool_rankings.jsonl",
+          "expected_sha256": "d94d82b234e32f88d9178d24d94147622eb27dc43937cb5339791bad550c24a4",
+          "actual_sha256": "598026c51aa24b2d83226603fa3b6a4295657ba07add69442a2314b50b04f45f"
+        }
+      ]
+    },
+    "input_integrity": {
+      "all_verified": false,
+      "git": {
+        "branch": "",
+        "expected_branch": "feat/final-readiness",
+        "head": "0a0eefa3a721fd0ca7b48f58d0644244f6a96bb5",
+        "expected_stage04_checkpoint": "966ecfa415b274680a521cce1a65229d8ac32d40",
+        "stage04_ancestor_ok": true,
+        "main": "0a0eefa3a721fd0ca7b48f58d0644244f6a96bb5",
+        "expected_main": "b84f09450f213b03ad57ef8b388f482ee0f0eaa2",
+        "matches_baseline": false
+      },
+      "stage04_file_count": 52,
+      "missing_required_stage04_files": [
+        "retrieval/retrieval_rankings.jsonl",
+        "performance/latency_raw.jsonl",
+        "generation/generated_answers.jsonl"
+      ],
+      "frozen_checksums": {
+        "evaluation/datasets/questions_40.jsonl": {
+          "exists": true,
+          "sha256": "9047ffa4d6e43784a752ae13f1a6815452c8a52a3dc3fd2b6d44367d1f3623fd",
+          "expected_sha256": null,
+          "matches": true
+        },
+        "evaluation/datasets/source_evidence.jsonl": {
+          "exists": true,
+          "sha256": "53ffa1415b4c9cdac2cedd34746d55d2b3927eba39d657fffa23832b0be2235a",
+          "expected_sha256": null,
+          "matches": true
+        },
+        "evaluation/artifacts/recursive_512_100/chunks.jsonl": {
+          "exists": true,
+          "sha256": "b5f28a74548e7b1ab98d471cd25972293ce829b03993ca6f226374a90daaf3ce",
+          "expected_sha256": "e39811da17d99201e4ad26f54c4a53614a087e76e3e0cb6d031a733862af0649",
+          "matches": false
+        },
+        "evaluation/artifacts/structure_adaptive/chunks.jsonl": {
+          "exists": true,
+          "sha256": "4e5f90e62f46c2bce27134686fa5b9054e690230ae3aabed7f6d5597acd8fb52",
+          "expected_sha256": "81c568275754e35d7323b1e51fc247b885abc873eef4c5caa5c1ec4daa0b5d63",
+          "matches": false
+        }
+      },
+      "local_backups": {}
+    },
+    "stage05": {
+      "logical_figures_expected": 28,
+      "logical_figures_found": 28,
+      "png_passed": 28,
+      "svg_passed": 28,
+      "data_contract_1_to_28_complete": true,
+      "groups_A_to_K_complete": true,
+      "missing_source_artifacts": [],
+      "no_rag_na_preserved": true,
+      "input_integrity_ok": false,
+      "report_validation_ok": true,
+      "report_exists": true
+    },
+    "ac04": {
+      "supplementary_figures_expected": 6,
+      "supplementary_figures_found": 6,
+      "png_passed": 6,
+      "svg_passed": 6,
+      "secret_hits": [],
+      "stage04_stage05_integrity_ok": false,
+      "stage05_28_figures_preserved": true,
+      "report_exists": true,
+      "report_broken_links": [],
+      "report_ok": true
+    },
+    "consolidation": {
+      "consolidated_figures_expected": 10,
+      "consolidated_png_passed": 10,
+      "consolidated_svg_passed": 10,
+      "original_34_figures_verified": true,
+      "data_parity_34_of_34_pass": true,
+      "relocation_manifest_ok": false,
+      "relocated_files_verified": 161,
+      "stage04_frozen_integrity_ok": false,
+      "exact_5_official_reports": true,
+      "actual_reports_in_dir": [
+        "01_environment.md",
+        "02_chunking_indexing.md",
+        "03_dataset_ground_truth.md",
+        "04_system_evaluation.md",
+        "05_final_evaluation.md"
+      ],
+      "report_broken_links": {},
+      "readme_broken_links": []
+    }
+  },
+  "post_fix": {
+    "head": "0a0eefa3a721fd0ca7b48f58d0644244f6a96bb5",
+    "tracked_diff": [
+      "backend/.env.example",
+      "backend/app/api/middleware/observability.py",
+      "backend/app/core/config.py",
+      "backend/app/core/telemetry.py",
+      "backend/app/generation/llm_client.py",
+      "backend/app/generation/rag_engine.py",
+      "backend/app/generation/revision_generator.py",
+      "backend/app/generation/study_planner.py",
+      "backend/app/orchestration/chat_retrieval.py",
+      "backend/app/orchestration/intent_router.py",
+      "backend/app/orchestration/request_flow.py",
+      "backend/app/orchestration/study_evidence.py",
+      "backend/app/schemas/contracts.py",
+      "docs/data_contracts.md",
+      "frontend/api_client.py",
+      "frontend/screens/quiz_ui.py",
+      "tests/integration/test_study_quality_api.py",
+      "tests/unit/test_generation_fixes.py",
+      "tests/unit/test_llm_reliability.py"
+    ],
+    "relocation": {
+      "ok": false,
+      "checked_count": 161,
+      "missing": [
+        "evaluation/results/generation/controlled_agent/generated_answers.jsonl",
+        "evaluation/results/generation/controlled_agent/packed_contexts_budget.jsonl",
+        "evaluation/results/generation/controlled_agent/packed_contexts_main.jsonl",
+        "evaluation/results/performance/latency_raw.jsonl",
+        "evaluation/results/retrieval/retrieval_rankings.jsonl",
+        "evaluation/results/robustness/controlled/robustness_prepared.jsonl",
+        "evaluation/results/study_features/controlled/study_prepared.json"
+      ],
+      "mismatches": [
+        {
+          "path": "evaluation/results/evidence/knowledge_unit_coverage.jsonl",
+          "expected_sha256": "e7638816b19c675f330d71699321f5e1382efb2086f9150fa5047e07bb776154",
+          "actual_sha256": "c3acb0426d93d32020d022dbe1ca91850f523d5cbace91577c9b7eec8ce242ca"
+        },
+        {
+          "path": "evaluation/results/generation/controlled_agent/answer_judgments.jsonl",
+          "expected_sha256": "b8a5d812e57dde51fde7c9a4044c776f4d1241c0e701d44b0c0892ff39afc025",
+          "actual_sha256": "10148682382ec5ec807990a1fda573fedb9b6cf727781cf7c8bd0a192f8c8d8e"
+        },
+        {
+          "path": "evaluation/results/generation/controlled_agent/context_budget_answers.jsonl",
+          "expected_sha256": "ac8f49bf304aa1c443166f49e574d1a730f762198484e0f8eb3b3447ac3eb9b8",
+          "actual_sha256": "9b3d112068a06f53c5e38bdcced2ce0c3d0baac80dca0d03ed8d0be3fff2911b"
+        },
+        {
+          "path": "evaluation/results/generation/controlled_agent/no_rag_baseline_answers.jsonl",
+          "expected_sha256": "af05fe645fa7834daebb037c7ded95d5424b086be52bd58ee18f2334ffbf19a1",
+          "actual_sha256": "2691f01f7506e39f3352b4c3c345a70e9df4f30fca9f29a1e7b498f7cafc1469"
+        },
+        {
+          "path": "evaluation/results/sensitivity/candidate_pool_rankings.jsonl",
+          "expected_sha256": "d94d82b234e32f88d9178d24d94147622eb27dc43937cb5339791bad550c24a4",
+          "actual_sha256": "598026c51aa24b2d83226603fa3b6a4295657ba07add69442a2314b50b04f45f"
+        }
+      ]
+    },
+    "input_integrity": {
+      "all_verified": false,
+      "git": {
+        "branch": "fix/state-2-backend",
+        "expected_branch": "feat/final-readiness",
+        "head": "0a0eefa3a721fd0ca7b48f58d0644244f6a96bb5",
+        "expected_stage04_checkpoint": "966ecfa415b274680a521cce1a65229d8ac32d40",
+        "stage04_ancestor_ok": true,
+        "main": "0a0eefa3a721fd0ca7b48f58d0644244f6a96bb5",
+        "expected_main": "b84f09450f213b03ad57ef8b388f482ee0f0eaa2",
+        "matches_baseline": false
+      },
+      "stage04_file_count": 52,
+      "missing_required_stage04_files": [
+        "retrieval/retrieval_rankings.jsonl",
+        "performance/latency_raw.jsonl",
+        "generation/generated_answers.jsonl"
+      ],
+      "frozen_checksums": {
+        "evaluation/datasets/questions_40.jsonl": {
+          "exists": true,
+          "sha256": "9047ffa4d6e43784a752ae13f1a6815452c8a52a3dc3fd2b6d44367d1f3623fd",
+          "expected_sha256": null,
+          "matches": true
+        },
+        "evaluation/datasets/source_evidence.jsonl": {
+          "exists": true,
+          "sha256": "53ffa1415b4c9cdac2cedd34746d55d2b3927eba39d657fffa23832b0be2235a",
+          "expected_sha256": null,
+          "matches": true
+        },
+        "evaluation/artifacts/recursive_512_100/chunks.jsonl": {
+          "exists": true,
+          "sha256": "b5f28a74548e7b1ab98d471cd25972293ce829b03993ca6f226374a90daaf3ce",
+          "expected_sha256": "e39811da17d99201e4ad26f54c4a53614a087e76e3e0cb6d031a733862af0649",
+          "matches": false
+        },
+        "evaluation/artifacts/structure_adaptive/chunks.jsonl": {
+          "exists": true,
+          "sha256": "4e5f90e62f46c2bce27134686fa5b9054e690230ae3aabed7f6d5597acd8fb52",
+          "expected_sha256": "81c568275754e35d7323b1e51fc247b885abc873eef4c5caa5c1ec4daa0b5d63",
+          "matches": false
+        }
+      },
+      "local_backups": {}
+    },
+    "stage05": {
+      "logical_figures_expected": 28,
+      "logical_figures_found": 28,
+      "png_passed": 28,
+      "svg_passed": 28,
+      "data_contract_1_to_28_complete": true,
+      "groups_A_to_K_complete": true,
+      "missing_source_artifacts": [],
+      "no_rag_na_preserved": true,
+      "input_integrity_ok": false,
+      "report_validation_ok": true,
+      "report_exists": true
+    },
+    "ac04": {
+      "supplementary_figures_expected": 6,
+      "supplementary_figures_found": 6,
+      "png_passed": 6,
+      "svg_passed": 6,
+      "secret_hits": [],
+      "stage04_stage05_integrity_ok": false,
+      "stage05_28_figures_preserved": true,
+      "report_exists": true,
+      "report_broken_links": [],
+      "report_ok": true
+    },
+    "consolidation": {
+      "consolidated_figures_expected": 10,
+      "consolidated_png_passed": 10,
+      "consolidated_svg_passed": 10,
+      "original_34_figures_verified": true,
+      "data_parity_34_of_34_pass": true,
+      "relocation_manifest_ok": false,
+      "relocated_files_verified": 161,
+      "stage04_frozen_integrity_ok": false,
+      "exact_5_official_reports": true,
+      "actual_reports_in_dir": [
+        "01_environment.md",
+        "02_chunking_indexing.md",
+        "03_dataset_ground_truth.md",
+        "04_system_evaluation.md",
+        "05_final_evaluation.md"
+      ],
+      "report_broken_links": {},
+      "readme_broken_links": []
+    }
+  }
+}

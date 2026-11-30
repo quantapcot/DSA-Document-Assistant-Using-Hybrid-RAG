@@ -1,0 +1,27 @@
+....F................................................................... [ 62%]
+...........................................                              [100%]
+================================== FAILURES ===================================
+_ test_length_error_follows_response_format_contract[response_format4-truncated_json] _
+tests\integration\test_state2_contracts_api.py:39: in test_length_error_follows_response_format_contract
+    llm_client.generate_answer("system", "user", response_format=response_format, raise_errors=True)
+backend\app\generation\llm_client.py:142: in generate_answer
+    estimated_prompt = estimate_tokens(payload, response_format)
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+backend\app\generation\provider_budget.py:24: in estimate_tokens
+    len(json.dumps(response_format, ensure_ascii=False).encode("utf-8")) if response_format else 0
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Program Files\Python313\Lib\json\__init__.py:242: in dumps
+    **kw).encode(obj)
+          ^^^^^^^^^^^
+C:\Program Files\Python313\Lib\json\encoder.py:202: in encode
+    chunks = self.iterencode(o, _one_shot=True)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Program Files\Python313\Lib\json\encoder.py:263: in iterencode
+    return _iterencode(o, 0)
+           ^^^^^^^^^^^^^^^^^
+C:\Program Files\Python313\Lib\json\encoder.py:182: in default
+    raise TypeError(f'Object of type {o.__class__.__name__} '
+E   TypeError: Object of type mappingproxy is not JSON serializable
+=========================== short test summary info ===========================
+FAILED tests/integration/test_state2_contracts_api.py::test_length_error_follows_response_format_contract[response_format4-truncated_json]
+1 failed, 114 passed in 3.66s

@@ -20,6 +20,10 @@ class Settings(BaseSettings):
     GROQ_API_KEY: SecretStr | None = None
     GROQ_BASE_URL: str = "https://api.groq.com/openai/v1"
     GROQ_MODEL: str = "openai/gpt-oss-120b"
+    # Set these to verified account/model limits. Zero means unconfigured.
+    GROQ_REQUESTS_PER_MINUTE: int = Field(0, ge=0)
+    GROQ_TOKENS_PER_MINUTE: int = Field(0, ge=0)
+    GROQ_REQUESTS_PER_DAY: int = Field(0, ge=0)
     LLM_CHAT_TIMEOUT: float = Field(30, gt=0, le=300)
     LLM_QUIZ_GENERATION_TIMEOUT: float = Field(90, gt=0, le=300)
     LLM_QUIZ_VERIFICATION_TIMEOUT: float = Field(40, gt=0, le=300)

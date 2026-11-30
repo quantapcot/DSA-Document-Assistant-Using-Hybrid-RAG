@@ -178,6 +178,7 @@ def generate_roadmap(topic, evidence, *, has_documents=False):
                 break
 
     completed, fingerprints, items, skipped = set(), set(), [], []
+    missing_prerequisites = False
     for entry in ordered:
         draft = contents.get(entry.id)
         if draft is None:
@@ -190,6 +191,7 @@ def generate_roadmap(topic, evidence, *, has_documents=False):
             continue
         fingerprints.add(fingerprint)
         prerequisites = [parent for parent in graph[entry.id] if parent in completed]
+        missing_prerequisites |= len(prerequisites) != len(graph[entry.id])
         items.append(RoadmapItem(id=entry.id, title=entry.title, prerequisites=prerequisites,
                                  **draft.model_dump(exclude={"topic_id"})))
         completed.add(entry.id)
@@ -201,6 +203,8 @@ def generate_roadmap(topic, evidence, *, has_documents=False):
         return RoadmapResponse(query=topic, answer=ERROR_MESSAGES[code], confidence_score=0.0,
                                generation_mode="unavailable", generation_error=code, uncovered_topics=skipped)
     warnings = []
+    if missing_prerequisites:
+        warnings.append("Một số kiến thức tiên quyết chưa được xác minh; xem các mục chưa được bao phủ.")
     if skipped:
         warnings.append("Một số mục chưa có nội dung được xác minh hoặc vượt giới hạn nguồn.")
     if error_code:

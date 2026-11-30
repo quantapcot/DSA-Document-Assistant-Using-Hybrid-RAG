@@ -1,0 +1,15 @@
+5	0	backend/.env.example
+1	0	backend/app/api/middleware/observability.py
+4	0	backend/app/core/config.py
+1	0	backend/app/core/telemetry.py
+49	3	backend/app/generation/llm_client.py
+29	7	backend/app/generation/rag_engine.py
+4	0	backend/app/generation/revision_generator.py
+5	0	backend/app/generation/study_planner.py
+26	4	backend/app/orchestration/chat_retrieval.py
+95	5	backend/app/orchestration/intent_router.py
+5	2	backend/app/orchestration/request_flow.py
+55	1	backend/app/orchestration/study_evidence.py
+86	0	tests/integration/test_study_quality_api.py
+1	1	tests/unit/test_generation_fixes.py
+3	2	tests/unit/test_llm_reliability.py

@@ -1,0 +1,31 @@
+git : warning: could not open directory 'data/runtime/pytest_all_tmp/': Permission denied
+At line:2 char:618
++ ... ff --check; git status --short --untracked-files=normal *> state2-han ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (warning: could ...rmission denied:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+
+warning: could not open directory 'data/runtime/pytest_p0_tmp/': Permission denied
+ M backend/.env.example
+ M backend/app/api/middleware/observability.py
+ M backend/app/core/config.py
+ M backend/app/core/telemetry.py
+ M backend/app/generation/llm_client.py
+ M backend/app/generation/rag_engine.py
+ M backend/app/generation/revision_generator.py
+ M backend/app/generation/study_planner.py
+ M backend/app/orchestration/chat_retrieval.py
+ M backend/app/orchestration/intent_router.py
+ M backend/app/orchestration/request_flow.py
+ M backend/app/orchestration/study_evidence.py
+ M tests/integration/test_study_quality_api.py
+ M tests/unit/test_generation_fixes.py
+ M tests/unit/test_llm_reliability.py
+?? .vscode/settings.json
+?? apply_mvp_v2_p0_fixes.py
+?? backend/app/generation/provider_budget.py
+?? docs/plans/STATE_2_BACKEND_FIXING.md
+?? state2-handover/
+?? tests/unit/test_state2_backend.py
+?? tests/unit/test_state2_llm.py
+?? tests/unit/test_state2_quota.py

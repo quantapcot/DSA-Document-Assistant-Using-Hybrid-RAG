@@ -1,0 +1,28 @@
+.venv/state2/Scripts/python.exe : WARNING: Retrying (Retry(total=4, connect=None, read=None, redirect=None,
+status=None)) after connection broken by 'NewConnectionError('<pip._vendor.urllib3.connection.HTTPSConnection object
+at 0x0000029D23EC9400>: Failed to establish a new connection: [WinError 10013] An attempt was made to access a socket
+in a way forbidden by its access permissions')': /simple/pytest/
+At line:2 char:30
++ ... env/state2; .venv/state2/Scripts/python.exe -m pip install -r require ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (WARNING: Retryi.../simple/pytest/:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+
+WARNING: Retrying (Retry(total=3, connect=None, read=None, redirect=None, status=None)) after connection broken by
+'NewConnectionError('<pip._vendor.urllib3.connection.HTTPSConnection object at 0x0000029D23CB1BD0>: Failed to
+establish a new connection: [WinError 10013] An attempt was made to access a socket in a way forbidden by its access
+permissions')': /simple/pytest/
+WARNING: Retrying (Retry(total=2, connect=None, read=None, redirect=None, status=None)) after connection broken by
+'NewConnectionError('<pip._vendor.urllib3.connection.HTTPSConnection object at 0x0000029D23CB1D10>: Failed to
+establish a new connection: [WinError 10013] An attempt was made to access a socket in a way forbidden by its access
+permissions')': /simple/pytest/
+WARNING: Retrying (Retry(total=1, connect=None, read=None, redirect=None, status=None)) after connection broken by
+'NewConnectionError('<pip._vendor.urllib3.connection.HTTPSConnection object at 0x0000029D23CB1E50>: Failed to
+establish a new connection: [WinError 10013] An attempt was made to access a socket in a way forbidden by its access
+permissions')': /simple/pytest/
+WARNING: Retrying (Retry(total=0, connect=None, read=None, redirect=None, status=None)) after connection broken by
+'NewConnectionError('<pip._vendor.urllib3.connection.HTTPSConnection object at 0x0000029D23CB1F90>: Failed to
+establish a new connection: [WinError 10013] An attempt was made to access a socket in a way forbidden by its access
+permissions')': /simple/pytest/
+ERROR: Could not find a version that satisfies the requirement pytest (from versions: none)
+ERROR: No matching distribution found for pytest

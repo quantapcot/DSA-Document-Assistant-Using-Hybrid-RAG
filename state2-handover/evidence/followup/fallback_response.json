@@ -1,0 +1,23 @@
+{
+  "mode": "mocked_sdk_public_fixture_not_live",
+  "http_status": 200,
+  "sdk_calls": 1,
+  "unchecked_partial_discarded": true,
+  "response": {
+    "query": "BFS",
+    "answer": "**[1]** BFS uses a queue to visit graph vertices layer by layer from the start vertex.",
+    "citations": [
+      {
+        "filename": "bfs.pdf",
+        "page": 7,
+        "section": "Nội dung tài liệu DSA",
+        "snippet": "BFS uses a queue to visit graph vertices layer by layer from the start vertex.",
+        "label": 1
+      }
+    ],
+    "confidence_score": 0.945,
+    "is_safe": true,
+    "generation_mode": "extractive",
+    "generation_error": "truncated_text"
+  }
+}

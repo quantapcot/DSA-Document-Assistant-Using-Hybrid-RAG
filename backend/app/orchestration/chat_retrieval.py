@@ -1,5 +1,6 @@
 """Execute a bounded Chat plan and keep evidence coverage per subject."""
 from dataclasses import dataclass
+from collections import Counter
 import logging
 import re
 
@@ -31,6 +32,7 @@ class ChatEvidence:
     reason: str | None
     calls: int
     workspace_empty: bool = False
+    missing_facets: tuple[str, ...] = ()
 
 
 def _contains(text, aliases):
@@ -63,10 +65,10 @@ def _anchors(item: dict, target: SearchTarget, plan: ChatQueryPlan) -> bool:
         return False
     if target.name == "Graph" and not _GRAPH_CONTEXT.search(body):
         return False
-    if plan.complexity and not (_COMPLEXITY.search(body) or _COMPLEXITY.search(raw)):
+    if plan.complexity and not (_COMPLEXITY.search(body) or _COMPLEXITY.search(raw) or _FACT.search(body)):
         return False
     # A contents page can name both algorithms without teaching either one.
-    if plan.intent == "comparison" and _TOC.match(body) and not _FACT.search(body):
+    if _TOC.match(body) and not _FACT.search(body):
         return False
     return True
 
@@ -111,6 +113,7 @@ async def retrieve_chat_evidence(plan: ChatQueryPlan, retrieve, workspace, corpu
     groups, attempted = {}, set()
     had_hits = had_anchors = False
     best_score = None
+    trace = Counter()
 
     async def search(target, query):
         nonlocal had_hits, had_anchors, best_score
@@ -119,18 +122,27 @@ async def retrieve_chat_evidence(plan: ChatQueryPlan, retrieve, workspace, corpu
             return []
         attempted.add(normalized)
         hits, method = await retrieve(query)
+        trace["initial_hits"] += len(hits)
         accepted = []
         for hit in hits:
             if hit.get("workspace_id", workspace) != workspace or hit.get("corpus_id", corpus) != corpus:
+                trace["scope_rejected"] += 1
                 continue
+            trace["scoped_hits"] += 1
             had_hits = True
             if (score := evidence_score(hit)) is not None:
                 best_score = score if best_score is None else max(best_score, score)
-            if not hit.get("filename") or not _anchors(hit, target, plan):
+            if not hit.get("filename") or not isinstance(hit.get("text"), str) or not hit["text"].strip():
+                trace["metadata_rejected"] += 1
+                continue
+            if not _anchors(hit, target, plan):
+                trace["anchor_rejected"] += 1
                 continue
             had_anchors = True
             if _confirmed(hit, target, plan, method):
                 accepted.append({**hit, "retrieval_method": method})
+            else:
+                trace["score_rejected"] += 1
         return accepted
 
     for target in plan.targets:
@@ -144,6 +156,8 @@ async def retrieve_chat_evidence(plan: ChatQueryPlan, retrieve, workspace, corpu
             groups[target.name] = await search(target, target.query)
 
     passages = _pack(groups)
+    trace["accepted_hits"] = sum(map(len, groups.values()))
+    trace["duplicates"] = trace["accepted_hits"] - len({_key(item) for group in groups.values() for item in group})
     covered = {}
     for name, candidates in groups.items():
         ids = {_key(item) for item in candidates}
@@ -158,4 +172,12 @@ async def retrieve_chat_evidence(plan: ChatQueryPlan, retrieve, workspace, corpu
         reason = "weak_evidence" if had_anchors else "off_topic" if had_hits else "no_results"
     logger.info("chat retrieval intent=%s searches=%d passages=%d covered=%d missing=%d reason=%s best_score=%s",
                 plan.intent, len(attempted), len(passages), len(covered), len(missing), reason, best_score)
-    return ChatEvidence(passages, covered, missing, plan.unsearched, reason, len(attempted))
+    logger.info("chat evidence trace=%s labels=%s", dict(trace), list(covered.values()))
+    missing_facets = tuple(
+        f"độ phức tạp của {name}" for name, labels in covered.items()
+        if plan.complexity and not any(_COMPLEXITY.search(passages[label - 1]["text"])
+                                      or _COMPLEXITY.search(match_text(passages[label - 1]["text"]))
+                                      for label in labels)
+    )
+    return ChatEvidence(passages, covered, missing, plan.unsearched, reason, len(attempted),
+                        missing_facets=missing_facets)

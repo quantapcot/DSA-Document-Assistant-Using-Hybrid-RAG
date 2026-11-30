@@ -15,6 +15,7 @@ _GENERATION_MESSAGES = {
     "not_configured": "Chưa cấu hình kết nối LLM.",
     "invalid_json": "LLM trả về JSON không hợp lệ.",
     "truncated_json": "Phản hồi LLM bị cắt trước khi hoàn tất.",
+    "truncated_text": "Văn bản LLM bị cắt trước khi hoàn tất; đang hiển thị trích đoạn có nguồn.",
     "invalid_output": "Đầu ra LLM không vượt qua kiểm tra nội dung.",
     "provider": "Không nhận được kết quả từ nhà cung cấp LLM.",
 }

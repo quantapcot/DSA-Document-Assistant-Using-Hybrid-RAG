@@ -1,0 +1,16 @@
+*** Begin Patch
+*** Update File: backend/app/generation/llm_client.py
+@@
+     "truncated_json": "Phản hồi Groq bị cắt trước khi hoàn tất.",
++    "truncated_text": "Văn bản Groq bị cắt trước khi hoàn tất.",
+@@
+         if getattr(choice, "finish_reason", None) == "length":
+-            raise LLMError("truncated_json")
++            structured = response_format is not None and response_format.get("type") in {"json_object", "json_schema"}
++            raise LLMError("truncated_json" if structured else "truncated_text")
+*** Update File: frontend/api_client.py
+@@
+     "truncated_json": "Phản hồi LLM bị cắt trước khi hoàn tất.",
++    "truncated_text": "Văn bản LLM bị cắt trước khi hoàn tất; đang hiển thị trích đoạn có nguồn.",
+
+*** End Patch

@@ -17,9 +17,6 @@ def render_quiz_ui(workspace_id="default-workspace", corpus_id="user-uploads", *
         if not topic.strip():
             st.warning("Nhập chủ đề cần luyện tập.")
             return
-        if any(separator in topic for separator in ",;，；"):
-            st.warning("Mỗi bài Quiz chỉ nhận một chủ đề. Bỏ dấu phẩy hoặc chấm phẩy.")
-            return
         with st.spinner("Đang tạo câu hỏi từ tài liệu…"):
             ok, data = create_quiz(topic.strip(), count, workspace_id, corpus_id, token=token)
         version = st.session_state.get(scope_key, (0, None))[0] + 1

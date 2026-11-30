@@ -1,0 +1,24 @@
+{
+  "max_provider_calls": 1,
+  "max_completion_tokens": 128,
+  "timeout_seconds": 15,
+  "model": "openai/gpt-oss-120b",
+  "status": "PROVIDER_AVAILABLE",
+  "sdk_call_attempts": 1,
+  "provider_response_received": true,
+  "http_status": 200,
+  "rate_limit_headers": {
+    "x-ratelimit-limit-requests": "1000",
+    "x-ratelimit-limit-tokens": "8000",
+    "x-ratelimit-remaining-requests": "999",
+    "x-ratelimit-remaining-tokens": "7796",
+    "x-ratelimit-reset-requests": "1m26.4s",
+    "x-ratelimit-reset-tokens": "1.529s"
+  },
+  "finish_reason": "stop",
+  "usage": {
+    "prompt_tokens": 76,
+    "completion_tokens": 24,
+    "total_tokens": 100
+  }
+}

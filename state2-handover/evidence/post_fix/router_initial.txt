@@ -1,0 +1,114 @@
+.......F..F.F...........................FFFFFFFFFFFFFF                   [100%]
+================================== FAILURES ===================================
+_ test_chat_query_intents_and_targets[Compare AVL, BST and splay tree-comparison-names7] _
+tests\unit\test_chat_retrieval.py:26: in test_chat_query_intents_and_targets
+    assert [target.name for target in plan.targets] == names
+E   AssertionError: assert ['AVL', 'Bina...Tree', 'Tree'] == ['AVL', 'Bina... 'splay tree']
+E
+E     At index 2 diff: 'Tree' != 'splay tree'
+E     Use -v to get more diff
+_ test_chat_query_intents_and_targets[What is a splay tree?-explanation-names10] _
+tests\unit\test_chat_retrieval.py:26: in test_chat_query_intents_and_targets
+    assert [target.name for target in plan.targets] == names
+E   AssertionError: assert ['Tree'] == ['splay tree']
+E
+E     At index 0 diff: 'Tree' != 'splay tree'
+E     Use -v to get more diff
+______ test_comparison_plan_bounds_searches_and_tracks_remaining_targets ______
+tests\unit\test_chat_retrieval.py:38: in test_comparison_plan_bounds_searches_and_tracks_remaining_targets
+    assert plan.unsearched == ("red black tree",)
+E   AssertionError: assert ('Red Black Tree',) == ('red black tree',)
+E
+E     At index 0 diff: 'Red Black Tree' != 'red black tree'
+E     Use -v to get more diff
+___ test_natural_question_keeps_grounded_passage_and_rejects_scope_and_toc ____
+tests\unit\test_state2_backend.py:53: in test_natural_question_keeps_grounded_passage_and_rejects_scope_and_toc
+    assert [hit["filename"] for hit in context.passages] == ["own.pdf"]
+E   AssertionError: assert ['own.pdf', 'toc.pdf'] == ['own.pdf']
+E
+E     Left contains one more item: 'toc.pdf'
+E     Use -v to get more diff
+_ test_original_quiz_topic_groups_are_body_grounded[Array & Linked List-A linked list stores nodes linked by pointers.-A stack uses LIFO ordering.] _
+tests\unit\test_state2_backend.py:69: in test_original_quiz_topic_groups_are_body_grounded
+    assert matches({"text": positive})
+E   AssertionError: assert False
+E    +  where False = <function quiz_topic_filter.<locals>.<lambda> at 0x00000184DBD41DA0>({'text': 'A linked list stores nodes linked by pointers.'})
+_ test_original_quiz_topic_groups_are_body_grounded[Stack & Queue-A queue uses FIFO ordering for enqueue and dequeue.-A hash table resolves collisions.] _
+tests\unit\test_state2_backend.py:69: in test_original_quiz_topic_groups_are_body_grounded
+    assert matches({"text": positive})
+E   AssertionError: assert False
+E    +  where False = <function quiz_topic_filter.<locals>.<lambda> at 0x00000184DBD40EA0>({'text': 'A queue uses FIFO ordering for enqueue and dequeue.'})
+_ test_original_quiz_topic_groups_are_body_grounded[Tree and BST & AVL-An AVL tree uses rotations to maintain balanced height.-Binary search divides a sorted array.] _
+tests\unit\test_state2_backend.py:69: in test_original_quiz_topic_groups_are_body_grounded
+    assert matches({"text": positive})
+E   AssertionError: assert False
+E    +  where False = <function quiz_topic_filter.<locals>.<lambda> at 0x00000184DBD42160>({'text': 'An AVL tree uses rotations to maintain balanced height.'})
+_ test_original_quiz_topic_groups_are_body_grounded[Graph Algorithms-BFS uses a queue to traverse vertices.-A paragraph contains multiple sentences.] _
+tests\unit\test_state2_backend.py:69: in test_original_quiz_topic_groups_are_body_grounded
+    assert matches({"text": positive})
+E   AssertionError: assert False
+E    +  where False = <function quiz_topic_filter.<locals>.<lambda> at 0x00000184DBD407C0>({'text': 'BFS uses a queue to traverse vertices.'})
+_ test_original_quiz_topic_groups_are_body_grounded[Searching & Sorting-Merge sort merges sorted halves.-A binary search tree stores keys in nodes.] _
+tests\unit\test_state2_backend.py:69: in test_original_quiz_topic_groups_are_body_grounded
+    assert matches({"text": positive})
+E   AssertionError: assert False
+E    +  where False = <function quiz_topic_filter.<locals>.<lambda> at 0x00000184DBD437E0>({'text': 'Merge sort merges sorted halves.'})
+_ test_original_quiz_topic_groups_are_body_grounded[Time & Space Complexity-Space complexity measures auxiliary memory usage.-Memory contains the program data.] _
+tests\unit\test_state2_backend.py:69: in test_original_quiz_topic_groups_are_body_grounded
+    assert matches({"text": positive})
+E   AssertionError: assert False
+E    +  where False = <function quiz_topic_filter.<locals>.<lambda> at 0x00000184DBD40180>({'text': 'Space complexity measures auxiliary memory usage.'})
+_ test_original_quiz_topic_groups_are_body_grounded[Hashing-A hash table resolves collisions using chaining.-An array stores elements contiguously.] _
+tests\unit\test_state2_backend.py:69: in test_original_quiz_topic_groups_are_body_grounded
+    assert matches({"text": positive})
+E   AssertionError: assert False
+E    +  where False = <function quiz_topic_filter.<locals>.<lambda> at 0x00000184DBD402C0>({'text': 'A hash table resolves collisions using chaining.'})
+_ test_original_quiz_topic_groups_are_body_grounded[Algorithm Design Techniques-Dynamic programming reuses overlapping subproblems.-A queue uses FIFO ordering.] _
+tests\unit\test_state2_backend.py:69: in test_original_quiz_topic_groups_are_body_grounded
+    assert matches({"text": positive})
+E   AssertionError: assert False
+E    +  where False = <function quiz_topic_filter.<locals>.<lambda> at 0x00000184DBD40E00>({'text': 'Dynamic programming reuses overlapping subproblems.'})
+_ test_original_roadmap_goals_match_inventory_and_catalog[goal0-A queue uses FIFO ordering to process pending requests.-A hash table resolves collisions using chaining.] _
+tests\unit\test_state2_backend.py:91: in test_original_roadmap_goals_match_inventory_and_catalog
+    assert matches(positive) and not matches(negative)
+E   AssertionError: assert (False)
+E    +  where False = <function roadmap_topic_filter.<locals>.matches at 0x00000184DBD43740>('A queue uses FIFO ordering to process pending requests.')
+_ test_original_roadmap_goals_match_inventory_and_catalog[\xd4n thi gi\u1eefa k\u1ef3 chuy\xean \u0111\u1ec1 C\xe2y (Binary Tree, BST, AVL, Heap) t\u1eeb c\u01a1 b\u1ea3n \u0111\u1ebfn n\xe2ng cao-An AVL tree is a balanced binary search tree using rotations.-Binary search divides a sorted array into halves.] _
+tests\unit\test_state2_backend.py:91: in test_original_roadmap_goals_match_inventory_and_catalog
+    assert matches(positive) and not matches(negative)
+E   AssertionError: assert (False)
+E    +  where False = <function roadmap_topic_filter.<locals>.matches at 0x00000184DBD42520>('An AVL tree is a balanced binary search tree using rotations.')
+_ test_original_roadmap_goals_match_inventory_and_catalog[L\u1ed9 tr\xecnh chinh ph\u1ee5c c\xe1c thu\u1eadt to\xe1n \u0110\u1ed3 th\u1ecb (Bi\u1ec3u di\u1ec5n \u0111\u1ed3 th\u1ecb, BFS, DFS, \u0110\u01b0\u1eddng \u0111i ng\u1eafn nh\u1ea5t)-BFS uses a queue to visit vertices layer by layer.-An array stores elements in contiguous memory locations.] _
+tests\unit\test_state2_backend.py:91: in test_original_roadmap_goals_match_inventory_and_catalog
+    assert matches(positive) and not matches(negative)
+E   AssertionError: assert (False)
+E    +  where False = <function roadmap_topic_filter.<locals>.matches at 0x00000184DBD42A20>('BFS uses a queue to visit vertices layer by layer.')
+_ test_original_roadmap_goals_match_inventory_and_catalog[\xd4n thi cu\u1ed1i k\u1ef3 chuy\xean \u0111\u1ec1 S\u1eafp x\u1ebfp, \u0110\u1ed9 ph\u1ee9c t\u1ea1p v\xe0 Quy ho\u1ea1ch \u0111\u1ed9ng-Dynamic programming stores solutions to overlapping subproblems.-A linked list stores nodes connected by pointers.] _
+tests\unit\test_state2_backend.py:91: in test_original_roadmap_goals_match_inventory_and_catalog
+    assert matches(positive) and not matches(negative)
+E   AssertionError: assert (False)
+E    +  where False = <function roadmap_topic_filter.<locals>.matches at 0x00000184DBD437E0>('Dynamic programming stores solutions to overlapping subproblems.')
+____________ test_roadmap_specific_bst_goal_excludes_binary_search ____________
+tests\unit\test_state2_backend.py:101: in test_roadmap_specific_bst_goal_excludes_binary_search
+    assert matches("A binary search tree contains ordered keys in its nodes.")
+E   AssertionError: assert False
+E    +  where False = <function roadmap_topic_filter.<locals>.matches at 0x00000184DBD42FC0>('A binary search tree contains ordered keys in its nodes.')
+=========================== short test summary info ===========================
+FAILED tests/unit/test_chat_retrieval.py::test_chat_query_intents_and_targets[Compare AVL, BST and splay tree-comparison-names7]
+FAILED tests/unit/test_chat_retrieval.py::test_chat_query_intents_and_targets[What is a splay tree?-explanation-names10]
+FAILED tests/unit/test_chat_retrieval.py::test_comparison_plan_bounds_searches_and_tracks_remaining_targets
+FAILED tests/unit/test_state2_backend.py::test_natural_question_keeps_grounded_passage_and_rejects_scope_and_toc
+FAILED tests/unit/test_state2_backend.py::test_original_quiz_topic_groups_are_body_grounded[Array & Linked List-A linked list stores nodes linked by pointers.-A stack uses LIFO ordering.]
+FAILED tests/unit/test_state2_backend.py::test_original_quiz_topic_groups_are_body_grounded[Stack & Queue-A queue uses FIFO ordering for enqueue and dequeue.-A hash table resolves collisions.]
+FAILED tests/unit/test_state2_backend.py::test_original_quiz_topic_groups_are_body_grounded[Tree and BST & AVL-An AVL tree uses rotations to maintain balanced height.-Binary search divides a sorted array.]
+FAILED tests/unit/test_state2_backend.py::test_original_quiz_topic_groups_are_body_grounded[Graph Algorithms-BFS uses a queue to traverse vertices.-A paragraph contains multiple sentences.]
+FAILED tests/unit/test_state2_backend.py::test_original_quiz_topic_groups_are_body_grounded[Searching & Sorting-Merge sort merges sorted halves.-A binary search tree stores keys in nodes.]
+FAILED tests/unit/test_state2_backend.py::test_original_quiz_topic_groups_are_body_grounded[Time & Space Complexity-Space complexity measures auxiliary memory usage.-Memory contains the program data.]
+FAILED tests/unit/test_state2_backend.py::test_original_quiz_topic_groups_are_body_grounded[Hashing-A hash table resolves collisions using chaining.-An array stores elements contiguously.]
+FAILED tests/unit/test_state2_backend.py::test_original_quiz_topic_groups_are_body_grounded[Algorithm Design Techniques-Dynamic programming reuses overlapping subproblems.-A queue uses FIFO ordering.]
+FAILED tests/unit/test_state2_backend.py::test_original_roadmap_goals_match_inventory_and_catalog[goal0-A queue uses FIFO ordering to process pending requests.-A hash table resolves collisions using chaining.]
+FAILED tests/unit/test_state2_backend.py::test_original_roadmap_goals_match_inventory_and_catalog[\xd4n thi gi\u1eefa k\u1ef3 chuy\xean \u0111\u1ec1 C\xe2y (Binary Tree, BST, AVL, Heap) t\u1eeb c\u01a1 b\u1ea3n \u0111\u1ebfn n\xe2ng cao-An AVL tree is a balanced binary search tree using rotations.-Binary search divides a sorted array into halves.]
+FAILED tests/unit/test_state2_backend.py::test_original_roadmap_goals_match_inventory_and_catalog[L\u1ed9 tr\xecnh chinh ph\u1ee5c c\xe1c thu\u1eadt to\xe1n \u0110\u1ed3 th\u1ecb (Bi\u1ec3u di\u1ec5n \u0111\u1ed3 th\u1ecb, BFS, DFS, \u0110\u01b0\u1eddng \u0111i ng\u1eafn nh\u1ea5t)-BFS uses a queue to visit vertices layer by layer.-An array stores elements in contiguous memory locations.]
+FAILED tests/unit/test_state2_backend.py::test_original_roadmap_goals_match_inventory_and_catalog[\xd4n thi cu\u1ed1i k\u1ef3 chuy\xean \u0111\u1ec1 S\u1eafp x\u1ebfp, \u0110\u1ed9 ph\u1ee9c t\u1ea1p v\xe0 Quy ho\u1ea1ch \u0111\u1ed9ng-Dynamic programming stores solutions to overlapping subproblems.-A linked list stores nodes connected by pointers.]
+FAILED tests/unit/test_state2_backend.py::test_roadmap_specific_bst_goal_excludes_binary_search
+17 failed, 37 passed in 3.10s

@@ -149,7 +149,7 @@ def test_empty_workspace_never_queries_benchmark(monkeypatch):
             data = response.json()
             assert "Workspace chưa có tài liệu" in data["answer"]
             assert data["generation_mode"] == "abstained" and not data["citations"]
-        assert retrieve.call_count == 1  # The exercise routes short-circuit empty scopes.
+        assert retrieve.call_count == 0  # All study routes short-circuit known empty scopes.
         assert all(call.kwargs["workspace_id"] == "default-workspace"
                    and call.kwargs["corpus_id"] == "user-uploads" for call in retrieve.call_args_list)
     finally:
@@ -170,7 +170,13 @@ def test_streamlit_chat_quiz_and_revision_with_mock_api(monkeypatch):
         "workspace_id": "w", "corpus_id": "c", "token": "fixture", "expires_at": float("inf"),
     }))
     monkeypatch.setattr(chat_ui, "ask_question", lambda *args, **kwargs: (True, {**data, "answer": "Use a queue [2]."}))
-    monkeypatch.setattr(quiz_ui, "create_quiz", lambda *args, **kwargs: (True, {**data, "questions": [QUIZ]}))
+    quiz_topics = []
+    def quiz_api(topic, *args, **kwargs):
+        quiz_topics.append(topic)
+        if topic == "tree; graph":
+            return False, {"error": "Mỗi bài Quiz chỉ nhận một chủ đề hoặc nhóm kiến thức liên quan."}
+        return True, {**data, "questions": [QUIZ]}
+    monkeypatch.setattr(quiz_ui, "create_quiz", quiz_api)
     item = {
         "id": "T1", "title": "Graphs", "objective": "Hiểu BFS", "key_knowledge": ["Queue"],
         "prerequisites": [], "sources": [2], "support_quote": "Use a queue.",
@@ -186,9 +192,11 @@ def test_streamlit_chat_quiz_and_revision_with_mock_api(monkeypatch):
     assert not any(widget.label == "Độ khó" for widget in ui.selectbox)
     ui.text_input[0].set_value("tree; graph")
     next(button for button in ui.button if button.label == "Tạo bài trắc nghiệm").click().run()
-    assert any("chỉ nhận một chủ đề" in warning.value for warning in ui.warning)
-    ui.text_input[0].set_value("trees")
+    assert any("chỉ nhận một chủ đề" in error.value for error in ui.error)
+    assert quiz_topics == ["tree; graph"]
+    ui.text_input[0].set_value("Tree, BST & AVL")
     next(button for button in ui.button if button.label == "Tạo bài trắc nghiệm").click().run()
+    assert quiz_topics[-1] == "Tree, BST & AVL"
     assert not any(QUIZ["explanation"] in item.value for item in ui.markdown)
     next(radio for radio in ui.radio if radio.label == "1. What is compared?").set_value(0)
     next(button for button in ui.button if button.label == "Chấm bài").click().run()

@@ -15,12 +15,52 @@ _ALIASES = (
     ("Binary Search Tree", "cây nhị phân tìm kiếm", "cây tìm kiếm nhị phân", "BST", "binary search trees"),
     ("Quick Sort", "quicksort", "sắp xếp nhanh"),
     ("Merge Sort", "mergesort", "sắp xếp trộn", "sắp xếp hòa nhập"),
-    ("AVL", "cây AVL", "AVL tree"),
+    ("AVL", "cây AVL", "AVL tree", "AVL trees"),
     ("Sorting", "sắp xếp", "sorting algorithms", "thuật toán sắp xếp"),
+    ("Dynamic Array", "dynamic arrays", "mảng động"),
+    ("Array", "arrays", "mảng"),
+    ("Doubly Linked List", "doubly linked lists", "danh sách liên kết đôi", "danh sách liên kết kép"),
+    ("Singly Linked List", "singly linked lists", "danh sách liên kết đơn"),
+    ("Linked List", "linked lists", "danh sách liên kết", "danh sách móc nối"),
+    ("Deque", "deques", "double ended queue", "double ended queues", "hàng đợi hai đầu"),
+    ("Priority Queue", "priority queues", "hàng đợi ưu tiên"),
+    ("Queue", "queues", "hàng đợi", "FIFO"),
+    ("Stack", "stacks", "ngăn xếp", "LIFO"),
+    ("Binary Tree", "binary trees", "cây nhị phân"),
+    ("red black tree", "red black trees", "cây đỏ đen"),
+    ("splay tree", "splay trees"),
+    ("2-3 Tree", "2 3 trees", "cây tìm kiếm 2 3"),
+    ("Tree", "trees", "cây", "tree fundamentals", "cấu trúc cây"),
+    ("Heap", "heaps", "min heap", "max heap", "cấu trúc đống"),
+    ("Binary Search", "binary search algorithm", "tìm kiếm nhị phân"),
+    ("Linear Search", "sequential search", "tìm kiếm tuyến tính", "tìm kiếm tuần tự"),
+    ("Searching", "searching algorithms", "search algorithms", "tìm kiếm"),
+    ("Insertion Sort", "insertionsort", "sắp xếp chèn"),
+    ("Selection Sort", "selectionsort", "sắp xếp chọn"),
+    ("Bubble Sort", "bubblesort", "sắp xếp nổi bọt"),
+    ("Heap Sort", "heapsort", "sắp xếp vun đống"),
+    ("Counting Sort", "countingsort", "sắp xếp đếm"),
+    ("Radix Sort", "radixsort", "sắp xếp cơ số"),
+    ("Dijkstra", "Djikstra"),
+    ("Bellman Ford", "bellman ford algorithm"),
+    ("Shortest Path", "shortest paths", "đường đi ngắn nhất"),
+    ("Hash Table", "hash tables", "hashing", "bảng băm", "băm kép", "double hashing", "universal hashing"),
+    ("Linear Probing", "dò tuyến tính"),
+    ("Quadratic Probing", "dò bậc hai"),
+    ("Complexity", "time complexity", "space complexity", "độ phức tạp", "độ phức tạp không gian", "độ phức tạp thời gian"),
+    ("Big O", "big oh"), ("Big Omega",), ("Big Theta",),
+    ("Recursion", "recursive", "đệ quy"),
+    ("Dynamic Programming", "quy hoạch động"),
+    ("Divide and Conquer", "chia để trị"),
+    ("Greedy", "greedy algorithms", "tham lam"),
+    ("Algorithm Design", "algorithm design techniques", "kỹ thuật thiết kế thuật toán"),
+    ("Convex Hull Trick", "bao lồi"),
+    ("Longest Common Subsequence", "LCS", "dãy con chung dài nhất"),
+    ("Longest Increasing Subsequence", "LIS", "dãy con tăng dài nhất"),
 )
 _COMPARISON = re.compile(
     r"^(?:please\s+|hãy\s+)?(?:so sánh|phân biệt|compare|khác nhau giữa|"
-    r"(?:what is the )?difference between)\s+", re.I,
+    r"(?:what is the )?difference between|what are the differences between)\s+", re.I,
 )
 _STRONG_SEPARATORS = re.compile(r"\s+(?:với|with|vs\.?|versus)\s+|\s*[;,]\s*", re.I)
 _WEAK_SEPARATORS = re.compile(r"\s+(?:và|and)\s+", re.I)
@@ -67,6 +107,29 @@ def match_text(text: str) -> str:
 _ALIAS_BY_TERM = {match_text(alias): aliases for aliases in _ALIASES for alias in aliases}
 
 
+def concept_targets(text: str) -> tuple[SearchTarget, ...]:
+    """Find boundary-delimited aliases, preferring the most specific span.
+
+    Shared by study topic gates. Never use incidental query words as an OR gate.
+    """
+    normalized = match_text(text)
+    generic = {"Tree", "Graph", "Sorting", "Searching", "Array", "Linked List", "Queue", "Stack", "Complexity"}
+    matches = sorted((_ALIAS_BY_TERM[alias][0] in generic, -len(found[0]), found.start(), alias)
+                     for alias in _ALIAS_BY_TERM
+                     for found in re.finditer(rf"\b{re.escape(alias)}\b", normalized))
+    selected = []
+    for _, negative_length, start, alias in matches:
+        end = start - negative_length
+        if any(start < other_end and end > other_start for other_start, other_end, _ in selected):
+            continue
+        selected.append((start, end, alias))
+    targets = {}
+    for _, _, alias in sorted(selected):
+        target = _target(_ALIAS_BY_TERM[alias][0])
+        targets.setdefault(target.name, target)
+    return tuple(targets.values())
+
+
 def _target(topic: str, *, search: str | None = None) -> SearchTarget:
     normalized = match_text(topic)
     equivalents = _ALIAS_BY_TERM.get(normalized)
@@ -83,6 +146,9 @@ def _natural_target(subject: str) -> SearchTarget:
     exact = _target(subject)
     if exact.alternate:
         return exact
+    concepts = concept_targets(subject)
+    if len(concepts) == 1:
+        return SearchTarget(concepts[0].name, subject, concepts[0].aliases, concepts[0].alternate)
     # A question can start with a named topic and continue with a qualifier.
     normalized = match_text(subject)
     starts = [alias for alias in _ALIAS_BY_TERM if normalized.startswith(f"{alias} ")]
@@ -97,6 +163,8 @@ def _comparison(query: str) -> ChatQueryPlan | None:
     if not prefix and not _VERSUS.search(query) and not _COMPARISON_END.search(query):
         return None
     text = query[prefix.end():] if prefix else query
+    # Criteria can precede the compared entities in natural VI/EN questions.
+    text = re.split(r"\b(?:giữa|between)\s+", text, maxsplit=1, flags=re.I)[-1]
     text = _COMPARISON_FACET.split(_COMPARISON_END.sub("", text), maxsplit=1)[0]
     parts = _STRONG_SEPARATORS.split(text)
     if len(parts) == 1:
@@ -105,11 +173,17 @@ def _comparison(query: str) -> ChatQueryPlan | None:
         # A final conjunction can follow a comma-delimited list.
         parts = [part for entry in parts for part in _WEAK_SEPARATORS.split(entry)]
     entities = {}
+    known = concept_targets(text)
     for part in parts:
         part = _SUBJECT_PREFIX.sub("", part.strip(' \t.,?!:;”"'))
         if part and match_text(part):
-            target = _target(part)
-            entities.setdefault(match_text(target.name), target)
+            found = concept_targets(part)
+            if not found and len(known) >= 2 and re.search(
+                r"\b(?:memory|runtime|usage|stability|complexity|bo nho|do phuc tap|tinh on dinh)\b", match_text(part)
+            ):
+                continue
+            for target in found or (_target(part),):
+                entities.setdefault(match_text(target.name), target)
     if len(entities) < 2:
         return None
     targets = tuple(entities.values())
@@ -120,8 +194,22 @@ def _comparison(query: str) -> ChatQueryPlan | None:
 def plan_chat_query(query: str) -> ChatQueryPlan:
     query = " ".join(unicodedata.normalize("NFC", query).split())
     bare = query.strip(" ?!.,")
+    complexity_requested = bool(re.search(r"\b(?:complexity|do phuc tap)\b", match_text(bare)))
     if plan := _comparison(bare):
-        return ChatQueryPlan(query, plan.intent, plan.targets, unsearched=plan.unsearched)
+        return ChatQueryPlan(query, plan.intent, plan.targets, unsearched=plan.unsearched,
+                             complexity=complexity_requested)
+
+    concepts = concept_targets(bare)
+    # Complexity is usually a requested facet of the named algorithm.
+    if len(concepts) > 1:
+        concepts = tuple(target for target in concepts if target.name != "Complexity")
+    if len(concepts) > 1:
+        comparison = bool(re.search(r"\b(?:compare|comparison|differ|difference|versus|vs|so sanh|phan biet|khac)\b", match_text(bare)))
+        targets = tuple(SearchTarget(t.name, f"{t.query} {bare}", t.aliases, t.alternate) for t in concepts)
+        return ChatQueryPlan(query, "comparison" if comparison else "explanation",
+                             targets[:MAX_CHAT_RETRIEVALS],
+                             unsearched=tuple(t.name for t in targets[MAX_CHAT_RETRIEVALS:]),
+                             complexity=complexity_requested)
 
     overview = _OVERVIEW.match(bare)
     explanation = _EXPLANATION.match(bare)
@@ -129,6 +217,8 @@ def plan_chat_query(query: str) -> ChatQueryPlan:
     prefix = overview or explanation or complexity
     subject = _DEFINITION_END.sub("", bare[prefix.end():] if prefix else bare).strip() or bare
     target = _natural_target(_SUBJECT_PREFIX.sub("", subject))
+    if len(concepts) == 1 and not target.alternate:
+        target = SearchTarget(concepts[0].name, bare, concepts[0].aliases, concepts[0].alternate)
     if complexity:
         search = f"{target.name} time complexity" if match_text(bare).startswith("do phuc tap") else bare
         return ChatQueryPlan(query, "explanation",

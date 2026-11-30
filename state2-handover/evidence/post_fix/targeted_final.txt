@@ -1,0 +1,16 @@
+........................................................................ [ 33%]
+........................................................................ [ 66%]
+.......................................................................  [100%]
+============================== warnings summary ===============================
+.venv\state2\Lib\site-packages\fitz\__init__.py:17
+  D:\Project\DSA-Document-Assistant-Using-Hybrid-RAG\.venv\state2\Lib\site-packages\fitz\__init__.py:17: FutureWarning: The `fitz` API is deprecated and will be removed in future. Use `import pymupdf` instead.
+    warnings.warn(
+
+tests/integration/test_study_quality_api.py: 130 warnings
+tests/integration/test_study_sessions.py: 13 warnings
+tests/integration/test_document_lifecycle.py: 52 warnings
+  D:\Project\DSA-Document-Assistant-Using-Hybrid-RAG\backend\app\orchestration\debug_chunks.py:17: DeprecationWarning: pathlib.PurePath.is_reserved() is deprecated and scheduled for removal in Python 3.15. Use os.path.isreserved() to detect reserved paths on Windows.
+    if not value or value.endswith((" ", ".")) or _UNSAFE.search(value) or PureWindowsPath(value).is_reserved():
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+215 passed, 196 warnings in 11.36s

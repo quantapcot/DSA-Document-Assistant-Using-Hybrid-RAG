@@ -2,6 +2,7 @@
 from collections import defaultdict
 from dataclasses import dataclass
 import re
+import logging
 
 from app.core.config import settings
 from app.orchestration.study_evidence import TOPIC_PATTERNS, normalized_text, roadmap_topic_filter
@@ -12,6 +13,8 @@ _CONCEPTS = {
     "Binary Tree": r"binary trees?|cây nhị phân",
     "Tree Traversal": r"tree traversals?|(?:pre|in|post)\s?order traversals?|duyệt cây",
     "Tree Fundamentals": r"trees? fundamentals|(?:tree|trees|cây|cấu trúc cây)",
+    "Heap": r"heaps?|min heap|max heap|cấu trúc đống",
+    "Độ phức tạp": r"big[ -]?o|(?:time|space) complexity|độ phức tạp",
     "BFS": r"bfs|breadth first search|duyệt theo chiều rộng",
     "DFS": r"dfs|depth first search|duyệt theo chiều sâu",
     "Insertion Sort": r"insertion sort|sắp xếp chèn",
@@ -46,6 +49,7 @@ _BASIC = re.compile(r"\b(?:fundamentals|basics|introduction|cơ bản|nhập mô
 _ADVANCED = re.compile(r"\b(?:advanced|optimization|nâng cao|tối ưu)\b", re.I)
 _SENTENCE_BREAK = re.compile(r"(?<=[.!?])\s+|\n+")
 _PASSAGE_CHARS = 700
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -122,6 +126,7 @@ def build_curriculum(evidence, topic):
                 labels[fingerprint] = len(passages)
             sources.append(labels[fingerprint])
         catalog.append(Topic(f"T{len(catalog) + 1}", titles[key], tuple(sources)))
+    logger.info("roadmap catalog input=%d topics=%d passages=%d", len(evidence), len(catalog), len(passages))
     return catalog, passages
 
 

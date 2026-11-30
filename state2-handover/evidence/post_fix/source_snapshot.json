@@ -1,0 +1,31 @@
+{
+  "head": "0a0eefa3a721fd0ca7b48f58d0644244f6a96bb5",
+  "files": {
+    "backend/.env.example": "18775dbf732868dbc76fb9ce404d25dd8d2ff4d497e55e7373de82a8604b67e4",
+    "backend/app/api/middleware/observability.py": "fcc94fb709b49a09ce0a4aae72e6c69565cf8570965a3176abf85f5c589f9d1b",
+    "backend/app/core/config.py": "c377fba3b20200e1301a069f6432fff372fa8bdc924ec2699439616a5cd95426",
+    "backend/app/core/telemetry.py": "a762de7828b71a12f99f00e37f04dba8da7edfa2156e378596ca4e3702503613",
+    "backend/app/generation/llm_client.py": "3c14911c21fe4728f77bce76a999ab94b32627a63bc683ec948bc153c6cd7b36",
+    "backend/app/generation/provider_budget.py": "fd124f70a28c7adc4ff0ec4bae1bc41b63b7f7c0ab69a01c16f9083f01d6b893",
+    "backend/app/generation/rag_engine.py": "f4930f8a5a2c93a7570f260af84f3cabdbd84faf8492dae7f6e7c00da7cf5b63",
+    "backend/app/generation/revision_generator.py": "571c58240a62bac85e2ce4d9d451eb5876307a92f56f1be57e85f00bb124af8a",
+    "backend/app/generation/study_planner.py": "818db74fe87ec42916452da1d485c31f3374a9870b238e5cdaefde52499625b8",
+    "backend/app/orchestration/chat_retrieval.py": "664d44ad5271e1c45aab6b885579f2c4e65e9bed6b8096894c62d426b318f692",
+    "backend/app/orchestration/intent_router.py": "9aa8bdcaca6f3aecd69b13e02b91976a94c6bbeae588b47fdc3d7a746684e06e",
+    "backend/app/orchestration/request_flow.py": "ec4b20928a23aac8c24de260fac97dd9258a2f93208cf712bcb53f64294a982b",
+    "backend/app/orchestration/study_evidence.py": "8a599a1ef8230985c8e4355d02e1c9891f76f9dc5d9b223b10b097670463febf",
+    "backend/app/schemas/contracts.py": "5821b43f63000dddaf713e3d3dc823864cc80161f1820e4a16ce66f96acf1c59",
+    "backend/app/schemas/quiz_topics.py": "f612bbef41064229cde9b0ebc4f6ed0a554d03a2cd2a83d9a8faedecebf8d400",
+    "docs/data_contracts.md": "bc904dbf43f7db6107b599aa6e1bc46d0609d0a3b03cbd502a96888a37baed5d",
+    "frontend/api_client.py": "6c01049687ba7d02651e88ebb76dfd722c9395b05567d02d88daea1c8c3dfd12",
+    "frontend/screens/quiz_ui.py": "a884dcbbf40b5f7d7eb8c98a4b392b57f7da6a2b9f041bc07ea409d95b4c232a",
+    "tests/integration/test_state2_contracts_api.py": "676ee74042c32055dfe742419bf7657027c9e573d9a14d111191a07643c57566",
+    "tests/integration/test_study_quality_api.py": "114d88b46e4759d46d4d4594ce1339709ac90606c1563fdb196710ab24215788",
+    "tests/unit/test_generation_fixes.py": "dd09f621b86826b230b9f40708439b10d46ebc0939670700809c32038a320adb",
+    "tests/unit/test_llm_reliability.py": "5acc2b51660e2505f7a5c8d6d1acad011db252e42000496e6998520384f6b30a",
+    "tests/unit/test_state2_backend.py": "239738421465164bb4bca12c8cb81a96b006e8a75c695189443f6bc91e7082fd",
+    "tests/unit/test_state2_llm.py": "a933e0d9961c30ab260efd840e20b6fc58bd80302e0f230e81907904f535f51b",
+    "tests/unit/test_state2_quota.py": "6eeeb772e0e7b0acf9c31bc976b6997c219d6647976bd28f6fdbb73acc579379"
+  },
+  "snapshot_sha256": "1175cdcaa8a6bea93de0794156158186315d4fd7d48f4662cdbe33afad1f268a"
+}

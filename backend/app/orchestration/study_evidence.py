@@ -1,10 +1,14 @@
 """Collect scoped evidence for study workflows without changing ranking."""
 from collections import defaultdict
+import logging
 import re
 import unicodedata
 
 from app.generation.abstention import SCORE_THRESHOLDS, evidence_score
 from app.retrieval.vector_store import scope_filter
+from .intent_router import concept_targets, match_text
+
+logger = logging.getLogger(__name__)
 
 QUIZ_EVIDENCE_LIMIT = 16
 TOPIC_PATTERNS = {
@@ -24,7 +28,7 @@ TOPIC_PATTERNS = {
     "Đệ quy": r"recurs(?:ion|ive)|đệ quy",
     "Quy hoạch động": r"dynamic programming|quy hoạch động",
     "Bảng băm": r"hash tables?|bảng băm",
-    "Độ phức tạp": r"big[ -]?o|time complexity|độ phức tạp",
+    "Độ phức tạp": r"big[ -]?o|(?:time|space) complexity|độ phức tạp",
 }
 _HEADING = re.compile(r"^(?:#{1,6}\s+|(?:chapter|chương|section|mục)\s+\d+\b|\d+(?:\.\d+)+\s+)", re.I)
 
@@ -105,6 +109,7 @@ def curriculum_inventory(engine, workspace, corpus, topic):
     scope = scope_filter(corpus, workspace)
     matches = roadmap_topic_filter(topic)
     candidates = []
+    scoped_count = 0
     has_documents = False
     offset = None
     while True:
@@ -119,6 +124,7 @@ def curriculum_inventory(engine, workspace, corpus, topic):
             if item.get("workspace_id") != workspace or item.get("corpus_id") != corpus or not item.get("filename"):
                 continue
             has_documents = True
+            scoped_count += 1
             if item.get("text", "").strip() and matches(item["text"]):
                 candidates.append(item)
         if offset is None:
@@ -128,6 +134,7 @@ def curriculum_inventory(engine, workspace, corpus, topic):
         return (tuple(int(value) if index % 2 else value for index, value in enumerate(filename)),
                 item["page"], item["chunk_id"])
 
+    logger.info("roadmap inventory scoped=%d matched=%d", scoped_count, len(candidates))
     return sorted(candidates, key=chapter_order), has_documents
 
 
@@ -254,9 +261,52 @@ def quiz_topic_filter(topic):
     for name, pattern in TOPIC_PATTERNS.items():
         if normalized == normalized_text(name) or re.fullmatch(pattern, normalized):
             return expanded_query(topic), lambda item: bool(re.search(pattern, normalized_text(item["text"])))
+    if concepts := _study_concepts(topic, strict=True):
+        predicates = _concept_predicates(concepts)
+        search = " ".join(dict.fromkeys([topic, *(target.name for target in concepts)]))
+        return search, lambda item: any(predicate(item) for predicate in predicates)
     words = normalized.split()
     terms = set(words) - _STOPWORDS or set(words)
     return topic, lambda item: bool(terms) and terms.issubset(normalized_text(item["text"]).split())
+
+
+def _study_concepts(topic, *, strict=False):
+    """Recognized terms in a valid topic; connectors are not evidence anchors."""
+    concepts = concept_targets(topic)
+    if strict and concepts:
+        remainder = match_text(topic)
+        aliases = sorted({alias for target in concepts for alias in target.aliases}, key=len, reverse=True)
+        for alias in aliases:
+            remainder = re.sub(rf"\b{re.escape(alias)}\b", " ", remainder)
+        connectors = {"and", "or", "va", "voi", "of", "the", "a", "an", "algorithms", "algorithm",
+                      "techniques", "fundamentals", "data", "structures", "thuat", "toan", "time", "space"}
+        if set(remainder.split()) - connectors:
+            return ()
+    return concepts
+
+
+def _concept_predicates(concepts):
+    families = {
+        "Array": ("Array", "Dynamic Array"),
+        "Linked List": ("Linked List", "Singly Linked List", "Doubly Linked List"),
+        "Tree": ("Tree", "Binary Tree", "Binary Search Tree", "AVL", "Heap", "splay tree", "red black tree"),
+        "Graph": ("Graph", "BFS", "DFS", "Dijkstra", "Bellman Ford", "Shortest Path"),
+        "Sorting": ("Sorting", "Insertion Sort", "Selection Sort", "Bubble Sort", "Merge Sort", "Quick Sort", "Heap Sort", "Counting Sort", "Radix Sort"),
+        "Algorithm Design": ("Dynamic Programming", "Divide and Conquer", "Greedy", "Recursion"),
+    }
+    predicates = []
+    for target in concepts:
+        if target.name == "Searching":
+            predicates.append(_matches_general_search)
+            continue
+        names = families.get(target.name, (target.name,))
+        expanded = [concept for name in names for concept in concept_targets(name)]
+        accepted = {concept.name for concept in expanded}
+        # Longest-span concept detection prevents binary search from accepting BST.
+        predicates.append(lambda item, accepted=accepted: bool(
+            accepted.intersection(concept.name for concept in concept_targets(item["text"]))
+        ))
+    return predicates
 
 
 _ROADMAP_FAMILIES = (
@@ -276,6 +326,10 @@ def roadmap_topic_filter(topic):
     for aliases, related in _ROADMAP_FAMILIES:
         if re.fullmatch(aliases, folded):
             return lambda text: bool(re.search(related, _quiz_alias_text(text)))
+
+    if concepts := _study_concepts(topic):
+        predicates = _concept_predicates(concepts)
+        return lambda text: any(predicate({"text": text}) for predicate in predicates)
 
     search_topic, known_topic = quiz_topic_filter(topic)
     if search_topic != topic:

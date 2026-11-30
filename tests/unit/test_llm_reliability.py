@@ -33,14 +33,15 @@ def configure(monkeypatch):
     ("chat", 2), ("quiz_generation", 3), ("quiz_verification", 4), ("revision", 5),
 ])
 def test_timeout_per_task_and_remaining_budget(configure, task, timeout, monkeypatch):
+    monkeypatch.setattr(llm_client, "time", SimpleNamespace(monotonic=lambda: 100.0))
     call = MagicMock(return_value="ok")
     monkeypatch.setattr(llm_client, "_call_groq", call)
     assert llm_client.generate_answer("system", "prompt", task=task) == "ok"
     assert call.call_args.kwargs["timeout"] == timeout
-    token = llm_client.request_deadline.set(time.monotonic() + 0.8)
+    token = llm_client.request_deadline.set(100.8)
     try:
         assert llm_client.generate_answer("system", "prompt", task=task) == "ok"
-        assert 0 < call.call_args.kwargs["timeout"] <= 0.8
+        assert call.call_args.kwargs["timeout"] == pytest.approx(0.8)
     finally:
         llm_client.request_deadline.reset(token)
 

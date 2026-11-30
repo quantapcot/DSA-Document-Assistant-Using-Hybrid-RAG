@@ -1,0 +1,9 @@
+{
+  "protected_unchanged": true,
+  "protected_count": 372,
+  "user_files_unchanged": true,
+  "limitations": [
+    "Unavailable: data/runtime/qdrant_eval",
+    "Unavailable: data/runtime/ac04_eval_runtime/qdrant_eval_copy"
+  ]
+}

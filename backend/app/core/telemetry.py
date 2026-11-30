@@ -12,6 +12,7 @@ class StudyMetrics:
     provider_retries: int = 0
     content_retries: int = 0
     llm_ms: dict[str, float] = field(default_factory=dict)
+    token_usage: dict[str, dict[str, int]] = field(default_factory=dict)
 
 
 study_metrics: ContextVar[StudyMetrics | None] = ContextVar("study_metrics", default=None)
