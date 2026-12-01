@@ -1,5 +1,9 @@
 # Dữ liệu khi chạy
 
-`uploads/`, `processed/`, `indexes/` chứa đầu vào và dữ liệu sinh ra trên máy.
-Nội dung được Git bỏ qua, ngoại trừ README giải thích cấu trúc.
-Thư mục hiện chưa được code sử dụng; A1/A3 thống nhất đường dẫn khi tích hợp.
+Thư mục này chứa toàn bộ dữ liệu phát sinh khi vận hành hệ thống và được `.gitignore` loại trừ (trừ các file `README.md`):
+
+- `study_sessions.sqlite3`: Registry lưu hash token phiên học và hạn dùng TTL (`orchestration/study_sessions.py`).
+- `sessions/<workspace_id>/uploads/`: File upload tạm của từng phiên ẩn danh (tự động xóa khi hết hạn hoặc thu hồi phiên).
+- `qdrant_local/`: Lưu trữ Qdrant local khi chạy `qdrant_mode: local`.
+- `debug_chunks/`: Xuất hiện khi bật `EXPORT_DEBUG_CHUNKS=true` để kiểm tra chất lượng chunking.
+- `uploads/`, `processed/`, `indexes/`: Thư mục cho scope legacy hoặc công cụ phụ trợ trước khi chuyển sang quản lý theo `sessions/`.
