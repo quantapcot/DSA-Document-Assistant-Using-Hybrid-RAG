@@ -37,7 +37,15 @@ Streamlit mở tại [localhost:8501](http://localhost:8501). Tài liệu API �
 4. Mở **Kế hoạch học tập**, nhập chủ đề muốn ôn (ví dụ `Tree`) rồi chọn **Tạo lộ trình ôn tập**. Mỗi bước có mục tiêu và kiến thức trọng tâm dựa trên tài liệu trong phiên.
 5. Tạo phiên mới để bắt đầu với tài liệu và lịch sử trống. Dùng **Xóa phiên học hiện tại** để thu hồi token và xóa file, embeddings của phiên đó.
 
-Phiên mặc định hết hạn sau 8 giờ. Backend dọn dữ liệu hết hạn lúc khởi động và mỗi 5 phút. Trạng thái học của giao diện thuộc phiên Streamlit. Xem [hợp đồng API](docs/data_contracts.md) và [kiến trúc MVP V2](docs/MVP_V2_IMPLEMENTATION_PLAN.md).
+Phiên mặc định hết hạn sau 8 giờ. Backend dọn dữ liệu hết hạn lúc khởi động và mỗi 5 phút. Trạng thái học của giao diện thuộc phiên Streamlit. Xem [hợp đồng API](docs/data_contracts.md), [kiến trúc MVP V2](docs/MVP_V2_IMPLEMENTATION_PLAN.md) và [hệ thống kiến trúc](docs/architecture.md).
+
+## Tài liệu kỹ thuật & Báo cáo
+
+- [Problem Framing & Trade-offs](docs/PROBLEM_FRAMING.md) — ranh giới bài toán, 10 use cases, non-goals và đánh đổi thiết kế.
+- [Architecture & Design Pack](docs/ARCHITECTURE_DESIGN_PACK.md) — sơ đồ context/component/sequence, interface contracts và pseudocode.
+- [Tiến độ 7 tuần & Team Logbook](docs/WEEKLY_PROGRESS_AND_LOGBOOK.md) — ánh xạ W4–W10 với lịch sử commit/PR thực tế.
+- [Engineering Report (Bản nháp)](docs/ENGINEERING_REPORT_DRAFT.md) & [Failure & Risk Catalogue](docs/failure_catalogue.md).
+- [Báo cáo đợt cập nhật tài liệu](docs/DOCS_UPDATE_REPORT.md).
 
 ## Kiểm tra chất lượng chunking
 

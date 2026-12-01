@@ -1,53 +1,76 @@
-# Chạy backend hiện tại
+# Hướng dẫn cài đặt và chạy hệ thống
 
-## Những gì có thể chạy
+Tài liệu này mô tả cách cài đặt và chạy toàn bộ hệ thống **DSA Document Assistant Using Hybrid RAG (MVP V2)** trên máy local hoặc qua Docker Compose.
 
-Backend FastAPI có `/`, `/health`, `/api/chat` và trang `/docs`.
-Chat là mock, không cần gọi LLM/VectorDB. Frontend, upload, quiz, revision và
-Docker Compose chưa có triển khai đầy đủ.
+## Yêu cầu môi trường
 
-## Chạy từ thư mục gốc repo bằng PowerShell
+- **Python 3.11.x** (để dùng chuẩn `asyncio.timeout`, `pydantic v2`, `torch`, `sentence-transformers`).
+- **Groq API Key** (đặt trong `backend/.env` — tuyệt đối **không** điền vào `backend/.env.example` hoặc đưa lên Git).
+- **Docker & Docker Compose** (nếu chạy trọn bộ 3 containers: Qdrant, Backend, Frontend).
 
-Cần Python 3.11.x phù hợp với dependencies của dự án (khuyến nghị tạo môi trường
-Conda `dsa-rag` hoặc virtualenv với Python 3.11.x). Các lệnh cài đặt dưới đây do
-người phát triển chạy khi muốn chuẩn bị môi trường:
+## Cách 1: Chạy trực tiếp trên máy local (PowerShell)
+
+Từ thư mục gốc của repository:
 
 ```powershell
-# Cách 1: Sử dụng Conda environment dsa-rag (Python 3.11.x)
-conda activate dsa-rag
-cd backend
-pip install -r requirements.txt
-if (-not (Test-Path .env)) { Copy-Item .env.example .env }
-python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
-
-# Cách 2: Sử dụng virtualenv với Python 3.11.x
-cd backend
 py -3.11 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-if (-not (Test-Path .env)) { Copy-Item .env.example .env }
-.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+if (-not (Test-Path backend/.env)) {
+    Copy-Item backend/.env.example backend/.env
+}
 ```
 
-Chỉ sao chép `.env.example` nếu chưa có `.env`; không ghi đè cấu hình cá nhân.
-API docs: http://127.0.0.1:8000/docs
+Mở `backend/.env` và điền khóa thật cho `GROQ_API_KEY=...` (mặc định dùng `GROQ_BASE_URL=https://api.groq.com/openai/v1` và `GROQ_MODEL=openai/gpt-oss-120b`).
 
-Dùng `app.main:app` từ thư mục `backend` để khớp các import `app.*` hiện có.
-Không dựa vào block chạy trực tiếp trong `main.py` cho hướng dẫn này.
+Chạy **2 terminal riêng** tại thư mục gốc:
 
-## Cấu hình
+1. **Terminal 1 — Backend (FastAPI + Qdrant local + Hybrid Retrieval):**
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
+```
+2. **Terminal 2 — Frontend (Streamlit):**
+```powershell
+.\.venv\Scripts\python.exe -m streamlit run frontend/app.py
+```
 
-`app/core/config.py` đọc `.env` theo thư mục chạy. Vì vậy ví dụ môi trường nằm
-ở `backend/.env.example`; đặt `.env` bên cạnh khi chạy theo hướng dẫn trên.
-Không đưa API key thật vào Git. Các biến LLM/Qdrant (`QDRANT_URL`) hiện được khai báo để dùng
-về sau, chưa có retrieval/generation thực tế.
+Hoặc dùng VS Code Tasks đã cấu hình sẵn tại `.vscode/tasks.json` (*Run Both (Backend + Frontend)*).
 
-Mặc định Qdrant chạy tại cổng 6333 (`QDRANT_URL=http://localhost:6333` trên local, hoặc
-`http://qdrant:6333` khi chạy trong Docker Compose sau này), tách biệt rõ ràng với cổng 8000
-của backend FastAPI. Lưu ý: kết nối cơ sở dữ liệu Qdrant và luồng Hybrid RAG chưa được kích
-hoạt trong mã nguồn hiện tại (hiện chỉ có API mock).
+- Giao diện người dùng: `http://127.0.0.1:8501`
+- Tài liệu OpenAPI (Swagger): `http://127.0.0.1:8000/docs`
+- Kiểm tra sức khỏe hệ thống: `http://127.0.0.1:8000/health` và `/ready`
 
-## Chưa thể chạy toàn hệ thống bằng Docker
+## Cách 2: Chạy bằng Docker Compose (3 containers)
 
-Hai Dockerfile và `docker-compose.yml` hiện vẫn rỗng. A3 cần triển khai và kiểm
-tra frontend + backend + VectorDB trước khi hướng dẫn `docker compose up --build`.
-Không xem sự tồn tại của các file này là bằng chứng hệ thống đã đóng gói xong.
+`docker-compose.yml` khởi chạy đồng thời 3 dịch vụ:
+1. `qdrant` (`qdrant/qdrant:v1.9.2`, cổng `6333` / `6334` bind `127.0.0.1`, volume `qdrant_data`)
+2. `backend` (`./backend/Dockerfile`, chạy 1 worker Uvicorn kết nối `QDRANT_MODE=server`, `QDRANT_URL=http://qdrant:6333`, nạp `configs/retrieval.mvp.yaml`, mount `./data/runtime:/app/data/runtime`)
+3. `frontend` (`./frontend/Dockerfile`, cổng `8501`, kết nối `BACKEND_URL=http://backend:8000`)
+
+Đảm bảo đã có `backend/.env` chứa `GROQ_API_KEY`, sau đó chạy từ thư mục gốc:
+
+```powershell
+docker compose up --build
+```
+
+Dừng hệ thống:
+```powershell
+docker compose down      # giữ lại volume qdrant_data
+docker compose down -v   # xóa cả volume dữ liệu Qdrant
+```
+
+> [!NOTE]
+> `backend/Dockerfile` cài đặt PyTorch bản CPU-only để giảm dung lượng image. Khi chạy Docker lần đầu, backend cần thời gian tải weights của `paraphrase-multilingual-MiniLM-L12-v2` và `BAAI/bge-reranker-v2-m3` (`start_period: 180s`).
+
+## Chạy kiểm thử
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install pytest -r evaluation/requirements.txt
+.\.venv\Scripts\python.exe -m pytest -q
+```
+
+- Toàn bộ `tests/unit/` và `tests/integration/` dùng provider/client giả lập nên chạy offline không cần `GROQ_API_KEY`.
+- Để kiểm tra kết nối Groq thật trên Chat, Quiz và Roadmap:
+```powershell
+.\.venv\Scripts\python.exe tests/smoke_groq.py
+```
+(Script trả mã thoát `77` nếu thiếu `GROQ_API_KEY`.)
