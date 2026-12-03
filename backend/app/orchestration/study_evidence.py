@@ -311,7 +311,8 @@ def _concept_predicates(concepts):
 
 _ROADMAP_FAMILIES = (
     (r"(?:tree|trees|cay|trees? fundamentals|cau truc cay)",
-     r"\b(?:trees?|bst|avl|cay|(?:pre|in|post)\s?order traversals?)\b"),
+     r"\b(?:trees?|bst|avl|cay|(?:pre|in|post)\s?order traversals?|"
+     r"(?:(?:min|max)\s+)?heaps?(?!\s+(?:memory|allocation|space|segment))|cau truc dong|dong nhi phan)\b"),
     (r"(?:graphs?|graph theory|(?:ly thuyet )?do thi)",
      r"\b(?:graphs?|do thi|dijkstra|bfs|dfs|breadth first search|depth first search|"
      r"topological sort(?:ing)?|kruskal|bellman ford|floyd warshall)\b"),
@@ -323,9 +324,13 @@ _ROADMAP_FAMILIES = (
 def roadmap_topic_filter(topic):
     """Match broad families and arbitrary topics using terms from the request."""
     folded = _quiz_alias_text(topic)
-    for aliases, related in _ROADMAP_FAMILIES:
+    for index, (aliases, related) in enumerate(_ROADMAP_FAMILIES):
         if re.fullmatch(aliases, folded):
-            return lambda text: bool(re.search(related, _quiz_alias_text(text)))
+            if index == 0:
+                return lambda text, pat=related: bool(
+                    re.search(pat, _quiz_alias_text(text)) or re.search(r"\bđống\b", text.casefold())
+                )
+            return lambda text, pat=related: bool(re.search(pat, _quiz_alias_text(text)))
 
     if concepts := _study_concepts(topic):
         predicates = _concept_predicates(concepts)

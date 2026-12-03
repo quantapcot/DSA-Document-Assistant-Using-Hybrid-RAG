@@ -19,7 +19,9 @@ def clock(monkeypatch):
     # Replace the module binding, not time.monotonic on the global module.
     fake = SimpleNamespace(monotonic=lambda: now[0], sleep=sleep, time=lambda: 1700000000.0 + now[0])
     monkeypatch.setattr(llm_client, "time", fake)
-    monkeypatch.setattr(llm_client, "settings", Settings(_env_file=None, GROQ_API_KEY=SecretStr("fake")))
+    monkeypatch.setattr(llm_client, "settings", Settings(
+        _env_file=None, GROQ_API_KEY=SecretStr("fake"), GROQ_ALLOW_UNCONFIGURED_QUOTA=True,
+    ))
     return now
 
 

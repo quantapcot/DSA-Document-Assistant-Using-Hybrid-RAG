@@ -23,6 +23,7 @@ class ProviderError(Exception):
 @pytest.fixture
 def configure(monkeypatch):
     settings = Settings(_env_file=None, GROQ_API_KEY=SecretStr("test-key"),
+                        GROQ_ALLOW_UNCONFIGURED_QUOTA=True,
                         LLM_CHAT_TIMEOUT=2, LLM_QUIZ_GENERATION_TIMEOUT=3,
                         LLM_QUIZ_VERIFICATION_TIMEOUT=4, LLM_REVISION_TIMEOUT=5)
     monkeypatch.setattr(llm_client, "settings", settings)

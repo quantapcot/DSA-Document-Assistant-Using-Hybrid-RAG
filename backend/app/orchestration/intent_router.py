@@ -57,6 +57,21 @@ _ALIASES = (
     ("Convex Hull Trick", "bao lồi"),
     ("Longest Common Subsequence", "LCS", "dãy con chung dài nhất"),
     ("Longest Increasing Subsequence", "LIS", "dãy con tăng dài nhất"),
+    ("Minimum Spanning Tree", "MST", "cây khung nhỏ nhất", "cây bao trùm nhỏ nhất", "spanning tree"),
+    ("Kruskal", "kruskal algorithm", "thuật toán kruskal"),
+    ("Prim", "prim algorithm", "thuật toán prim"),
+    ("Floyd Warshall", "floyd warshall algorithm", "thuật toán floyd warshall"),
+    ("Topological Sort", "topological sorting", "sắp xếp topo", "sắp xếp tô pô"),
+    ("Trie", "tries", "prefix tree", "cây tiền tố"),
+    ("Segment Tree", "cây phân đoạn"),
+    ("Fenwick Tree", "binary indexed tree"),
+    ("Skip List", "skip lists"),
+    ("B Tree", "B-Tree", "B+ Tree", "cây B"),
+    ("Backtracking", "quay lui"),
+    ("Branch and Bound", "nhánh cận"),
+    ("Chaining", "separate chaining", "nối kết"),
+    ("Open Addressing", "địa chỉ mở"),
+    ("Amortized Analysis", "phân tích khấu hao"),
 )
 _COMPARISON = re.compile(
     r"^(?:please\s+|hãy\s+)?(?:so sánh|phân biệt|compare|khác nhau giữa|"
@@ -66,16 +81,19 @@ _STRONG_SEPARATORS = re.compile(r"\s+(?:với|with|vs\.?|versus)\s+|\s*[;,]\s*",
 _WEAK_SEPARATORS = re.compile(r"\s+(?:và|and)\s+", re.I)
 _VERSUS = re.compile(r"\s+(?:vs\.?|versus)\s+", re.I)
 _COMPARISON_FACET = re.compile(r"\s+(?:về|xét theo|in terms of|with respect to)\s+", re.I)
+_COMPARISON_CONTEXT = re.compile(r"\s+(?:for|cho|trong bài toán)\s+", re.I)
 _OVERVIEW = re.compile(
     r"^(?:các\s+)?(?:tổng quan(?: về)?|liệt kê|phân loại|phương pháp|các loại|loại|overview of|list|types of|methods of)\s+", re.I,
 )
 _EXPLANATION = re.compile(
-    r"^(?:hãy\s+)?(?:giải thích|trình bày|nguyên lý(?: của)?|cách hoạt động(?: của)?|"
+    r"^(?:hãy\s+)?(?:giải thích|trình bày|phân tích|nguyên lý(?: của)?|cách hoạt động(?: của)?|"
     r"ví dụ(?: về)?|explain|how does|examples? of|what is)\s+", re.I,
 )
-_COMPLEXITY = re.compile(r"^(?:độ phức tạp(?: của)?|(?:time |space )?complexity of)\s+", re.I)
-_SUBJECT_PREFIX = re.compile(r"^(?:thuật toán|cấu trúc dữ liệu|data structure|algorithm|an?|the)\s+", re.I)
-_DEFINITION_END = re.compile(r"\s+(?:là gì|hoạt động như thế nào|works?|work)$", re.I)
+_COMPLEXITY = re.compile(r"^(?:độ phức tạp(?: (?:thời gian|không gian))?(?: của)?|(?:(?:auxiliary )?(?:time|space) )?complexity of)\s+", re.I)
+_SUBJECT_PREFIX = re.compile(
+    r"^(?:how\s+(?:does\s+|do\s+|a\s+|an\s+|the\s+)?|(?:thuật toán|cấu trúc dữ liệu|data structure|algorithm|an?|the)\s+)", re.I
+)
+_DEFINITION_END = re.compile(r"\s+(?:là gì|hoạt động(?: như thế nào| ra sao)?|works?(?:\s+for\s+.+)?|work)$", re.I)
 _COMPARISON_END = re.compile(r"\s+(?:khác nhau(?: như thế nào)?|are different)$", re.I)
 
 
@@ -95,6 +113,20 @@ class ChatQueryPlan:
     followups: tuple[SearchTarget, ...] = ()
     unsearched: tuple[str, ...] = ()
     complexity: bool = False
+    complexity_facet: str | None = None
+
+
+def _complexity_request(bare: str) -> tuple[bool, str | None]:
+    norm = match_text(bare)
+    has_time = bool(re.search(
+        r"\b(?:time complexity|running time|thoi gian chay|do phuc tap thoi gian|thoi gian va khong gian)\b", norm
+    ))
+    has_space = bool(re.search(
+        r"\b(?:space complexity|auxiliary space|auxiliary memory|do phuc tap khong gian|khong gian phu|bo nho phu|thoi gian va khong gian)\b", norm
+    ))
+    requested = has_time or has_space or bool(re.search(r"\b(?:complexity|do phuc tap)\b", norm))
+    facet = "both" if (has_time and has_space) else "time" if has_time else "space" if has_space else None
+    return requested, facet
 
 
 def match_text(text: str) -> str:
@@ -166,6 +198,12 @@ def _comparison(query: str) -> ChatQueryPlan | None:
     # Criteria can precede the compared entities in natural VI/EN questions.
     text = re.split(r"\b(?:giữa|between)\s+", text, maxsplit=1, flags=re.I)[-1]
     text = _COMPARISON_FACET.split(_COMPARISON_END.sub("", text), maxsplit=1)[0]
+    context_clause = ""
+    if ctx_parts := _COMPARISON_CONTEXT.split(text, maxsplit=1):
+        if len(ctx_parts) == 2:
+            head_concepts = tuple(t for t in concept_targets(ctx_parts[0]) if t.name != "Complexity")
+            if len(head_concepts) >= 2:
+                text, context_clause = ctx_parts[0], ctx_parts[1].strip()
     parts = _STRONG_SEPARATORS.split(text)
     if len(parts) == 1:
         parts = _WEAK_SEPARATORS.split(text)
@@ -173,16 +211,20 @@ def _comparison(query: str) -> ChatQueryPlan | None:
         # A final conjunction can follow a comma-delimited list.
         parts = [part for entry in parts for part in _WEAK_SEPARATORS.split(entry)]
     entities = {}
-    known = concept_targets(text)
+    known = tuple(t for t in concept_targets(text) if t.name != "Complexity")
     for part in parts:
         part = _SUBJECT_PREFIX.sub("", part.strip(' \t.,?!:;”"'))
         if part and match_text(part):
             found = concept_targets(part)
+            if len(found) > 1 or (found and known):
+                found = tuple(t for t in found if t.name != "Complexity") or found
             if not found and len(known) >= 2 and re.search(
                 r"\b(?:memory|runtime|usage|stability|complexity|bo nho|do phuc tap|tinh on dinh)\b", match_text(part)
             ):
                 continue
             for target in found or (_target(part),):
+                if context_clause:
+                    target = SearchTarget(target.name, f"{target.query} {context_clause}", target.aliases, target.alternate)
                 entities.setdefault(match_text(target.name), target)
     if len(entities) < 2:
         return None
@@ -194,10 +236,10 @@ def _comparison(query: str) -> ChatQueryPlan | None:
 def plan_chat_query(query: str) -> ChatQueryPlan:
     query = " ".join(unicodedata.normalize("NFC", query).split())
     bare = query.strip(" ?!.,")
-    complexity_requested = bool(re.search(r"\b(?:complexity|do phuc tap)\b", match_text(bare)))
+    complexity_requested, complexity_facet = _complexity_request(bare)
     if plan := _comparison(bare):
         return ChatQueryPlan(query, plan.intent, plan.targets, unsearched=plan.unsearched,
-                             complexity=complexity_requested)
+                             complexity=complexity_requested, complexity_facet=complexity_facet)
 
     concepts = concept_targets(bare)
     # Complexity is usually a requested facet of the named algorithm.
@@ -209,7 +251,7 @@ def plan_chat_query(query: str) -> ChatQueryPlan:
         return ChatQueryPlan(query, "comparison" if comparison else "explanation",
                              targets[:MAX_CHAT_RETRIEVALS],
                              unsearched=tuple(t.name for t in targets[MAX_CHAT_RETRIEVALS:]),
-                             complexity=complexity_requested)
+                             complexity=complexity_requested, complexity_facet=complexity_facet)
 
     overview = _OVERVIEW.match(bare)
     explanation = _EXPLANATION.match(bare)
@@ -217,18 +259,29 @@ def plan_chat_query(query: str) -> ChatQueryPlan:
     prefix = overview or explanation or complexity
     subject = _DEFINITION_END.sub("", bare[prefix.end():] if prefix else bare).strip() or bare
     target = _natural_target(_SUBJECT_PREFIX.sub("", subject))
-    if len(concepts) == 1 and not target.alternate:
+    if len(concepts) == 1 and concepts[0].name != "Complexity" and (not target.alternate or target.name == "Complexity"):
         target = SearchTarget(concepts[0].name, bare, concepts[0].aliases, concepts[0].alternate)
     if complexity:
-        search = f"{target.name} time complexity" if match_text(bare).startswith("do phuc tap") else bare
+        if match_text(bare).startswith("do phuc tap"):
+            suffix = {
+                "time": "time complexity",
+                "space": "space complexity",
+                "both": "time space complexity",
+                None: "complexity",
+            }[complexity_facet]
+            search = f"{target.name} {suffix}"
+        else:
+            search = bare
         return ChatQueryPlan(query, "explanation",
-                             (SearchTarget(target.name, search, target.aliases, target.query),), complexity=True)
+                             (SearchTarget(target.name, search, target.aliases, target.query),),
+                             complexity=True, complexity_facet=complexity_facet)
 
     if target.name == "Graph traversal" and match_text(subject) in target.aliases:
         bfs, dfs = _target("BFS"), _target("DFS")
         traversal = SearchTarget(target.name, "phép duyệt đồthị graph traversal BFS DFS",
                                  target.aliases + bfs.aliases + dfs.aliases)
-        return ChatQueryPlan(query, "overview", (traversal,), (bfs, dfs))
+        return ChatQueryPlan(query, "overview", (traversal,), (bfs, dfs),
+                             complexity=complexity_requested, complexity_facet=complexity_facet)
     if target.name == "Graph" and match_text(subject) in target.aliases:
         bfs, dfs = _target("BFS"), _target("DFS")
         related = SearchTarget("Graph traversal", "phép duyệt đồthị graph traversal BFS DFS",
@@ -239,15 +292,18 @@ def plan_chat_query(query: str) -> ChatQueryPlan:
         main = SearchTarget(target.name, search, target.aliases, "định nghĩa đồthị đồthịG đỉnh cạnh")
         definition_only = (subject != bare and not overview and
                            ("la gi" in match_text(bare) or match_text(bare).startswith("what is ")))
-        return ChatQueryPlan(query, "overview", (main,), () if definition_only else (related,))
+        return ChatQueryPlan(query, "overview", (main,), () if definition_only else (related,),
+                             complexity=complexity_requested, complexity_facet=complexity_facet)
 
     if overview or target.name == "Sorting":
         primary = SearchTarget(target.name, f"{target.query} definition types methods", target.aliases,
                                target.alternate)
-        return ChatQueryPlan(query, "overview", (primary,))
+        return ChatQueryPlan(query, "overview", (primary,),
+                             complexity=complexity_requested, complexity_facet=complexity_facet)
     intent = "explanation" if explanation or subject != bare else "simple"
     if intent == "explanation":
         primary = SearchTarget(target.name, bare, target.aliases, target.alternate or target.query)
     else:
         primary = target
-    return ChatQueryPlan(query, intent, (primary,))
+    return ChatQueryPlan(query, intent, (primary,),
+                         complexity=complexity_requested, complexity_facet=complexity_facet)

@@ -35,7 +35,11 @@ FOUNDATIONS = {
 }
 _DEPENDENCY = re.compile(
     r"\b(?:prerequisites?|requires?|builds on|extends|(?:is|are) (?:a|an|the)|"
-    r"tiên quyết|dựa trên|cần nắm|là một)[:\s]+([^.!?\n]{1,180})", re.I
+    r"tiên quyết|dựa trên|cần nắm|cần|là một)[:\s]+([^.!?\n]{1,180})", re.I
+)
+_CLAUSE_BREAK = re.compile(r"\b(?:but|however|while|whereas|nhưng|tuy nhiên)\b|[,;]", re.I)
+_NEGATION = re.compile(
+    r"\b(?:not|no|never|without|neither|nor|doesn't|don't|didn't|isn't|aren't|cannot|can't|không|chưa|chẳng)\b", re.I
 )
 _HEADING_PREFIX = re.compile(r"^(?:(?:chapter|section|chương|mục)\s+)?\d+(?:\.\d+)*[.)\s:–-]+", re.I)
 _PLACEHOLDERS = {"overview", "summary", "introduction", "tổng quan", "giới thiệu", "tóm tắt",
@@ -163,7 +167,13 @@ def curriculum_dependencies(catalog, passages):
             if subject == topic.title or subject not in by_tag:
                 relevant_sentences.append(sentence)
         cited = _matching_topics(" ".join(relevant_sentences))
-        references = [part for sentence in relevant_sentences for part in _DEPENDENCY.findall(sentence)]
+        references = [
+            match.group(1)
+            for sentence in relevant_sentences
+            for clause in _CLAUSE_BREAK.split(sentence)
+            for match in _DEPENDENCY.finditer(clause)
+            if not _NEGATION.search(clause[max(0, match.start() - 32):match.start()])
+        ]
         explicit = set().union(*(_matching_topics(part) for part in references))
         # Free-form chapter titles can be prerequisites too.
         direct = {other.id for other in catalog if other.id != topic.id and any(

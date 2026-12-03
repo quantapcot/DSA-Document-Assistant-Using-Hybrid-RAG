@@ -14,7 +14,8 @@ _GRAPH_CONTEXT = re.compile(
 )
 _FACT = re.compile(
     r"\b(?:is|are|uses?|consists? of|requires?|works?|visits?|stores?|contains?|divides?|merges?|"
-    r"represents?|la|gom|bao gom|su dung|chia|ghep|duyet|chon|thoi gian|do phuc tap)\b"
+    r"represents?|selects?|partitions?|sorts?|traverses?|inserts?|deletes?|searches?|balances?|hashes?|"
+    r"la|gom|bao gom|su dung|chia|ghep|duyet|chon|thoi gian|do phuc tap)\b"
 )
 _COMPLEXITY = re.compile(
     r"\b(?:complexity|running time|time complexity|space complexity|do phuc tap|thoi gian tinh)\b|"
@@ -51,8 +52,12 @@ def _contains(text, aliases):
     return False
 
 
+_BST_PHRASE = re.compile(r"\b(?:binary search trees?|cay (?:nhi phan tim kiem|tim kiem nhi phan))\b")
+
+
 def _matches_body(text, target):
-    if _contains(text, target.aliases):
+    candidate = _BST_PHRASE.sub(" ", text) if target.name == "Binary Search" else text
+    if _contains(candidate, target.aliases):
         return True
     # Some Vietnamese PDFs join "đồ thị" to the following word or vertex name.
     return target.name == "Graph" and bool(re.search(r"\bdothi\w*\b", text))

@@ -13,6 +13,7 @@ from .abstention import (
 )
 from .citations import (
     MAX_EVIDENCES, citations_for_labels, cited_labels, format_evidence_for_prompt,
+    has_invalid_citations,
 )
 from .llm_client import STUDY_OUTPUT_LIMIT, LLMError, generate_answer
 from .prompts.dsa_prompts import NO_EVIDENCE_MESSAGE, build_user_prompt, get_system_prompt
@@ -129,13 +130,16 @@ def build_chat_response(query, evidences, intent="qa", *, method_used="hybrid_re
         return RAGResponse(query=query, answer=ABSTENTION_RESPONSE,
                            confidence_score=0.0, generation_mode="abstained")
     labels = cited_labels(answer, len(evidence))
+    invalid_citations = has_invalid_citations(answer, len(evidence))
     comparison_groups = tuple(coverage.covered.values()) if coverage and intent == "comparison" else ()
     extractive_labels = _comparison_labels(comparison_groups)
     cited = set(labels)
     cited_groups = tuple(tuple(label for label in group if label in cited) for group in comparison_groups)
     citations_cover_targets = len(_comparison_labels(cited_groups)) == len(extractive_labels)
     mode = "llm"
-    if not answer or not labels or model_abstained or not citations_cover_targets:
+    if not answer or not labels or model_abstained or not citations_cover_targets or invalid_citations:
+        if invalid_citations and error_code is None:
+            error_code = "invalid_output"
         mode = "extractive"
         labels = extractive_labels or list(range(1, min(3, len(evidence)) + 1))
         answer = "\n\n".join(

@@ -46,10 +46,14 @@ def test_confidence_depends_on_citation_coverage_and_relevance(evidence):
 
 
 def test_chat_retains_original_citation_labels(monkeypatch, evidence):
-    monkeypatch.setattr(rag_engine, "generate_answer", lambda *args, **kwargs: "Graph [2], [2], [99].")
+    monkeypatch.setattr(rag_engine, "generate_answer", lambda *args, **kwargs: "Graph [2], [2].")
     result = rag_engine.build_chat_response("graph", evidence, method_used="hybrid_rrf")
     assert result.generation_mode == "llm"
     assert [(c.label, c.filename) for c in result.citations] == [(2, "graphs.pdf")]
+    monkeypatch.setattr(rag_engine, "generate_answer", lambda *args, **kwargs: "Graph [2], [99].")
+    fallback = rag_engine.build_chat_response("graph", evidence, method_used="hybrid_rrf")
+    assert fallback.generation_mode == "extractive" and fallback.generation_error == "invalid_output"
+    assert "[99]" not in fallback.answer
 
 
 def test_chat_preserves_provider_abstention(monkeypatch, evidence):
@@ -70,7 +74,7 @@ def test_extraction_when_key_missing(monkeypatch, evidence):
 
 def test_gateway_loaded_from_dotenv_and_secret_masked(monkeypatch, tmp_path):
     env = tmp_path / ".env"
-    env.write_text("GROQ_BASE_URL=https://school.invalid/v1\nGROQ_API_KEY=mock-secret\n")
+    env.write_text("GROQ_BASE_URL=https://school.invalid/v1\nGROQ_API_KEY=mock-secret\nGROQ_REQUESTS_PER_MINUTE=60\n")
     for name in ("GROQ_BASE_URL", "GROQ_API_KEY", "GROQ_MODEL"):
         monkeypatch.delenv(name, raising=False)
     settings = Settings(_env_file=env)
@@ -90,7 +94,7 @@ def test_gateway_loaded_from_dotenv_and_secret_masked(monkeypatch, tmp_path):
 @pytest.mark.parametrize("failure", [TimeoutError("test-key"), type("RateLimit", (Exception,), {"status_code": 429})("test-key")])
 def test_llm_retries_without_logging_key(monkeypatch, caplog, failure):
     monkeypatch.setattr(llm_client, "settings", Settings(
-        _env_file=None, GROQ_API_KEY="test-key",
+        _env_file=None, GROQ_API_KEY="test-key", GROQ_REQUESTS_PER_MINUTE=60,
     ))
     call = MagicMock(side_effect=failure)
     sleep = MagicMock()

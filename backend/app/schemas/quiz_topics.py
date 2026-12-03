@@ -5,36 +5,42 @@ from app.orchestration.intent_router import concept_targets, match_text
 
 # These groups describe one teaching unit, not a promise of available evidence.
 _GROUPS = (
-    {"Array", "Dynamic Array", "Linked List", "Singly Linked List", "Doubly Linked List"},
+    {"Array", "Dynamic Array", "Linked List", "Singly Linked List", "Doubly Linked List", "Skip List"},
     {"Stack", "Queue", "Deque", "Priority Queue"},
-    {"Tree", "Binary Tree", "Binary Search Tree", "AVL", "Heap", "red black tree", "splay tree", "2-3 Tree"},
-    {"Graph", "Graph traversal", "BFS", "DFS", "Dijkstra", "Bellman Ford", "Shortest Path"},
+    {"Tree", "Binary Tree", "Binary Search Tree", "AVL", "Heap", "red black tree", "splay tree", "2-3 Tree",
+     "Trie", "Segment Tree", "Fenwick Tree", "B Tree"},
+    {"Graph", "Graph traversal", "BFS", "DFS", "Dijkstra", "Bellman Ford", "Floyd Warshall",
+     "Shortest Path", "Minimum Spanning Tree", "Kruskal", "Prim", "Topological Sort"},
     {"Searching", "Binary Search", "Linear Search", "Sorting", "Quick Sort", "Merge Sort", "Insertion Sort",
      "Selection Sort", "Bubble Sort", "Heap Sort", "Counting Sort", "Radix Sort"},
-    {"Complexity", "Big O", "Big Omega", "Big Theta"},
-    {"Hash Table", "Linear Probing", "Quadratic Probing"},
+    {"Complexity", "Big O", "Big Omega", "Big Theta", "Amortized Analysis"},
+    {"Hash Table", "Linear Probing", "Quadratic Probing", "Chaining", "Open Addressing"},
     {"Algorithm Design", "Recursion", "Dynamic Programming", "Divide and Conquer", "Greedy",
-     "Convex Hull Trick", "Longest Common Subsequence", "Longest Increasing Subsequence"},
+     "Backtracking", "Branch and Bound", "Convex Hull Trick",
+     "Longest Common Subsequence", "Longest Increasing Subsequence"},
 )
-_CONNECTORS = {"and", "or", "va", "voi", "of", "the", "a", "an", "algorithms", "algorithm",
-               "techniques", "fundamentals", "data", "structures", "thuat", "toan", "time", "space"}
-_JOIN = re.compile(r"[,;&]|\b(?:and|và)\b", re.I)
+_CONNECTORS = {"and", "or", "va", "hoac", "voi", "of", "the", "a", "an", "algorithms", "algorithm",
+               "techniques", "fundamentals", "data", "structures", "thuat", "toan", "time", "space",
+               "thoi", "gian", "khong"}
+# Treat +, /, comma, semicolon, &, and/or/và/hoặc as list joins, while preserving C++ tokens.
+_JOIN = re.compile(r"[,;&/]|(?<!c)(?<!\+)\+(?!\+)|\b(?:and|or|và|hoặc)\b", re.I)
+_PART_SPLIT = re.compile(r"[,;/]|(?<!c)(?<!\+)\+(?!\+)")
 
 
 def coherent_quiz_topic(topic: str) -> bool:
     """Keep free-form single topics; explicit lists must be wholly recognized.
 
     Every listed concept must share one group. Unknown list elements and empty
-    comma/semicolon elements are rejected rather than silently ignored.
+    delimited elements are rejected rather than silently ignored.
     """
     if not _JOIN.search(topic):
         return True
-    parts = re.split(r"[,;]", topic)
+    parts = _PART_SPLIT.split(topic)
     if any(not part.strip() for part in parts):
         return False
     concepts = concept_targets(topic)
     # A conjunction inside a single established alias (Divide and Conquer) is
-    # valid; unsupported free-form compound inputs are conservatively rejected.
+    # valid; unsupported free-form compound inputs (e.g. course-wide titles) are rejected.
     if not concepts:
         return False
     for part in parts:
