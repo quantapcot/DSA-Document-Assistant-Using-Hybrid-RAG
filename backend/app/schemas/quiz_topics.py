@@ -28,7 +28,9 @@ _PART_SPLIT = re.compile(r"[,;/]|(?<!c)(?<!\+)\+(?!\+)")
 
 
 _EDGE_CONNECTOR = re.compile(
-    r"^(?:[&,;/+]|(?:and|or|và|hoặc)\b)|(?:[&,;/+]|\b(?:and|or|và|hoặc))$", re.I
+    r"^(?:[&,;/]|(?<!c)(?<!\+)\+(?!\+)|(?:and|or|và|hoặc)\b)|"
+    r"(?:[&,;/]|(?<!c)(?<!\+)\+(?!\+)|\b(?:and|or|và|hoặc))$",
+    re.I,
 )
 
 
