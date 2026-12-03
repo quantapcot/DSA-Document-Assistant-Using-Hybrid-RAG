@@ -17,6 +17,7 @@ from app.schemas.contracts import QuizContent, QuizQuestion, QuizResponse
 from .abstention import EMPTY_WORKSPACE_RESPONSE, topic_missing_response
 from .citations import citations_for_labels
 from .llm_client import ERROR_MESSAGES, LLMError, quiz_provider_calls, request_deadline
+from .quiz_blueprint import build_compact_evidence_digest, build_question_blueprints
 from .rag_engine import generate_study_json, grounded_fields
 from .study_output import normalize_row, reject, rows, supports_quote, validate_row
 
@@ -225,8 +226,21 @@ def _review_explanations(solved, evidence, approved, calls):
 
 
 def _draft_batch(topic, evidence, pending, approved, calls, attempt):
+    blueprints = build_question_blueprints(topic, evidence, pending)
+    compact_evidence = build_compact_evidence_digest(evidence, blueprints)
+    plan_summary = [
+        {
+            "slot": bp.slot,
+            "concept": bp.concept_name,
+            "type": bp.dsa_attribute,
+            "level": bp.cognitive_level,
+            "sources": bp.source_labels,
+        }
+        for bp in blueprints
+    ]
     instructions = (
         f"Make a quiz about the student's single topic. Slots: {json.dumps(pending)}. "
+        f"Blueprint: {json.dumps(plan_summary, ensure_ascii=False)}. "
         "Draft one distinct question per slot when the sources support it. Skip unsupported slots. "
         "Write in Vietnamese, retaining standard English DSA terms. Test algorithm behavior, principles "
         "or application instead of recalling document wording. Include all inputs and assumptions needed to "
@@ -241,7 +255,7 @@ def _draft_batch(topic, evidence, pending, approved, calls, attempt):
     if attempt:
         # New draft prompts avoid replaying a cached answer on an identical refill.
         instructions += f" Refill {attempt} ({uuid4().hex[:8]}). Use other facts and questions for these slots."
-    payload = _ask(calls, "quiz.candidate", topic, evidence, instructions, task="quiz_generation",
+    payload = _ask(calls, "quiz.candidate", topic, compact_evidence, instructions, task="quiz_generation",
                    max_tokens=700 + 300 * len(pending), temperature=0.7 if attempt else 0.0,
                    row_model=Candidate, array_key="questions")
     return _candidates(payload, pending, len(evidence))

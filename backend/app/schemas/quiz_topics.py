@@ -27,15 +27,23 @@ _JOIN = re.compile(r"[,;&/]|(?<!c)(?<!\+)\+(?!\+)|\b(?:and|or|và|hoặc)\b", re
 _PART_SPLIT = re.compile(r"[,;/]|(?<!c)(?<!\+)\+(?!\+)")
 
 
+_EDGE_CONNECTOR = re.compile(
+    r"^(?:[&,;/+]|(?:and|or|và|hoặc)\b)|(?:[&,;/+]|\b(?:and|or|và|hoặc))$", re.I
+)
+
+
 def coherent_quiz_topic(topic: str) -> bool:
     """Keep free-form single topics; explicit lists must be wholly recognized.
 
     Every listed concept must share one group. Unknown list elements and empty
-    delimited elements are rejected rather than silently ignored.
+    delimited elements (including trailing/leading '&', 'or', '/') are rejected.
     """
-    if not _JOIN.search(topic):
+    stripped = topic.strip()
+    if _EDGE_CONNECTOR.search(stripped):
+        return False
+    if not _JOIN.search(stripped):
         return True
-    parts = _PART_SPLIT.split(topic)
+    parts = _PART_SPLIT.split(stripped)
     if any(not part.strip() for part in parts):
         return False
     concepts = concept_targets(topic)
