@@ -110,6 +110,11 @@ def build_chat_response(query, evidences, intent="qa", *, method_used="hybrid_re
     context = format_evidence_for_prompt(evidence)
     instructions = get_system_prompt(intent) + f" Nếu ngữ cảnh hoàn toàn thiếu, chỉ trả lời: {NO_EVIDENCE_MESSAGE}"
     instructions += " " + _CHAT_GUIDANCE.get(intent, "")
+    # Noise-aware critical grounding instruction inspired by RAGChecker Fig. 9 (Ru et al., NeurIPS 2024)
+    instructions += (
+        " Đánh giá phản biện từng đoạn ngữ cảnh: chỉ sử dụng thông tin trực tiếp trả lời câu hỏi, "
+        "bỏ qua chi tiết nhiễu hoặc lạc đề ngay cả khi nằm trong đoạn liên quan."
+    )
     if coverage:
         context += "\n\nNhãn nguồn theo đối tượng đã xác định: " + json.dumps(coverage.covered, ensure_ascii=False)
         instructions += (
