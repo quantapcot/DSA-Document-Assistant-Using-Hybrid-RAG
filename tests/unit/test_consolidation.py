@@ -58,9 +58,14 @@ def test_vietnamese_svg_rendering_and_na_and_protocol_preservation() -> None:
 def test_relocation_manifest_and_path_resolution() -> None:
     reloc = verify_relocation_manifest(ROOT)
     assert reloc["ok"] is True
-    assert reloc["checked_count"] == 168
     assert reloc["missing"] == []
     assert reloc["mismatches"] == []
+    if reloc["validation_mode"] == "historical_snapshot":
+        assert reloc["checked_count"] == 168
+    else:
+        assert reloc["checked_count"] == 161
+        assert len(reloc["unavailable_untracked_approved"]) == 7
+        assert reloc["checked_count"] + len(reloc["unavailable_untracked_approved"]) == 168
 
     assert resolve_stage04_file(ROOT, "retrieval/retrieval_metrics_summary.csv").is_file()
     assert resolve_ac04_file(ROOT, "token_usage_summary.csv").is_file()

@@ -6,7 +6,7 @@ import re
 
 from app.generation.abstention import SCORE_THRESHOLDS, evidence_score
 from app.generation.citations import MAX_EVIDENCES
-from .intent_router import ChatQueryPlan, MAX_CHAT_RETRIEVALS, SearchTarget, match_text
+from .intent_router import ChatQueryPlan, MAX_CHAT_RETRIEVALS, SearchTarget, concept_targets, match_text
 
 logger = logging.getLogger(__name__)
 _GRAPH_CONTEXT = re.compile(
@@ -21,6 +21,24 @@ _COMPLEXITY = re.compile(
     r"\b(?:complexity|running time|time complexity|space complexity|do phuc tap|thoi gian tinh)\b|"
     r"\b[OΘΩ]\s*\(", re.I
 )
+_TIME_FACET = re.compile(
+    r"\b(?:time complexity|running time|execution time|runtime|(?:worst|average|best)[- ]case time|"
+    r"do phuc tap thoi gian|thoi gian chay|thoi gian thuc hien|thoi gian tinh)\b", re.I
+)
+_SPACE_FACET = re.compile(
+    r"\b(?:space complexity|auxiliary space|auxiliary memory|memory complexity|extra space|memory usage|"
+    r"in[- ]place|do phuc tap khong gian|khong gian phu|bo nho phu|tai cho)\b", re.I
+)
+_COMPLEXITY_VALUE = re.compile(
+    r"(?:\b[OΘΩ]\s*\([^)]+\)|\b(?:constant|linear|logarithmic|quadratic|cubic|exponential|polynomial|"
+    r"in[- ]place|auxiliary array|extra array|recursion stack|call stack|"
+    r"hang so|tuyen tinh|logarit|bac hai|tai cho|mang phu|ngan xep de quy)\b)", re.I
+)
+_COMPLEXITY_NEGATION = re.compile(
+    r"\b(?:does not|do not|doesn't|don't|never|omit(?:s|ted)?|not (?:cover|discuss|mention|include|specify|state|analyze)|"
+    r"without (?:analyzing|discussing|mentioning)|khong (?:de cap|neu|phan tich|trinh bay|xet))\b", re.I
+)
+_SENTENCE_SPLIT = re.compile(r"(?<=[.!?;])\s+|\n+")
 _TOC = re.compile(r"^(?:(?:chapter|chuong)\s*\d+|contents|muc luc)\b")
 
 
@@ -92,6 +110,34 @@ def _confirmed(hit, target, plan, method):
     return focused and bool(_FACT.search(body) or _COMPLEXITY.search(raw))
 
 
+def _supports_complexity_facet(text: str, target: SearchTarget, facet: str | None) -> bool:
+    """Verify substantive, non-negated complexity evidence about the target algorithm."""
+    active_subject: set[str] | None = None
+    for raw_sentence in _SENTENCE_SPLIT.split(text):
+        sentence = raw_sentence.strip()
+        if not sentence:
+            continue
+        norm = match_text(sentence)
+        mentioned = {c.name for c in concept_targets(sentence) if c.name != "Complexity"}
+        if mentioned:
+            active_subject = mentioned
+        if _COMPLEXITY_NEGATION.search(sentence) or _COMPLEXITY_NEGATION.search(norm):
+            continue
+        if active_subject and target.name not in active_subject and not _matches_body(norm, target):
+            continue
+        has_value = bool(_COMPLEXITY_VALUE.search(sentence) or _COMPLEXITY_VALUE.search(norm))
+        if not has_value:
+            continue
+        if facet == "time":
+            if _TIME_FACET.search(sentence) or _TIME_FACET.search(norm):
+                return True
+        elif facet == "space":
+            if _SPACE_FACET.search(sentence) or _SPACE_FACET.search(norm):
+                return True
+        else:
+            if _COMPLEXITY.search(sentence) or _COMPLEXITY.search(norm):
+                return True
+    return False
 def _key(item):
     return item.get("chunk_id") or (item["filename"], item.get("page"), match_text(item["text"]))
 
@@ -178,11 +224,16 @@ async def retrieve_chat_evidence(plan: ChatQueryPlan, retrieve, workspace, corpu
     logger.info("chat retrieval intent=%s searches=%d passages=%d covered=%d missing=%d reason=%s best_score=%s",
                 plan.intent, len(attempted), len(passages), len(covered), len(missing), reason, best_score)
     logger.info("chat evidence trace=%s labels=%s", dict(trace), list(covered.values()))
-    missing_facets = tuple(
-        f"độ phức tạp của {name}" for name, labels in covered.items()
-        if plan.complexity and not any(_COMPLEXITY.search(passages[label - 1]["text"])
-                                      or _COMPLEXITY.search(match_text(passages[label - 1]["text"]))
-                                      for label in labels)
-    )
+    targets_by_name = {target.name: target for target in (*plan.targets, *plan.followups)}
+    missing_list = []
+    if plan.complexity:
+        requested_facets = ("time", "space") if plan.complexity_facet == "both" else (plan.complexity_facet,)
+        for name, labels in covered.items():
+            target = targets_by_name.get(name, SearchTarget(name, name, (match_text(name),)))
+            for facet in requested_facets:
+                if not any(_supports_complexity_facet(passages[label - 1]["text"], target, facet) for label in labels):
+                    suffix = {"time": " (thời gian)", "space": " (không gian)", None: ""}[facet]
+                    missing_list.append(f"độ phức tạp của {name}{suffix}")
+    missing_facets = tuple(missing_list)
     return ChatEvidence(passages, covered, missing, plan.unsearched, reason, len(attempted),
                         missing_facets=missing_facets)

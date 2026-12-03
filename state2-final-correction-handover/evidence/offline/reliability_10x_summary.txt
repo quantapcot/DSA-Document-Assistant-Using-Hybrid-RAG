@@ -1,0 +1,10 @@
+﻿Run 1 | exit=0 | 20 passed in 5.91s
+Run 2 | exit=0 | 20 passed in 6.01s
+Run 3 | exit=0 | 20 passed in 6.41s
+Run 4 | exit=0 | 20 passed in 6.21s
+Run 5 | exit=0 | 20 passed in 6.28s
+Run 6 | exit=0 | 20 passed in 6.40s
+Run 7 | exit=0 | 20 passed in 6.30s
+Run 8 | exit=0 | 20 passed in 6.45s
+Run 9 | exit=0 | 20 passed in 6.47s
+Run 10 | exit=0 | 20 passed in 6.58s

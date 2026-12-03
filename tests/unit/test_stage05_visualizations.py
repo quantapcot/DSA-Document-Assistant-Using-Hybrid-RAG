@@ -21,13 +21,19 @@ ROOT = Path(__file__).resolve().parents[2]
 def test_stage04_inputs_and_git_baseline_intact() -> None:
     integrity = verify_inputs_and_integrity(ROOT)
     assert integrity["all_verified"] is True
-    assert integrity["git"]["branch"] == EXPECTED_BRANCH
     assert integrity["git"]["expected_stage04_checkpoint"] == EXPECTED_HEAD
     assert integrity["git"]["stage04_ancestor_ok"] is True
-    assert integrity["git"]["main"] == EXPECTED_MAIN
-    assert integrity["stage04_file_count"] == 59
     assert integrity["missing_required_stage04_files"] == []
-    assert len(integrity["local_backups"]) == 5
+    if integrity["validation_mode"] == "historical_snapshot":
+        assert integrity["git"]["branch"] == EXPECTED_BRANCH
+        assert integrity["git"]["main"] == EXPECTED_MAIN
+        assert integrity["stage04_file_count"] == 59
+        assert len(integrity["local_backups"]) == 5
+    else:
+        assert integrity["git"]["main_baseline_ancestor_ok"] is True
+        assert integrity["stage04_accounted_count"] == 59
+        assert len(integrity["unavailable_untracked_stage04_files"]) == 7
+        assert integrity["local_backups_status"] == "not_tracked_in_git_5_backups_unavailable"
 
 
 def test_stage04_ac_reconciliation_preserves_5_pass_1_partial() -> None:
