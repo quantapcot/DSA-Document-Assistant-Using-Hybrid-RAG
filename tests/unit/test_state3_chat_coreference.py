@@ -247,3 +247,138 @@ def test_rob_para_01_to_03_semantic_paraphrase_planning(query, expected_target):
     assert plan.intent in {"simple", "explanation", "comparison"}
     # Either explicit target matched or semantic retrieval allowed
     assert plan.query == query
+
+
+# ---------------------------------------------------------------------------
+# 3. Regression tests for confirmed live failures (HTTP-03, HO-10, ROB_PARA_01, ProblemSpec)
+# ---------------------------------------------------------------------------
+
+def test_http03_rejects_oversized_chat_query_with_422():
+    client = _make_chat_test_app({})
+    resp = client.post(
+        "/api/chat",
+        json={"query": "x" * 2500, "workspace_id": "ws-1", "corpus_id": "cp-1"},
+    )
+    assert resp.status_code == 422
+
+
+def test_ho10_model_abstained_with_missing_primary_target_never_falls_back_to_extractive():
+    """When LLM explicitly abstains because the primary target (e.g., Kruskal) is missing,
+    build_chat_response must return generation_mode='abstained' (citations=[]), NOT raw secondary chunks."""
+    secondary_ev = [
+        {
+            "filename": "mst.pdf",
+            "page": 54,
+            "section": "Cây khung nhỏ nhất",
+            "text": "Tính chất cây khung nhỏ nhất (Minimum Spanning Tree) và định lý cắt cạnh.",
+            "score": 0.75,
+            "retrieval_method": "hybrid_rerank",
+        }
+    ]
+    cov = ChatEvidence(
+        secondary_ev,
+        {"Minimum Spanning Tree": (1,)},
+        ("Kruskal",),
+        (),
+        None,
+        2,
+    )
+    from app.generation.rag_engine import NO_EVIDENCE_MESSAGE
+    with patch("app.generation.rag_engine.generate_answer", return_value=NO_EVIDENCE_MESSAGE):
+        resp = build_chat_response(
+            "Thuật toán Kruskal xây dựng cây khung nhỏ nhất như thế nào trong tài liệu này?",
+            secondary_ev,
+            "explanation",
+            coverage=cov,
+        )
+    assert resp.generation_mode == "abstained"
+    assert resp.citations == []
+    assert "Kruskal" in resp.answer
+
+
+def test_semantic_top_hit_retention_helps_paraphrases_without_unlocking_absent_targets():
+    """High-confidence (>=0.70) cross-encoder hits supplement thin anchored results,
+    but NEVER unlock a target with zero anchored hits."""
+    import asyncio
+    from app.orchestration.chat_retrieval import retrieve_chat_evidence
+
+    async def _fake_retrieve_paraphrase(q: str):
+        return [
+            {
+                "chunk_id": "c-bst",
+                "filename": "tree.pdf",
+                "page": 10,
+                "text": "Cây nhị phân tìm kiếm (BST) có thể mất cân bằng khi chèn dãy tăng dần.",
+                "score": 0.85,
+                "workspace_id": "w",
+                "corpus_id": "c",
+            },
+            {
+                "chunk_id": "c-avl-rot",
+                "filename": "avl.pdf",
+                "page": 14,
+                "text": "Cây AVL duy trì cân bằng chiều cao bằng các phép quay trái, quay phải, quay kép LR và RL.",
+                "score": 0.91,
+                "workspace_id": "w",
+                "corpus_id": "c",
+            },
+        ], "hybrid_rerank"
+
+    plan_para = plan_chat_query("Làm thế nào để giữ cho cây nhị phân tìm kiếm luôn cân bằng chiều cao bằng phép quay?")
+    cov_para = asyncio.run(retrieve_chat_evidence(plan_para, _fake_retrieve_paraphrase, "w", "c"))
+    assert len(cov_para.passages) >= 2
+    assert any(p["chunk_id"] == "c-avl-rot" for p in cov_para.passages)
+
+    # Absent target (Kruskal) has 0 anchored hits -> high-score MST chunk must NOT unlock Kruskal!
+    async def _fake_retrieve_kruskal(q: str):
+        return [
+            {
+                "chunk_id": "c-mst",
+                "filename": "mst.pdf",
+                "page": 54,
+                "text": "Tính chất cây khung nhỏ nhất trên đồ thị vô hướng có trọng số.",
+                "score": 0.88,
+                "workspace_id": "w",
+                "corpus_id": "c",
+            }
+        ], "hybrid_rerank"
+
+    plan_kruskal = plan_chat_query("Thuật toán Kruskal là gì?")
+    cov_kruskal = asyncio.run(retrieve_chat_evidence(plan_kruskal, _fake_retrieve_kruskal, "w", "c"))
+    assert cov_kruskal.passages == []
+    assert "Kruskal" in cov_kruskal.missing
+
+
+def test_candidate_problem_spec_strict_groq_json_schema_and_edges_solver():
+    """Candidate.problem_spec must remain in Groq strict json_schema with zero additionalProperties:true."""
+    from app.generation.quiz_generator import Candidate
+    from app.generation.quiz_solvers import verify_deterministic_problem
+    from app.generation.rag_engine import structured_rows
+
+    rf = structured_rows(Candidate, "questions")
+    assert rf["type"] == "json_schema"
+    assert rf["json_schema"]["strict"] is True
+
+    def _assert_no_open_objects(node):
+        if isinstance(node, dict):
+            assert node.get("additionalProperties") is not True, f"Found additionalProperties:true in {node}"
+            if node.get("type") == "object":
+                assert node.get("additionalProperties") is False
+            for v in node.values():
+                _assert_no_open_objects(v)
+        elif isinstance(node, list):
+            for item in node:
+                _assert_no_open_objects(item)
+
+    _assert_no_open_objects(rf["json_schema"]["schema"])
+    props = rf["json_schema"]["schema"]["properties"]["questions"]["items"]["properties"]
+    assert "problem_spec" in props
+
+    # Strict edges array-of-pairs format works directly with bfs_order solver
+    res = verify_deterministic_problem({
+        "solver_kind": "bfs_order",
+        "start": "A",
+        "edges": [["A", "C"], ["A", "B"], ["B", "D"]],
+    })
+    assert res["supported"] is True
+    assert res["answer"] == ["A", "B", "C", "D"]

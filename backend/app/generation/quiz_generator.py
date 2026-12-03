@@ -7,7 +7,9 @@ import re
 from time import monotonic
 from uuid import uuid4
 
-from pydantic import BaseModel, Field, PrivateAttr
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.config import settings
 from app.core.telemetry import study_metrics
@@ -36,15 +38,31 @@ _HIDDEN_REFERENCE = re.compile(
 )
 
 
+class ProblemSpec(BaseModel):
+    """Strictly-typed solver specification compatible with Groq strict json_schema (additionalProperties: false)."""
+    model_config = ConfigDict(extra="forbid")
+
+    solver_kind: Literal[
+        "none",
+        "linear_probing",
+        "bst_traversal",
+        "min_heap_insert",
+        "bfs_order",
+        "dfs_order",
+        "complexity_fact",
+    ] = "none"
+    keys: list[int] | None = None
+    table_size: int | None = None
+    order: str | None = None
+    start: str | None = None
+    edges: list[list[str]] | None = None
+    algorithm: str | None = None
+    facet: str | None = None
+
+
 class Candidate(QuizContent):
     slot: int = Field(strict=True, ge=1)
-    # Keep Groq strict json_schema free of untyped dict/additionalProperties:true;
-    # optional structured problem_spec is preserved via PrivateAttr for deterministic solvers.
-    _problem_spec: dict | None = PrivateAttr(default=None)
-
-    @property
-    def problem_spec(self) -> dict | None:
-        return self._problem_spec
+    problem_spec: ProblemSpec | None = None
 
 
 class Verification(BaseModel):
@@ -90,12 +108,9 @@ def _candidates(payload, pending, source_count):
             item["slot"] = slot
     accepted = {}
     for item in normalized:
-        raw_spec = item.get("problem_spec") if isinstance(item, dict) else None
         question = validate_row(Candidate, item, stage)
         if question is None:
             continue
-        if isinstance(raw_spec, dict):
-            question._problem_spec = raw_spec
         options = {normalized_text(option) for option in question.options}
         if question.slot not in pending:
             reason = "unassigned_slot"
@@ -278,8 +293,9 @@ def _verify_deterministic_candidates(candidates, evidence):
     det_solved = []
     remaining = []
     for candidate in candidates:
-        spec = candidate.problem_spec
-        if not isinstance(spec, dict) or not spec.get("solver_kind"):
+        raw_spec = candidate.problem_spec
+        spec = raw_spec.model_dump() if isinstance(raw_spec, ProblemSpec) else raw_spec
+        if not isinstance(spec, dict) or not spec.get("solver_kind") or spec.get("solver_kind") == "none":
             remaining.append(candidate)
             continue
         res = verify_deterministic_problem(spec)
@@ -339,7 +355,10 @@ def _draft_batch(topic, evidence, pending, approved, calls, attempt, *, concept_
         "answer the question. Never refer to a source, hidden passage, figure or example not shown in the stem. "
         "Use four distinct, plausible options with exactly one correct answer. Cite one to three source labels "
         "and explain why the answer is correct based on those sources. Use concise wording and avoid fill-in-the-blank questions. "
-        "Return slot, question, options, correct_index, explanation and sources. "
+        "Return slot, question, options, correct_index, explanation, sources, and problem_spec. "
+        "For structured trace/calculation/complexity questions matching a supported solver "
+        "(bst_traversal, linear_probing, min_heap_insert, bfs_order, dfs_order, complexity_fact), "
+        "fill problem_spec; otherwise set problem_spec to null. "
         "Copy slot numbers exactly. correct_index is zero-based. "
         f"Ask about different facts than these accepted questions: "
         f"{json.dumps([question.question for question in approved.values()], ensure_ascii=False)}."

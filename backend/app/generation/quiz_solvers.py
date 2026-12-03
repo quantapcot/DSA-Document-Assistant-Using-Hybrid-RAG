@@ -145,21 +145,40 @@ SUPPORTED_SOLVERS = {
 }
 
 
+def _edges_to_adj(edges: Sequence[Sequence[str]], start: str) -> dict[str, list[str]]:
+    adj: dict[str, list[str]] = {start: []}
+    for pair in edges:
+        if len(pair) >= 2:
+            u, v = str(pair[0]), str(pair[1])
+            adj.setdefault(u, []).append(v)
+            adj.setdefault(v, [])
+    return adj
+
+
 def verify_deterministic_problem(spec: Mapping[str, Any]) -> dict[str, Any]:
     """Dispatch ONLY to whitelisted deterministic DSA solvers (never exec/eval)."""
     kind = str(spec.get("solver_kind") or "").strip().lower()
     if kind not in SUPPORTED_SOLVERS:
         return {"supported": False, "error": f"Unsupported solver_kind: {kind!r}"}
-    if kind == "linear_probing":
-        ans = solve_linear_probing(spec["keys"], int(spec["table_size"]))
-    elif kind == "bst_traversal":
-        ans = solve_bst_traversal(spec["keys"], str(spec.get("order", "inorder")))
-    elif kind == "min_heap_insert":
-        ans = solve_min_heap_insert(spec["keys"])
-    elif kind == "bfs_order":
-        ans = solve_bfs_order(spec["adj"], str(spec["start"]))
-    elif kind == "dfs_order":
-        ans = solve_dfs_order(spec["adj"], str(spec["start"]))
-    else:
-        ans = verify_complexity_fact(str(spec["algorithm"]), str(spec["facet"]))
+    try:
+        if kind == "linear_probing":
+            ans = solve_linear_probing(spec["keys"], int(spec["table_size"]))
+        elif kind == "bst_traversal":
+            ans = solve_bst_traversal(spec["keys"], str(spec.get("order") or "inorder"))
+        elif kind == "min_heap_insert":
+            ans = solve_min_heap_insert(spec["keys"])
+        elif kind == "bfs_order":
+            start = str(spec["start"])
+            adj = spec["adj"] if spec.get("adj") is not None else _edges_to_adj(spec["edges"], start)
+            ans = solve_bfs_order(adj, start)
+        elif kind == "dfs_order":
+            start = str(spec["start"])
+            adj = spec["adj"] if spec.get("adj") is not None else _edges_to_adj(spec["edges"], start)
+            ans = solve_dfs_order(adj, start)
+        else:
+            ans = verify_complexity_fact(str(spec["algorithm"]), str(spec["facet"]))
+            if ans is None:
+                return {"supported": False, "error": "Unknown complexity fact key"}
+    except (KeyError, TypeError, ValueError) as exc:
+        return {"supported": False, "error": f"Invalid solver spec: {exc}"}
     return {"supported": True, "solver_kind": kind, "answer": ans}

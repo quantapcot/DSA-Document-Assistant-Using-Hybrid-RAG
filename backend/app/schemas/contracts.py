@@ -45,6 +45,7 @@ class ChatTurn(BaseModel):
 class ChatRequest(BaseModel):
     query: str = Field(
         ...,
+        max_length=2000,
         description="Câu hỏi DSA của sinh viên",
         json_schema_extra={"example": "Cây AVL là gì và độ phức tạp tìm kiếm là bao nhiêu?"}
     )

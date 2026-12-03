@@ -222,6 +222,7 @@ async def retrieve_chat_evidence(plan: ChatQueryPlan, retrieve, workspace, corpu
         hits, method = await retrieve(query)
         trace["initial_hits"] += len(hits)
         accepted = []
+        semantic_supplements = []
         for hit in hits:
             if hit.get("workspace_id", workspace) != workspace or hit.get("corpus_id", corpus) != corpus:
                 trace["scope_rejected"] += 1
@@ -235,12 +236,27 @@ async def retrieve_chat_evidence(plan: ChatQueryPlan, retrieve, workspace, corpu
                 continue
             if not _anchors(hit, target, plan):
                 trace["anchor_rejected"] += 1
+                # Retain high-confidence cross-encoder semantic hits for paraphrases/follow-ups
+                # ONLY when the target already has at least one anchored hit and the candidate
+                # is a non-TOC DSA passage (never admits irrelevant noise or absent/off-topic targets).
+                if (
+                    plan.intent != "comparison"
+                    and method == "hybrid_rerank"
+                    and len(match_text(plan.query).split()) >= 10
+                    and (score := evidence_score(hit)) is not None
+                    and score >= 0.70
+                    and not _TOC.search(match_text(hit["text"]))
+                    and bool(concept_targets(hit["text"]))
+                ):
+                    semantic_supplements.append({**hit, "retrieval_method": method})
                 continue
             had_anchors = True
             if _confirmed(hit, target, plan, method):
                 accepted.append({**hit, "retrieval_method": method})
             else:
                 trace["score_rejected"] += 1
+        if accepted and len(accepted) < 3 and semantic_supplements:
+            accepted.extend(semantic_supplements[: 3 - len(accepted)])
         return accepted
 
     for target in plan.targets:

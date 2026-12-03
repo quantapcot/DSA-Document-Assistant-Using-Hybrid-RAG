@@ -131,8 +131,11 @@ def build_chat_response(query, evidences, intent="qa", *, method_used="hybrid_re
         answer, error_code = "", error.code
     model_abstained = answer.strip("* _\n").casefold() == NO_EVIDENCE_MESSAGE.casefold()
     partial = coverage and bool(coverage.missing or coverage.unsearched or coverage.missing_facets)
-    if model_abstained and not partial:
-        return RAGResponse(query=query, answer=ABSTENTION_RESPONSE,
+    missing_primary_subject = bool(coverage and coverage.missing and intent != "comparison")
+    if model_abstained and (not partial or missing_primary_subject):
+        note = _coverage_note(coverage) if missing_primary_subject else ""
+        abstain_text = "\n\n".join(filter(None, (ABSTENTION_RESPONSE, note)))
+        return RAGResponse(query=query, answer=abstain_text,
                            confidence_score=0.0, generation_mode="abstained")
     labels = cited_labels(answer, len(evidence))
     invalid_citations = has_invalid_citations(answer, len(evidence))
