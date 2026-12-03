@@ -20,6 +20,7 @@ from app.retrieval.vector_store import scope_filter
 from app.schemas.contracts import Citation
 from .chat_retrieval import ChatEvidence, retrieve_chat_evidence
 from .intent_router import plan_chat_query
+from .query_rewriter import resolve_conversational_query
 from .study_evidence import curriculum_inventory, diverse_evidence, quiz_topic_filter
 from .study_sessions import resolve_scope
 
@@ -72,7 +73,12 @@ async def retrieve_for_study(body, request):
     if not query:
         raise HTTPException(400, "Câu hỏi hoặc chủ đề không được để trống.")
     engine, workspace, corpus = _study_scope(body, request)
-    plan = plan_chat_query(query)
+    history = getattr(body, "history", None) or []
+    rewrite = resolve_conversational_query(query, history)
+    plan = plan_chat_query(rewrite.retrieval_query)
+    if rewrite.triggered:
+        # Keep the student's original question for generation while using resolved targets for retrieval
+        plan = replace(plan, query=rewrite.retrieval_query)
 
     async def retrieve(search):
         return await execute_retrieval(engine, search, workspace_id=workspace, corpus_id=corpus)

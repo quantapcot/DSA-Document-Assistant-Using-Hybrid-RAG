@@ -81,17 +81,40 @@ def _matches_body(text, target):
     return target.name == "Graph" and bool(re.search(r"\bdothi\w*\b", text))
 
 
+_SEMANTIC_SYNONYMS: dict[str, tuple[str, ...]] = {
+    "Dynamic Array": ("table doubling", "amortized", "resizing", "shrink", "doubling", "capacity", "realloc"),
+    "Hash Table": ("hash function", "collision", "bucket", "load factor", "chaining", "probing"),
+    "AVL": ("balance factor", "rotation", "self balancing", "he so can bang", "phep xoay"),
+    "Amortized Analysis": ("aggregate method", "accounting method", "potential method", "table doubling"),
+}
+
+
 def _anchors(item: dict, target: SearchTarget, plan: ChatQueryPlan) -> bool:
     raw = item.get("text", "")
     body = match_text(raw)
-    if len(body.split()) < 7 or not _matches_body(body, target):
+    if len(body.split()) < 7:
         return False
+    # A contents page can name algorithms without teaching either one.
+    if _TOC.match(body) and not _FACT.search(body):
+        return False
+    lexical_ok = _matches_body(body, target)
+    if not lexical_ok:
+        # Conditional semantic evidence for paraphrased queries on known concepts ONLY:
+        # requires high reranker confidence + substantive domain synonyms, and NEVER bypasses
+        # Binary Search vs BST guard or unregistered specific entities (e.g. Ukkonen / Suffix Tree).
+        score = evidence_score(item)
+        syns = _SEMANTIC_SYNONYMS.get(target.name, ())
+        if not (
+            target.alternate
+            and syns
+            and score is not None
+            and score >= 0.70
+            and sum(1 for s in syns if f" {s} " in f" {body} ") >= 2
+        ):
+            return False
     if target.name == "Graph" and not _GRAPH_CONTEXT.search(body):
         return False
     if plan.complexity and not (_COMPLEXITY.search(body) or _COMPLEXITY.search(raw) or _FACT.search(body)):
-        return False
-    # A contents page can name both algorithms without teaching either one.
-    if _TOC.match(body) and not _FACT.search(body):
         return False
     return True
 
