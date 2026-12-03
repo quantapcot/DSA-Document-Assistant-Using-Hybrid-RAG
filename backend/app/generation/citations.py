@@ -7,13 +7,14 @@ from app.schemas.contracts import Citation
 
 SNIPPET_MAX_CHARS = 250
 MAX_EVIDENCES = 5
-_CITATION = re.compile(r"(?<![A-Za-z0-9_\)])\[([1-9][0-9]{0,8})\]")
-_ANY_CITATION = re.compile(r"(?<![A-Za-z0-9_\)])\[([0-9]{1,9})\]")
+_CITATION = re.compile(r"(?<![A-Za-z0-9_\)])\[([1-9][0-9]{0,8})\](?!\s*\()")
+_NUMERIC_BRACKET = re.compile(r"(?<![A-Za-z0-9_\)])\[(\s*-?\d+(?:\s*[,;\-–]\s*-?\d+)*\s*)\](?!\s*\()")
 _CODE_SPAN = re.compile(r"```[\s\S]*?```|`[^`\n]+`")
+_ARRAY_INDEX = re.compile(r"\b[A-Za-z_]\w*(?:\[[^\]\n]+\])+")
 
 
 def _strip_code(text: str) -> str:
-    return _CODE_SPAN.sub(" ", text)
+    return _ARRAY_INDEX.sub(" ", _CODE_SPAN.sub(" ", text))
 
 
 def cited_labels(answer: str, evidence_count: int) -> list[int]:
@@ -25,12 +26,16 @@ def cited_labels(answer: str, evidence_count: int) -> list[int]:
 
 
 def has_invalid_citations(answer: str, evidence_count: int) -> bool:
-    """Return True if prose contains any citation label outside 1..evidence_count."""
+    """Return True if prose contains out-of-range or malformed numeric citation labels."""
     prose = _strip_code(answer)
-    return any(
-        (label := int(match[1])) < 1 or label > evidence_count
-        for match in _ANY_CITATION.finditer(prose)
-    )
+    for match in _NUMERIC_BRACKET.finditer(prose):
+        inner = match[1].strip()
+        if not inner.isdigit():
+            return True
+        label = int(inner)
+        if label < 1 or label > evidence_count:
+            return True
+    return False
 
 
 def filter_actual_citations(answer: str, evidences: list[dict]) -> list[Citation]:

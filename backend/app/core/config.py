@@ -20,8 +20,9 @@ class Settings(BaseSettings):
     GROQ_API_KEY: SecretStr | None = None
     GROQ_BASE_URL: str = "https://api.groq.com/openai/v1"
     GROQ_MODEL: str = "openai/gpt-oss-120b"
-    # Set these to verified account/model limits. Live calls fail closed when all are 0
-    # unless GROQ_ALLOW_UNCONFIGURED_QUOTA=true is explicitly opted in for local dev.
+    # Set these to verified account/model limits. A positive GROQ_TOKENS_PER_MINUTE is
+    # mandatory for live calls (fail-closed) unless GROQ_ALLOW_UNCONFIGURED_QUOTA=true
+    # is explicitly opted in for local dev/mock tests; disable bypass for live acceptance.
     GROQ_REQUESTS_PER_MINUTE: int = Field(0, ge=0)
     GROQ_TOKENS_PER_MINUTE: int = Field(0, ge=0)
     GROQ_REQUESTS_PER_DAY: int = Field(0, ge=0)

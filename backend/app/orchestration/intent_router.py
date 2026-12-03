@@ -72,6 +72,7 @@ _ALIASES = (
     ("Chaining", "separate chaining", "nối kết"),
     ("Open Addressing", "địa chỉ mở"),
     ("Amortized Analysis", "phân tích khấu hao"),
+    ("A* Search", "a star search", "a star", "thuật toán a star", "tìm kiếm a star"),
 )
 _COMPARISON = re.compile(
     r"^(?:please\s+|hãy\s+)?(?:so sánh|phân biệt|compare|khác nhau giữa|"
@@ -132,6 +133,7 @@ def _complexity_request(bare: str) -> tuple[bool, str | None]:
 def match_text(text: str) -> str:
     # Match accents and layout variants without changing documents or index terms.
     text = unicodedata.normalize("NFKC", text).casefold().replace("đ", "d").replace("\u00ad", "")
+    text = re.sub(r"\ba\*(?!\w)", "a star", text)
     text = "".join(ch for ch in unicodedata.normalize("NFD", text) if not unicodedata.combining(ch))
     return " ".join(re.findall(r"[^\W_]+", text))
 
