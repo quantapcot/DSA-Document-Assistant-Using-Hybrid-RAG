@@ -1,0 +1,29 @@
+============================= test session starts =============================
+platform win32 -- Python 3.13.13, pytest-9.2.0, pluggy-1.7.0 -- D:\Project\DSA-Document-Assistant-Using-Hybrid-RAG\.venv\state2\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: D:\Project\DSA-Document-Assistant-Using-Hybrid-RAG
+plugins: anyio-4.16.0
+collecting ... collected 20 items
+
+tests/unit/test_llm_reliability.py::test_timeout_per_task_and_remaining_budget[chat-2] PASSED [  5%]
+tests/unit/test_llm_reliability.py::test_timeout_per_task_and_remaining_budget[quiz_generation-3] PASSED [ 10%]
+tests/unit/test_llm_reliability.py::test_timeout_per_task_and_remaining_budget[quiz_verification-4] PASSED [ 15%]
+tests/unit/test_llm_reliability.py::test_timeout_per_task_and_remaining_budget[revision-5] PASSED [ 20%]
+tests/unit/test_llm_reliability.py::test_error_classification_and_backoff[429-body0-rate_limit-3] PASSED [ 25%]
+tests/unit/test_llm_reliability.py::test_error_classification_and_backoff[429-quota exceeded for requests per minute-rate_limit-3] PASSED [ 30%]
+tests/unit/test_llm_reliability.py::test_error_classification_and_backoff[429-body2-quota_exceeded-1] PASSED [ 35%]
+tests/unit/test_llm_reliability.py::test_error_classification_and_backoff[429-daily budget exhausted-quota_exceeded-1] PASSED [ 40%]
+tests/unit/test_llm_reliability.py::test_error_classification_and_backoff[401-invalid API key-authentication-1] PASSED [ 45%]
+tests/unit/test_llm_reliability.py::test_error_classification_and_backoff[503-upstream error-provider-3] PASSED [ 50%]
+tests/unit/test_llm_reliability.py::test_error_classification_and_backoff[504-gateway timeout-timeout-3] PASSED [ 55%]
+tests/unit/test_llm_reliability.py::test_expired_deadline_prevents_retry PASSED [ 60%]
+tests/unit/test_llm_reliability.py::test_provider_truncation_and_json_errors PASSED [ 65%]
+tests/unit/test_llm_reliability.py::test_groq_strict_request_schema_has_required_fields[Candidate-questions] PASSED [ 70%]
+tests/unit/test_llm_reliability.py::test_groq_strict_request_schema_has_required_fields[Verification-checks] PASSED [ 75%]
+tests/unit/test_llm_reliability.py::test_groq_strict_request_schema_has_required_fields[ExplanationCheck-checks] PASSED [ 80%]
+tests/unit/test_llm_reliability.py::test_groq_strict_request_schema_has_required_fields[RoadmapDraft-items] PASSED [ 85%]
+tests/unit/test_llm_reliability.py::test_rate_limit_respects_retry_after_without_long_wait PASSED [ 90%]
+tests/unit/test_llm_reliability.py::test_http_deadline_covers_retrieval_and_matches_health PASSED [ 95%]
+tests/unit/test_llm_reliability.py::test_frontend_uses_health_deadline_and_displays_backend_timeout PASSED [100%]
+
+============================= 20 passed in 10.64s =============================

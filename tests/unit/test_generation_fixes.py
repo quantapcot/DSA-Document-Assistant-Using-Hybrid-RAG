@@ -46,10 +46,14 @@ def test_confidence_depends_on_citation_coverage_and_relevance(evidence):
 
 
 def test_chat_retains_original_citation_labels(monkeypatch, evidence):
-    monkeypatch.setattr(rag_engine, "generate_answer", lambda *args, **kwargs: "Graph [2], [2], [99].")
+    monkeypatch.setattr(rag_engine, "generate_answer", lambda *args, **kwargs: "Graph [2], [2].")
     result = rag_engine.build_chat_response("graph", evidence, method_used="hybrid_rrf")
     assert result.generation_mode == "llm"
     assert [(c.label, c.filename) for c in result.citations] == [(2, "graphs.pdf")]
+    monkeypatch.setattr(rag_engine, "generate_answer", lambda *args, **kwargs: "Graph [2], [99].")
+    fallback = rag_engine.build_chat_response("graph", evidence, method_used="hybrid_rrf")
+    assert fallback.generation_mode == "extractive" and fallback.generation_error == "invalid_output"
+    assert "[99]" not in fallback.answer
 
 
 def test_chat_preserves_provider_abstention(monkeypatch, evidence):
@@ -70,7 +74,7 @@ def test_extraction_when_key_missing(monkeypatch, evidence):
 
 def test_gateway_loaded_from_dotenv_and_secret_masked(monkeypatch, tmp_path):
     env = tmp_path / ".env"
-    env.write_text("GROQ_BASE_URL=https://school.invalid/v1\nGROQ_API_KEY=mock-secret\n")
+    env.write_text("GROQ_BASE_URL=https://school.invalid/v1\nGROQ_API_KEY=mock-secret\nGROQ_REQUESTS_PER_MINUTE=60\n")
     for name in ("GROQ_BASE_URL", "GROQ_API_KEY", "GROQ_MODEL"):
         monkeypatch.delenv(name, raising=False)
     settings = Settings(_env_file=env)
@@ -90,7 +94,7 @@ def test_gateway_loaded_from_dotenv_and_secret_masked(monkeypatch, tmp_path):
 @pytest.mark.parametrize("failure", [TimeoutError("test-key"), type("RateLimit", (Exception,), {"status_code": 429})("test-key")])
 def test_llm_retries_without_logging_key(monkeypatch, caplog, failure):
     monkeypatch.setattr(llm_client, "settings", Settings(
-        _env_file=None, GROQ_API_KEY="test-key",
+        _env_file=None, GROQ_API_KEY="test-key", GROQ_REQUESTS_PER_MINUTE=60,
     ))
     call = MagicMock(side_effect=failure)
     sleep = MagicMock()
@@ -149,7 +153,7 @@ def test_empty_workspace_never_queries_benchmark(monkeypatch):
             data = response.json()
             assert "Workspace chưa có tài liệu" in data["answer"]
             assert data["generation_mode"] == "abstained" and not data["citations"]
-        assert retrieve.call_count == 1  # The exercise routes short-circuit empty scopes.
+        assert retrieve.call_count == 0  # All study routes short-circuit known empty scopes.
         assert all(call.kwargs["workspace_id"] == "default-workspace"
                    and call.kwargs["corpus_id"] == "user-uploads" for call in retrieve.call_args_list)
     finally:
@@ -170,7 +174,13 @@ def test_streamlit_chat_quiz_and_revision_with_mock_api(monkeypatch):
         "workspace_id": "w", "corpus_id": "c", "token": "fixture", "expires_at": float("inf"),
     }))
     monkeypatch.setattr(chat_ui, "ask_question", lambda *args, **kwargs: (True, {**data, "answer": "Use a queue [2]."}))
-    monkeypatch.setattr(quiz_ui, "create_quiz", lambda *args, **kwargs: (True, {**data, "questions": [QUIZ]}))
+    quiz_topics = []
+    def quiz_api(topic, *args, **kwargs):
+        quiz_topics.append(topic)
+        if topic == "tree; graph":
+            return False, {"error": "Mỗi bài Quiz chỉ nhận một chủ đề hoặc nhóm kiến thức liên quan."}
+        return True, {**data, "questions": [QUIZ]}
+    monkeypatch.setattr(quiz_ui, "create_quiz", quiz_api)
     item = {
         "id": "T1", "title": "Graphs", "objective": "Hiểu BFS", "key_knowledge": ["Queue"],
         "prerequisites": [], "sources": [2], "support_quote": "Use a queue.",
@@ -186,9 +196,11 @@ def test_streamlit_chat_quiz_and_revision_with_mock_api(monkeypatch):
     assert not any(widget.label == "Độ khó" for widget in ui.selectbox)
     ui.text_input[0].set_value("tree; graph")
     next(button for button in ui.button if button.label == "Tạo bài trắc nghiệm").click().run()
-    assert any("chỉ nhận một chủ đề" in warning.value for warning in ui.warning)
-    ui.text_input[0].set_value("trees")
+    assert any("chỉ nhận một chủ đề" in error.value for error in ui.error)
+    assert quiz_topics == ["tree; graph"]
+    ui.text_input[0].set_value("Tree, BST & AVL")
     next(button for button in ui.button if button.label == "Tạo bài trắc nghiệm").click().run()
+    assert quiz_topics[-1] == "Tree, BST & AVL"
     assert not any(QUIZ["explanation"] in item.value for item in ui.markdown)
     next(radio for radio in ui.radio if radio.label == "1. What is compared?").set_value(0)
     next(button for button in ui.button if button.label == "Chấm bài").click().run()

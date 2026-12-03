@@ -1,0 +1,12 @@
+git : warning: could not open directory 'data/runtime/pytest_all_tmp/': Permission denied
+At line:2 char:103
++ ... efore.json; git status --short --untracked-files=normal *> state2-han ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (warning: could ...rmission denied:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+
+warning: could not open directory 'data/runtime/pytest_p0_tmp/': Permission denied
+?? .vscode/settings.json
+?? apply_mvp_v2_p0_fixes.py
+?? docs/plans/STATE_2_BACKEND_FIXING.md
+?? state2-handover/

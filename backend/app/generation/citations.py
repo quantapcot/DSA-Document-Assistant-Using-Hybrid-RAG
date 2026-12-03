@@ -7,14 +7,30 @@ from app.schemas.contracts import Citation
 
 SNIPPET_MAX_CHARS = 250
 MAX_EVIDENCES = 5
-_CITATION = re.compile(r"\[([1-9][0-9]{0,8})\]")
+_CITATION = re.compile(r"(?<![A-Za-z0-9_\)])\[([1-9][0-9]{0,8})\]")
+_ANY_CITATION = re.compile(r"(?<![A-Za-z0-9_\)])\[([0-9]{1,9})\]")
+_CODE_SPAN = re.compile(r"```[\s\S]*?```|`[^`\n]+`")
+
+
+def _strip_code(text: str) -> str:
+    return _CODE_SPAN.sub(" ", text)
 
 
 def cited_labels(answer: str, evidence_count: int) -> list[int]:
+    prose = _strip_code(answer)
     return list(dict.fromkeys(
-        label for match in _CITATION.finditer(answer)
+        label for match in _CITATION.finditer(prose)
         if (label := int(match[1])) <= evidence_count
     ))
+
+
+def has_invalid_citations(answer: str, evidence_count: int) -> bool:
+    """Return True if prose contains any citation label outside 1..evidence_count."""
+    prose = _strip_code(answer)
+    return any(
+        (label := int(match[1])) < 1 or label > evidence_count
+        for match in _ANY_CITATION.finditer(prose)
+    )
 
 
 def filter_actual_citations(answer: str, evidences: list[dict]) -> list[Citation]:

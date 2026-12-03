@@ -1,0 +1,41 @@
+
+=================================== ERRORS ====================================
+________________ ERROR collecting data/runtime/pytest_all_tmp _________________
+.venv\state2\Lib\site-packages\_pytest\runner.py:361: in from_call
+    result: TResult | None = func()
+                             ^^^^^^
+.venv\state2\Lib\site-packages\_pytest\runner.py:406: in collect
+    return list(collector.collect())
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+.venv\state2\Lib\site-packages\_pytest\main.py:572: in collect
+    for direntry in scandir(self.path):
+                    ^^^^^^^^^^^^^^^^^^
+.venv\state2\Lib\site-packages\_pytest\pathlib.py:997: in scandir
+    scandir_iter = os.scandir(path)
+                   ^^^^^^^^^^^^^^^^
+E   PermissionError: [WinError 5] Access is denied: 'D:\\Project\\DSA-Document-Assistant-Using-Hybrid-RAG\\data\\runtime\\pytest_all_tmp'
+_________________ ERROR collecting data/runtime/pytest_p0_tmp _________________
+.venv\state2\Lib\site-packages\_pytest\runner.py:361: in from_call
+    result: TResult | None = func()
+                             ^^^^^^
+.venv\state2\Lib\site-packages\_pytest\runner.py:406: in collect
+    return list(collector.collect())
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+.venv\state2\Lib\site-packages\_pytest\main.py:572: in collect
+    for direntry in scandir(self.path):
+                    ^^^^^^^^^^^^^^^^^^
+.venv\state2\Lib\site-packages\_pytest\pathlib.py:997: in scandir
+    scandir_iter = os.scandir(path)
+                   ^^^^^^^^^^^^^^^^
+E   PermissionError: [WinError 5] Access is denied: 'D:\\Project\\DSA-Document-Assistant-Using-Hybrid-RAG\\data\\runtime\\pytest_p0_tmp'
+============================== warnings summary ===============================
+.venv\state2\Lib\site-packages\fitz\__init__.py:17
+  D:\Project\DSA-Document-Assistant-Using-Hybrid-RAG\.venv\state2\Lib\site-packages\fitz\__init__.py:17: FutureWarning: The `fitz` API is deprecated and will be removed in future. Use `import pymupdf` instead.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+ERROR data/runtime/pytest_all_tmp - PermissionError: [WinError 5] Access is d...
+ERROR data/runtime/pytest_p0_tmp - PermissionError: [WinError 5] Access is de...
+!!!!!!!!!!!!!!!!!!! Interrupted: 2 errors during collection !!!!!!!!!!!!!!!!!!!
+1 warning, 2 errors in 8.71s

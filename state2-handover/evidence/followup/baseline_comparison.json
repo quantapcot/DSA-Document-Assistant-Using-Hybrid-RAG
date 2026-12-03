@@ -1,0 +1,35 @@
+{
+  "baseline": {
+    "total": 337,
+    "passed": 332,
+    "skipped": 0,
+    "failures": {
+      "tests.unit.test_ac04_completion::test_ac04_validation_6_figures_zero_secrets_and_preserved_stage04_05": "assert False is True",
+      "tests.unit.test_consolidation::test_relocation_manifest_and_path_resolution": "assert False is True",
+      "tests.unit.test_consolidation::test_exact_5_official_reports_and_readonly_validation": "assert False is True",
+      "tests.unit.test_stage05_visualizations::test_stage04_inputs_and_git_baseline_intact": "assert False is True",
+      "tests.unit.test_stage05_visualizations::test_all_28_logical_figures_png_svg_and_manifests_valid": "assert False is True"
+    }
+  },
+  "post_fix": {
+    "total": 434,
+    "passed": 429,
+    "skipped": 0,
+    "failures": {
+      "tests.unit.test_ac04_completion::test_ac04_validation_6_figures_zero_secrets_and_preserved_stage04_05": "assert False is True",
+      "tests.unit.test_consolidation::test_relocation_manifest_and_path_resolution": "assert False is True",
+      "tests.unit.test_consolidation::test_exact_5_official_reports_and_readonly_validation": "assert False is True",
+      "tests.unit.test_stage05_visualizations::test_stage04_inputs_and_git_baseline_intact": "assert False is True",
+      "tests.unit.test_stage05_visualizations::test_all_28_logical_figures_png_svg_and_manifests_valid": "assert False is True"
+    }
+  },
+  "preexisting_failure_ids": [
+    "tests.unit.test_ac04_completion::test_ac04_validation_6_figures_zero_secrets_and_preserved_stage04_05",
+    "tests.unit.test_consolidation::test_exact_5_official_reports_and_readonly_validation",
+    "tests.unit.test_consolidation::test_relocation_manifest_and_path_resolution",
+    "tests.unit.test_stage05_visualizations::test_all_28_logical_figures_png_svg_and_manifests_valid",
+    "tests.unit.test_stage05_visualizations::test_stage04_inputs_and_git_baseline_intact"
+  ],
+  "new_failure_ids": [],
+  "resolved_failure_ids": []
+}

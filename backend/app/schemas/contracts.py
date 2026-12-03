@@ -2,6 +2,7 @@
 from typing import Annotated, List, Optional, Dict, Any
 from unicodedata import normalize
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
+from .quiz_topics import coherent_quiz_topic
 
 # ==========================================
 # 1. CONTRACT B -> C (Team B bàn giao cho Team C)
@@ -60,10 +61,11 @@ class QuizRequest(BaseModel):
         topic = " ".join(normalize("NFKC", value).split())
         if not topic:
             raise ValueError("Chủ đề không được để trống.")
-        if any(separator in topic for separator in ",;"):
-            raise ValueError("Mỗi bài Quiz chỉ nhận một chủ đề. Bỏ dấu phẩy hoặc chấm phẩy.")
         if len(topic) > 150:
             raise ValueError("Chủ đề không được vượt quá 150 ký tự.")
+        if not coherent_quiz_topic(topic):
+            raise ValueError("Mỗi bài Quiz chỉ nhận một chủ đề hoặc nhóm kiến thức liên quan. "
+                             "Các mục liệt kê phải được nhận diện và thuộc cùng một nhóm.")
         return topic
 
 

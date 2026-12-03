@@ -32,3 +32,4 @@ class ObservabilityMiddleware(BaseHTTPMiddleware):
                             metrics.retrieval_calls, metrics.inventory_reads, metrics.retrieval_ms,
                             metrics.provider_calls, metrics.provider_retries, metrics.content_retries,
                             {task: round(ms, 1) for task, ms in metrics.llm_ms.items()})
+                logger.info("study token_usage=%s", metrics.token_usage)

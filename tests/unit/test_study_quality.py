@@ -173,7 +173,7 @@ def test_exact_duplicates_are_removed_even_if_auditor_approves_them(monkeypatch,
 
 
 def test_quiz_provider_timeout_logs_actual_attempts_without_secrets(monkeypatch, caplog):
-    config = Settings(_env_file=None, GROQ_API_KEY="PRIVATE-MARKER")
+    config = Settings(_env_file=None, GROQ_API_KEY="PRIVATE-MARKER", GROQ_REQUESTS_PER_MINUTE=60)
     monkeypatch.setattr(llm_client, "settings", config)
     monkeypatch.setattr(llm_client.time, "sleep", lambda _: None)
     attempts = []

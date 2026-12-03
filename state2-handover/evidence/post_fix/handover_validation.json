@@ -1,0 +1,11 @@
+{
+  "required_files_missing": [],
+  "source_file_count": 25,
+  "source_snapshot_sha256": "1175cdcaa8a6bea93de0794156158186315d4fd7d48f4662cdbe33afad1f268a",
+  "protected_before_after_unchanged": true,
+  "user_files_unchanged": true,
+  "secret_hits": [],
+  "branch": "fix/state-2-backend",
+  "staged_paths": [],
+  "qa_signoff": "NOT_ASSIGNED"
+}

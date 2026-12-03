@@ -18,7 +18,7 @@ from app.generation.llm_client import ERROR_MESSAGES, request_deadline
 from app.retrieval.hybrid_search import RetrievalEngine
 from app.retrieval.vector_store import scope_filter
 from app.schemas.contracts import Citation
-from .chat_retrieval import retrieve_chat_evidence
+from .chat_retrieval import ChatEvidence, retrieve_chat_evidence
 from .intent_router import plan_chat_query
 from .study_evidence import curriculum_inventory, diverse_evidence, quiz_topic_filter
 from .study_sessions import resolve_scope
@@ -78,6 +78,9 @@ async def retrieve_for_study(body, request):
         return await execute_retrieval(engine, search, workspace_id=workspace, corpus_id=corpus)
 
     try:
+        if await run_in_threadpool(_scope_is_empty, engine, corpus, workspace):
+            return plan, ChatEvidence([], {}, tuple(target.name for target in plan.targets),
+                                      plan.unsearched, "no_results", 0, workspace_empty=True)
         coverage = await retrieve_chat_evidence(plan, retrieve, workspace, corpus)
         if coverage.reason == "no_results" and await run_in_threadpool(_scope_is_empty, engine, corpus, workspace):
             coverage = replace(coverage, workspace_empty=True)
@@ -105,7 +108,7 @@ async def retrieve_for_quiz(body, request):
         primary = await matching(search_topic)
         scope = {"workspace": workspace, "corpus": corpus, "apply_threshold": False}
         diverse = diverse_evidence([primary], **scope)
-        if diverse and len(diverse) < min(body.num_questions, 3):
+        if len(diverse) < min(body.num_questions, 3):
             extra = await matching(f"{search_topic} — nguyên lý và ví dụ / principles and examples")
             diverse = diverse_evidence([primary, extra], **scope)
         return query, diverse, False

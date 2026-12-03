@@ -1,15 +1,21 @@
 """Provider calls with bounded retries and credential-safe logging."""
 import logging
+import json
 import time
+from collections.abc import Mapping
+from email.utils import parsedate_to_datetime
 from contextvars import ContextVar
 
 from app.core.config import settings
 from app.core.telemetry import study_metrics
+from .provider_budget import BudgetError, estimate_tokens, provider_budget
 
 logger = logging.getLogger(__name__)
 _RETRY_DELAYS = (1, 2)
 request_deadline: ContextVar[float | None] = ContextVar("llm_request_deadline", default=None)
 quiz_provider_calls: ContextVar[int | None] = ContextVar("quiz_provider_calls", default=None)
+provider_stage: ContextVar[str] = ContextVar("provider_stage", default="chat")
+provider_reservation: ContextVar[object] = ContextVar("provider_reservation", default=None)
 STUDY_OUTPUT_LIMIT = 8000
 ERROR_MESSAGES = {
     "timeout": "Groq đã vượt thời gian xử lý cho phép.",
@@ -19,6 +25,7 @@ ERROR_MESSAGES = {
     "not_configured": "Chưa cấu hình GROQ_API_KEY.",
     "invalid_json": "Groq trả về dữ liệu JSON không hợp lệ.",
     "truncated_json": "Phản hồi Groq bị cắt trước khi hoàn tất.",
+    "truncated_text": "Văn bản Groq bị cắt trước khi hoàn tất.",
     "invalid_output": "Đầu ra Groq không vượt qua kiểm tra nội dung.",
     "provider": "Không nhận được kết quả từ nhà cung cấp LLM.",
 }
@@ -30,12 +37,29 @@ class LLMError(Exception):
         super().__init__(ERROR_MESSAGES[code])
 
 
+def _response_format_contract(response_format):
+    if response_format is None:
+        return None, "text"
+    if not isinstance(response_format, Mapping):
+        raise LLMError("invalid_output")
+    format_type = response_format.get("type")
+    if not isinstance(format_type, str) or format_type not in {"text", "json_object", "json_schema"}:
+        raise LLMError("invalid_output")
+    result = dict(response_format)
+    try:
+        json.dumps(result)
+    except (TypeError, ValueError):
+        raise LLMError("invalid_output") from None
+    return result, format_type
+
+
 def _call_groq(messages, *, model, api_key, temperature, max_tokens, timeout, response_format=None):
     import openai
 
     options = {"extra_body": {"reasoning_effort": "low"}} if model.startswith("openai/gpt-oss-") else {}
+    response_format, format_type = _response_format_contract(response_format)
     if response_format is not None:
-        if response_format["type"] == "json_schema" and model not in {"openai/gpt-oss-120b", "openai/gpt-oss-20b"}:
+        if format_type == "json_schema" and model not in {"openai/gpt-oss-120b", "openai/gpt-oss-20b"}:
             response_format = {"type": "json_object"}
         options["response_format"] = response_format
     with openai.OpenAI(api_key=api_key, timeout=timeout, max_retries=0,
@@ -44,8 +68,19 @@ def _call_groq(messages, *, model, api_key, temperature, max_tokens, timeout, re
             model=model, messages=messages, temperature=temperature, max_completion_tokens=max_tokens, **options,
         )
         choice = response.choices[0]
+        stage = provider_stage.get()
+        usage = getattr(response, "usage", None)
+        counts = {name: value for name in ("prompt_tokens", "completion_tokens", "total_tokens")
+                  if type(value := getattr(usage, name, None)) is int and value >= 0}
+        provider_budget.finish(provider_reservation.get(), counts.get("total_tokens"))
+        if (metrics := study_metrics.get()) is not None:
+            totals = metrics.token_usage.setdefault(stage, {})
+            for name, value in counts.items():
+                totals[name] = totals.get(name, 0) + value
+        logger.info("groq stage=%s finish_reason=%s usage=%s", stage,
+                    getattr(choice, "finish_reason", None), counts)
         if getattr(choice, "finish_reason", None) == "length":
-            raise LLMError("truncated_json")
+            raise LLMError("truncated_json" if format_type in {"json_object", "json_schema"} else "truncated_text")
         return choice.message.content or ""
 
 
@@ -82,7 +117,7 @@ def classify_error(error):
 
 
 def _remaining(deadline):
-    return deadline - time.monotonic() if deadline is not None else float("inf")
+    return max(0.0, deadline - time.monotonic()) if deadline is not None else float("inf")
 
 
 def _retry_after(error):
@@ -90,11 +125,14 @@ def _retry_after(error):
     try:
         return max(0.0, float(response.headers.get("retry-after", 0))) if response is not None else 0.0
     except (TypeError, ValueError):
-        return 0.0
+        try:
+            return max(0.0, parsedate_to_datetime(response.headers["retry-after"]).timestamp() - time.time())
+        except (TypeError, ValueError, KeyError, OverflowError):
+            return 0.0
 
 
 def generate_answer(system_prompt, user_prompt, *, temperature=0.3, max_tokens=1024,
-                    task="chat", raise_errors=False, response_format=None):
+                    task="chat", raise_errors=False, response_format=None, stage=None):
     """Generate text, returning an empty string when extraction is needed."""
     key = settings.GROQ_API_KEY
     payload = [{"role": "system", "content": system_prompt}, {"role": "user", "content": user_prompt}]
@@ -102,6 +140,18 @@ def generate_answer(system_prompt, user_prompt, *, temperature=0.3, max_tokens=1
         if raise_errors:
             raise LLMError("not_configured")
         return ""
+    try:
+        response_format, _ = _response_format_contract(response_format)
+    except LLMError:
+        if raise_errors:
+            raise
+        return ""
+    if not (settings.GROQ_REQUESTS_PER_MINUTE or settings.GROQ_TOKENS_PER_MINUTE or settings.GROQ_REQUESTS_PER_DAY):
+        if not settings.GROQ_ALLOW_UNCONFIGURED_QUOTA:
+            logger.warning("LLM call blocked task=%s reason=quota_unconfigured", task)
+            if raise_errors:
+                raise LLMError("not_configured")
+            return ""
     deadline = request_deadline.get()
     timeout = getattr(settings, f"LLM_{task.upper()}_TIMEOUT")
     failure = "timeout"
@@ -112,12 +162,37 @@ def generate_answer(system_prompt, user_prompt, *, temperature=0.3, max_tokens=1
             failure = "timeout"
             break
         try:
+            estimated_prompt = estimate_tokens(payload, response_format)
+            admission_started = time.monotonic()
+            reservation = provider_budget.acquire(
+                f"{settings.GROQ_BASE_URL}|{key.get_secret_value()}|{settings.GROQ_MODEL}",
+                estimated_prompt + max_tokens,
+                rpm=settings.GROQ_REQUESTS_PER_MINUTE, tpm=settings.GROQ_TOKENS_PER_MINUTE,
+                rpd=settings.GROQ_REQUESTS_PER_DAY, deadline=deadline,
+            )
+        except BudgetError as error:
+            failure = error.code
+            break
+        if metrics is not None:
+            totals = metrics.token_usage.setdefault(stage or task, {})
+            for name, count in (("reserved_prompt_tokens", estimated_prompt), ("reserved_completion_tokens", max_tokens)):
+                totals[name] = totals.get(name, 0) + count
+        logger.info("groq admission stage=%s reserved_prompt=%d reserved_completion=%d wait_ms=%.1f",
+                    stage or task, estimated_prompt, max_tokens, (time.monotonic() - admission_started) * 1000)
+        remaining = _remaining(deadline)
+        if remaining <= 0:
+            provider_budget.finish(reservation)
+            failure = "timeout"
+            break
+        try:
             if task in {"quiz_generation", "quiz_verification"} and (calls := quiz_provider_calls.get()) is not None:
                 quiz_provider_calls.set(calls + 1)
             if metrics is not None:
                 metrics.provider_calls += 1
                 metrics.provider_retries += int(attempt > 0)
             started = time.monotonic()
+            stage_token = provider_stage.set(stage or task)
+            reservation_token = provider_reservation.set(reservation)
             try:
                 result = _call_groq(
                     payload, model=settings.GROQ_MODEL,
@@ -125,6 +200,9 @@ def generate_answer(system_prompt, user_prompt, *, temperature=0.3, max_tokens=1
                     timeout=min(timeout, remaining), response_format=response_format,
                 ).strip()
             finally:
+                provider_budget.finish(reservation)
+                provider_reservation.reset(reservation_token)
+                provider_stage.reset(stage_token)
                 elapsed = (time.monotonic() - started) * 1000
                 if metrics is not None:
                     metrics.llm_ms[task] = metrics.llm_ms.get(task, 0.0) + elapsed

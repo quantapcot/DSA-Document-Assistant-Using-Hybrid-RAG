@@ -1,0 +1,13 @@
+D	BAO_CAO_CONG_VIEC_DA_THUC_HIEN.pdf
+A	evaluation/artifacts/recursive_512_100/chunks.jsonl
+A	evaluation/artifacts/stage03/ai_annotations_final.jsonl
+A	evaluation/artifacts/stage03/ai_annotations_primary.jsonl
+A	evaluation/artifacts/stage03/ai_annotations_secondary.jsonl
+A	evaluation/artifacts/stage03/candidate_pool_adaptive.jsonl
+A	evaluation/artifacts/stage03/candidate_pool_recursive.jsonl
+A	evaluation/artifacts/stage03/method_candidate_mapping.jsonl
+A	evaluation/artifacts/stage03/pilot_round_1_records.json
+A	evaluation/artifacts/stage03/raw_retrieval_results.jsonl
+A	evaluation/artifacts/structure_adaptive/chunks.jsonl
+A	evaluation/datasets/ground_truth_annotation.xlsx
+A	evaluation/datasets/ground_truth_automated.xlsx
