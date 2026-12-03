@@ -1,5 +1,5 @@
 # dsa_ai_agent/backend/app/schemas/contracts.py
-from typing import Annotated, List, Optional, Dict, Any
+from typing import Annotated, List, Literal, Optional, Dict, Any
 from unicodedata import normalize
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
 from .quiz_topics import coherent_quiz_topic
@@ -35,15 +35,26 @@ class RAGResponse(BaseModel):
     generation_mode: str | None = None
     generation_error: str | None = None
 
+class ChatTurn(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=2000)
+
+
 # Schema cho Request đầu vào của API Chat
 class ChatRequest(BaseModel):
     query: str = Field(
-        ..., 
-        description="Câu hỏi DSA của sinh viên", 
+        ...,
+        description="Câu hỏi DSA của sinh viên",
         json_schema_extra={"example": "Cây AVL là gì và độ phức tạp tìm kiếm là bao nhiêu?"}
     )
     workspace_id: Optional[str] = Field(None, description="Mã workspace của người dùng (tùy chọn)")
     corpus_id: Optional[str] = Field(None, description="Mã corpus cần tìm kiếm (tùy chọn)")
+    history: List[ChatTurn] = Field(
+        default_factory=list,
+        max_length=12,
+        description="Lịch sử hội thoại gần nhất (tùy chọn, chỉ dùng để phân giải câu hỏi nối tiếp, không phải bằng chứng tài liệu)",
+    )
 
 
 SourceLabel = Annotated[int, Field(strict=True, ge=1)]
@@ -123,6 +134,66 @@ class RoadmapResponse(RAGResponse):
     items: list[RoadmapItem] = Field(default_factory=list)
     uncovered_topics: list[str] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
+
+
+# ==========================================
+# 2B. STATE 3 SHARED CONCEPT INVENTORY, STUDY TOPICS & QUIZ BLUEPRINT CONTRACTS
+# ==========================================
+class ConceptSource(BaseModel):
+    chunk_id: str = Field(min_length=1)
+    filename: str = Field(min_length=1)
+    page: int = Field(ge=1)
+    section: Optional[str] = None
+    snippet: str = Field(default="", max_length=320)
+
+
+class ConceptRecord(BaseModel):
+    canonical_id: str = Field(min_length=1)
+    name: str = Field(min_length=1, max_length=150)
+    aliases: list[str] = Field(default_factory=list)
+    category: Optional[str] = None
+    workspace_id: str = Field(min_length=1)
+    corpus_id: str = Field(min_length=1)
+    document_id: Optional[str] = None
+    filename: Optional[str] = None
+    sources: list[ConceptSource] = Field(default_factory=list)
+    evidence_status: Literal["supported", "mentioned_only", "uncertain"] = "uncertain"
+    extraction_method: Literal["heading", "toc", "rule", "semantic", "hybrid"] = "rule"
+    fingerprint: str = Field(min_length=1)
+
+
+class StudyTopicsRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    topic_filter: Optional[str] = Field(None, max_length=150)
+    workspace_id: Optional[str] = None
+    corpus_id: Optional[str] = None
+    include_mentioned_only: bool = True
+
+
+class StudyTopicsResponse(BaseModel):
+    workspace_id: str
+    corpus_id: str
+    topic_filter: Optional[str] = None
+    topics: list[ConceptRecord] = Field(default_factory=list)
+    total: int = 0
+    supported_count: int = 0
+    mentioned_only_count: int = 0
+    uncertain_count: int = 0
+    warnings: list[str] = Field(default_factory=list)
+    extraction_version: str = "state3-v1"
+    llm_calls: int = 0
+    cache_hit: bool = False
+
+
+class QuestionBlueprint(BaseModel):
+    slot: int = Field(strict=True, ge=1, le=5)
+    concept_id: str = Field(min_length=1)
+    concept_name: str = Field(min_length=1, max_length=150)
+    dsa_attribute: Literal["definition", "complexity", "trace", "edge_case", "comparison"]
+    cognitive_level: Literal["recall", "understand", "apply"]
+    objective: str = Field(min_length=1, max_length=240)
+    source_labels: list[SourceLabel] = Field(min_length=1, max_length=3)
+    solver_kind: Optional[str] = None
 
 # ==========================================
 # 3. CONTRACT D -> A/C (Team D gán nhãn Guardrail & Safety)

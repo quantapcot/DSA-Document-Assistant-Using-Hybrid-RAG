@@ -120,9 +120,25 @@ flowchart LR
 
 ---
 
-## 9. Tiêu chí nghiệm thu đề xuất (State 3 Acceptance Criteria — FG-01..FG-07)
+## 9. Tiêu chí nghiệm thu & Mục tiêu định lượng được phê duyệt (State 3 Acceptance Criteria — FG-01..FG-07)
 
-*(Mọi ngưỡng dưới đây là đề xuất chờ duyệt; chỉ đánh dấu `PASS` sau khi có số liệu thực nghiệm đối chứng + Human QA, không tự nhận `PASS` chỉ từ mock.)*
+*(Đây là mục tiêu kỹ thuật để đối chiếu thực nghiệm, không phải kết luận định sẵn; chỉ đánh dấu `PASS` sau khi có bằng chứng đo lường đối chứng + QA duyệt, không tự báo `PASS` chỉ từ mock.)*
+
+| Hạng mục | Mục tiêu định lượng (Project Owner Approved Targets) |
+|---|---|
+| Embedding truncation rate | `<= 10%` (giảm từ `43.20%` trên `recursive_512_100`) |
+| nDCG@5 (pool=30 matched) | `>= 0.70` |
+| Complete evidence coverage | `>= 70%` (tăng từ `55.0%` tại `K=5`) |
+| Original negative controls | `8/8` (`100%`) |
+| Original HTTP edge cases | `9/9` (`100%`) |
+| Paraphrase cases | Mục tiêu `3/3` |
+| Citation range validity | `100%` |
+| Study Topics precision / recall | Precision `>= 85%`, Recall `>= 75%` |
+| TOC-only concepts bị gắn nhãn `supported` | `0` (`0%`) |
+| Default Study Topics LLM calls | `0` |
+| Quiz tokens / verified question | Giảm ít nhất `30%` so với baseline đối chứng |
+| Quiz clean completion | `>= 6/8` sạch `5/5`, `>= 32/40` verified questions |
+| Windows reliability & Full regression | `10/10` Windows reliability; `0` unresolved failures |
 
 - **FG-01 (Core RAG):** Giảm rõ rệt embedding truncation rate so với `43.20%` mà không làm giảm `nDCG@5` (`>=0.70` trên A4 `pool=30`); nâng `Complete Evidence` ở top-context được đóng gói so với baseline `55.0%` (`K=5`).
 - **FG-02 (Chat Conversational & Semantic):** Đạt 100% ca C01–C08; cải thiện xử lý paraphrase (`ROB_PARA_01..03`) và multi-turn follow-up mà **không** làm suy giảm `8/8` negative controls, `9/9` edge cases hay citation validity `100%`.
