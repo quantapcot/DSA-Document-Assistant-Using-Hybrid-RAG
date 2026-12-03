@@ -1,47 +1,27 @@
-# STATE 4 — HỒ SƠ BÀN GIAO TỪ STATE 3 (STATE 4 HANDOVER)
+# STATE 4 — TÀI LIỆU BÀN GIAO (HANDOVER)
 
-**Ngày lập:** 2026-12-03 (Asia/Saigon)  
-**Nhánh bàn giao:** `feat/state-3-rag-optimization`  
-**Trạng thái:** **`READY_FOR_LIVE_AB_AND_STATE_4_PLANNING`** *(Chưa merge `main`, chưa bắt đầu State 4.)*
-
----
-
-## 1. Snapshot & Thành phần đã sẵn sàng cho State 4 (Official Re-Evaluation)
-
-1. **Mã nguồn tối ưu State 3 (`535 passed, 0 failed`, `10/10` Windows reliability, `pip check` sạch):**
-   - `chunk_text_token_aware()` (`0.00%` MiniLM-128 truncation trên mẫu ablation).
-   - `query_rewriter.py` (conditional P01, 0-LLM standalone, rule-based coreference VI/EN, chống A07 `"đó thì"` != `"đồ thị"`).
-   - Semantic evidence filter có điều kiện (hỗ trợ paraphrase `ROB_PARA_01` mà vẫn giữ `8/8` negative controls).
-   - `concept_inventory.py` + `POST /api/study-topics` (`0` LLM calls, `0` TOC-only `supported`, `98.0%` recall trên 50 gold core concepts).
-   - `quiz_blueprint.py` + `quiz_solvers.py` (giảm `>=50%` context prompt tokens, 5 deterministic pure-Python DSA solvers, giữ nguyên kiểm chứng độc lập).
-   - `evaluation/diagnostics/ragchecker_adapter.py` (offline RAGChecker Appendix B + custom project metrics).
-2. **Bằng chứng & Chỉ mục bảo toàn (ngoài Git, trong `.local-qa/`):**
-   - `.local-qa/round3/qdrant_eval_reconstructed/` (`19,756` points, bất biến)
-   - `.local-qa/live/results/state2_final_live_20261203/` & `state2_targeted_reval_20261203/` (bất biến)
-   - `.local-qa/state3/` (`s31_core_rag_ablation_results.json`, `s33_study_topics_eval_results.json`, `final-regression/`)
+**Ngày cập nhật:** 2026-12-03 (Asia/Saigon)
+**Nhánh State 3 hiện tại:** `feat/state-3-rag-optimization`
+**Nhánh State 2 đóng băng:** `fix/state-2-live-resolution` @ `13377120f7fe059acd267fc7e89d14d2c937c243`
+**Nhánh `main`:** `ee1cb58f8ff75ae0342a391d791b51001881e8f7`
+**Trạng thái:** **CHƯA BẮT ĐẦU STATE 4** — Chờ hoàn tất cổng Live Acceptance & Human QA của State 3 (và quyết định từ Project Owner về 13 ca live còn lại của State 2).
 
 ---
 
-## 2. Yêu cầu nghiệm thu State 2 & Live A/B State 3 còn tồn đọng (Cần đóng trước khi merge `main`)
+## 1. Điều kiện Tiên quyết trước khi Merge hoặc Mở State 4
 
-1. **State 2 Frozen (`fix/state-2-live-resolution` @ `1337712`):** Còn **13 ca Quiz (`8+1`) & Roadmap (`4`)** chờ Groq reset hạn mức ngày TPD (`200,000` tokens/ngày) và ký duyệt Human QA (B-04).
-2. **State 3 Live A/B:** Cần ngân sách live riêng được Project Owner phê duyệt sau khi TPD reset để đo trực tiếp:
-   - Chat paraphrase (`ROB_PARA_01..03`) & multi-turn follow-up live.
-   - Quiz A/B (State 2 vs State 3 Blueprint+Digest+Solvers: đo `tokens/verified_question` giảm `>=30%`, `>=6/8` sạch `5/5`, `>=32/40` verified).
-   - Re-index cô lập `token_aware_112_20` trên toàn bộ 54 tài liệu và đo `nDCG@5` + `Complete Evidence@K` bằng `evaluation/diagnostics/ragchecker_adapter.py`.
-3. **Human Validation (State 4):** Thẩm định ground truth (`human_validated=true`), xây tập held-out độc lập tách khỏi tập tuning, và thẩm định gold concept cho Study Topics.
+1. **Hoàn tất Human QA cho Study Topics:** QA Lead chấm cột `human_verdict` trong `.local-qa/state3/STUDY_TOPICS_HUMAN_QA_SHEET.csv` (65 khái niệm từ 54 tài liệu) để xác nhận Document-Grounded Precision `>= 85%`.
+2. **Chạy đợt Live Acceptance có cấp phép ngân sách Groq riêng:**
+   - Chat: kiểm chứng live Faithfulness ở `budget=2,048` vs `1,024`, `3/3` paraphrase, và 12 câu held-out (`HO-01`..`HO-12`) gồm cả cổng abstention/từ chối prompt injection.
+   - Quiz: kiểm chứng live `>= 6/8` bài hoàn chỉnh `5/5`, `>= 32/40` câu xác minh sạch, và xác nhận mức giảm token thực tế trên provider traces (`>= 30%`).
+   - Quyết định của Project Owner về việc đóng hoặc hợp nhất 13 ca live Quiz/Roadmap còn chờ của State 2 trên nhánh `fix/state-2-live-resolution`.
 
 ---
 
-## 3. Bảo toàn lộ trình 8 State (Roadmap to Final)
+## 2. Đề xuất Ưu tiên Kỹ thuật cho State 4 (Dựa trên Bằng chứng State 3)
 
-| State | Phạm vi bảo toàn |
-|---|---|
-| State 1 | Evaluation Baseline (`COMPLETED`) |
-| State 2 | Backend Fixing (`FROZEN — PENDING LIVE ACCEPTANCE`) |
-| State 3 | RAG & Learning System Optimization (`IMPLEMENTED OFFLINE — PENDING LIVE A/B & QA`) |
-| State 4 | Official Re-Evaluation, Human-Validated Ground Truth & Held-Out Benchmark |
-| State 5 | Complete Final Frontend UI/UX Redesign (Conversational Chat, Concept Quiz, Study Topics) |
-| State 6 | **Accounts, Coding Practice, Dashboard, Personalized Learning Roadmap, Workspace Management & Administration** |
-| State 7 | System-wide Security, Hardening & Production Deployment |
-| State 8 | Final Documentation, Thesis Report & Defense Presentation |
+1. **Nâng cấp Dense Embedding lên mô hình đa ngôn ngữ `512` token** (ví dụ `BAAI/bge-m3` hoặc `intfloat/multilingual-e5-large`) để kết hợp ưu điểm của cả hai thế giới: **`0%` cắt cụt embedding** VÀ **giữ nguyên trọn vẹn KU** như `recursive_512_100` (giải quyết triệt để đánh đổi đã chứng minh ở S3-G01).
+2. **Mở rộng `query_rewriter.py` cho đại từ quy chiếu cùng câu có danh từ DSA phụ** (khắc phục ca `HO-06`: `"Nó có chạy đúng khi đồ thị có cạnh trọng số âm không?"` khi lượt trước hỏi về Dijkstra).
+3. **Tăng tốc Reranker cho môi trường production** (hỗ trợ GPU/ONNX/INT8 quantization để kéo `p50` `pool=30` từ `~10.3s` CPU xuống `<1.5s`).
+4. **Mở rộng bộ Deterministic DSA Solvers** (thêm AVL rotations, Min/Max Heap insert/extract, Dijkstra step-by-step trace) để tăng tỷ lệ câu Quiz xác minh không tốn LLM checker.
+5. **Hoàn thiện giao diện UI sản xuất** (lưu phiên lịch sử, trực quan hóa nguồn trích dẫn, bảng điều khiển Study Topics -> khởi tạo Quiz trực tiếp từ một khái niệm `supported`).

@@ -165,20 +165,44 @@ def _key(item):
     return item.get("chunk_id") or (item["filename"], item.get("page"), match_text(item["text"]))
 
 
-def _pack(groups):
-    selected, seen_ids, seen_text = [], set(), set()
+def _near_duplicate(norm_text: str, seen_word_sets: list[set[str]], threshold: float = 0.80) -> bool:
+    words = set(norm_text.split())
+    if len(words) < 6:
+        return False
+    for prev in seen_word_sets:
+        if not prev:
+            continue
+        inter = len(words & prev)
+        smaller = min(len(words), len(prev))
+        if smaller > 0 and (inter / smaller) >= threshold:
+            return True
+    return False
+
+
+def _pack(groups, *, max_context_tokens: int | None = None, max_passages: int = MAX_EVIDENCES):
+    """Pack multi-concept evidence with duplicate/overlap removal and optional token-budget awareness."""
+    from app.generation.provider_budget import _count_text_tokens
+
+    selected, seen_ids, seen_text, seen_word_sets = [], set(), set(), []
+    tokens_used = 0
+    limit_passages = max(max_passages, 10) if max_context_tokens is not None else max_passages
     for rank in range(max(map(len, groups.values()), default=0)):
         for candidates in groups.values():
             if rank >= len(candidates):
                 continue
             item = candidates[rank]
             identifier, text = _key(item), match_text(item["text"])
-            if identifier in seen_ids or text in seen_text:
+            if identifier in seen_ids or text in seen_text or _near_duplicate(text, seen_word_sets):
+                continue
+            item_tokens = _count_text_tokens(str(item.get("text") or "")) + 24
+            if max_context_tokens is not None and selected and (tokens_used + item_tokens > max_context_tokens):
                 continue
             selected.append(item)
             seen_ids.add(identifier)
             seen_text.add(text)
-            if len(selected) == MAX_EVIDENCES:
+            seen_word_sets.append(set(text.split()))
+            tokens_used += item_tokens
+            if len(selected) >= limit_passages:
                 return selected
     return selected
 

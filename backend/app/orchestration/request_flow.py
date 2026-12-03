@@ -19,6 +19,7 @@ from app.retrieval.hybrid_search import RetrievalEngine
 from app.retrieval.vector_store import scope_filter
 from app.schemas.contracts import Citation
 from .chat_retrieval import ChatEvidence, retrieve_chat_evidence
+from .concept_inventory import build_study_topics
 from .intent_router import plan_chat_query
 from .query_rewriter import resolve_conversational_query
 from .study_evidence import curriculum_inventory, diverse_evidence, quiz_topic_filter
@@ -121,6 +122,19 @@ async def retrieve_for_quiz(body, request):
     except Exception:
         logger.exception("Study evidence gathering failed")
         raise HTTPException(500, "Lỗi truy xuất tài liệu.") from None
+
+
+async def resolve_quiz_concepts(body, request) -> list[str]:
+    """Read supported concept names from the shared Concept Inventory for quiz blueprinting."""
+    try:
+        engine, workspace, corpus = _study_scope(body, request)
+        resp = await run_in_threadpool(
+            build_study_topics, engine, workspace, corpus, topic_filter=body.topic,
+        )
+        return [r.name for r in resp.topics if r.evidence_status == "supported"]
+    except Exception:
+        logger.debug("Shared concept inventory unavailable for quiz topic=%r; falling back to evidence extraction", body.topic)
+        return []
 
 
 async def inventory_for_roadmap(body, request):

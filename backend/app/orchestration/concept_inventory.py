@@ -150,10 +150,46 @@ def _canonical_id(name: str) -> str:
     return slug or "concept"
 
 
+_SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+|\n+")
+_PASSING_MENTION = re.compile(
+    r"\b(?:see also|refer to|mentioned in|covered later|outside the scope|"
+    r"xem thêm|tham khảo thêm|sẽ học sau|sẽ xem sau|nhắc đến|tương tự như|xem ở chương)\b",
+    re.I,
+)
+
+
+def _is_concept_substantively_supported(text: str, section: str | None, aliases: tuple[str, ...]) -> bool:
+    """Verify that THIS specific concept is taught substantively, not merely mentioned in passing."""
+    if _is_toc_only(text, section):
+        return False
+    norm_aliases = tuple(a for a in aliases if a)
+    if not norm_aliases:
+        return False
+    # Case 1: Concept is the section/heading subject AND chunk body is substantive
+    if section:
+        sec_norm = f" {match_text(section)} "
+        if any(f" {a} " in sec_norm for a in norm_aliases) and _is_substantive(text, section):
+            return True
+    # Case 2: At least one non-passing sentence mentioning THIS concept has substantive teaching content
+    for sent in _SENTENCE_SPLIT.split(text):
+        sent = sent.strip()
+        if not sent or _PASSING_MENTION.search(sent):
+            continue
+        sent_norm = f" {match_text(sent)} "
+        if any(f" {a} " in sent_norm for a in norm_aliases):
+            if len(sent_norm.split()) >= 8 and _SUBSTANTIVE_TEACHING.search(sent):
+                return True
+    return False
+
+
 def _compute_fingerprint(chunks: list[dict[str, Any]]) -> str:
+    """Content- and version-aware fingerprint so text updates invalidate cache even if chunk_ids match."""
     h = hashlib.sha256()
     for ch in sorted(chunks, key=lambda c: (str(c.get("filename", "")), int(c.get("page", 1)), str(c.get("chunk_id", "")))):
-        h.update(f"{ch.get('chunk_id')}|{ch.get('document_id')}|{ch.get('filename')}|{ch.get('page')}\n".encode("utf-8"))
+        meta = ch.get("metadata") or {}
+        rev = meta.get("upload_revision") or ""
+        text_hash = hashlib.sha256(str(ch.get("text") or "").encode("utf-8")).hexdigest()[:16]
+        h.update(f"{ch.get('chunk_id')}|{ch.get('document_id')}|{rev}|{ch.get('filename')}|{ch.get('page')}|{text_hash}\n".encode("utf-8"))
     return h.hexdigest()[:16]
 
 
@@ -236,7 +272,12 @@ def extract_concepts_from_chunks(
                 continue
             h_targets = [t for t in concept_targets(clean_h) if t.alternate]
             for t in h_targets:
-                _register(t.name, t.aliases, h_method, item, substantive and h_method != "toc", is_toc or h_method == "toc")
+                c_supported = (
+                    h_method != "toc"
+                    and not is_toc
+                    and _is_concept_substantively_supported(text, section or clean_h, t.aliases)
+                )
+                _register(t.name, t.aliases, h_method, item, c_supported, is_toc or h_method == "toc")
 
         # 2. Content bilingual multi-word concept extraction (extract ALL concepts in chunk, not just first!)
         # Guard Binary Search vs Binary Search Tree cleanly
@@ -245,7 +286,8 @@ def extract_concepts_from_chunks(
         for t in content_targets:
             if t.name == "Binary Search" and not re.search(r"\bbinary search\b|tìm kiếm nhị phân", text_no_bst, re.I):
                 continue
-            _register(t.name, t.aliases, "rule", item, substantive, is_toc)
+            c_supported = not is_toc and _is_concept_substantively_supported(text, section, t.aliases)
+            _register(t.name, t.aliases, "rule", item, c_supported, is_toc)
 
     records: list[ConceptRecord] = []
     for cid, slot in buckets.items():

@@ -106,7 +106,7 @@ def build_chat_response(query, evidences, intent="qa", *, method_used="hybrid_re
         note = _coverage_note(coverage) if intent == "comparison" and not coverage.workspace_empty else ""
         return RAGResponse(query=query, answer="\n\n".join(filter(None, (reason, note))),
                            confidence_score=0.0, generation_mode="abstained")
-    evidence = evidences[:MAX_EVIDENCES]
+    evidence = evidences[:max(MAX_EVIDENCES, 10)] if coverage is not None else evidences[:MAX_EVIDENCES]
     context = format_evidence_for_prompt(evidence)
     instructions = get_system_prompt(intent) + f" Nếu ngữ cảnh hoàn toàn thiếu, chỉ trả lời: {NO_EVIDENCE_MESSAGE}"
     instructions += " " + _CHAT_GUIDANCE.get(intent, "")
