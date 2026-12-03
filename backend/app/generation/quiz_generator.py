@@ -7,7 +7,7 @@ import re
 from time import monotonic
 from uuid import uuid4
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, PrivateAttr
 
 from app.core.config import settings
 from app.core.telemetry import study_metrics
@@ -38,7 +38,13 @@ _HIDDEN_REFERENCE = re.compile(
 
 class Candidate(QuizContent):
     slot: int = Field(strict=True, ge=1)
-    problem_spec: dict | None = None
+    # Keep Groq strict json_schema free of untyped dict/additionalProperties:true;
+    # optional structured problem_spec is preserved via PrivateAttr for deterministic solvers.
+    _problem_spec: dict | None = PrivateAttr(default=None)
+
+    @property
+    def problem_spec(self) -> dict | None:
+        return self._problem_spec
 
 
 class Verification(BaseModel):
@@ -84,9 +90,12 @@ def _candidates(payload, pending, source_count):
             item["slot"] = slot
     accepted = {}
     for item in normalized:
+        raw_spec = item.get("problem_spec") if isinstance(item, dict) else None
         question = validate_row(Candidate, item, stage)
         if question is None:
             continue
+        if isinstance(raw_spec, dict):
+            question._problem_spec = raw_spec
         options = {normalized_text(option) for option in question.options}
         if question.slot not in pending:
             reason = "unassigned_slot"
