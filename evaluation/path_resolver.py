@@ -15,8 +15,55 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
+
+ValidationMode = Literal["historical_snapshot", "downstream_checkout"]
+
+# Supported text extensions eligible for in-memory CRLF -> LF hash normalization
+# in downstream_checkout mode (Windows Git autocrlf). Binary files NEVER use this.
+CRLF_NORMALIZABLE_TEXT_SUFFIXES: frozenset[str] = frozenset({".jsonl", ".json", ".csv", ".md"})
+
+# Versioned, explicitly approved downstream exceptions (B-03, approved by Evaluation Owner & QA Lead
+# on 2026-12-03T03:36:45+00:00). These 7 large Stage 04 artifacts were never committed to Git history.
+DOWNSTREAM_UNAVAILABLE_HISTORICAL_ARTIFACTS: dict[str, dict[str, str]] = {
+    "evaluation/results/generation/controlled_agent/generated_answers.jsonl": {
+        "stage04_rel": "generation/generated_answers.jsonl",
+        "status": "not_tracked_in_git",
+        "approval_ref": "B-03 (Evaluation Owner & QA Lead, 2026-12-03T03:36:45+00:00)",
+    },
+    "evaluation/results/generation/controlled_agent/packed_contexts_budget.jsonl": {
+        "stage04_rel": "generation/packed_contexts_budget.jsonl",
+        "status": "not_tracked_in_git",
+        "approval_ref": "B-03 (Evaluation Owner & QA Lead, 2026-12-03T03:36:45+00:00)",
+    },
+    "evaluation/results/generation/controlled_agent/packed_contexts_main.jsonl": {
+        "stage04_rel": "generation/packed_contexts_main.jsonl",
+        "status": "not_tracked_in_git",
+        "approval_ref": "B-03 (Evaluation Owner & QA Lead, 2026-12-03T03:36:45+00:00)",
+    },
+    "evaluation/results/performance/latency_raw.jsonl": {
+        "stage04_rel": "performance/latency_raw.jsonl",
+        "status": "not_tracked_in_git",
+        "approval_ref": "B-03 (Evaluation Owner & QA Lead, 2026-12-03T03:36:45+00:00)",
+    },
+    "evaluation/results/retrieval/retrieval_rankings.jsonl": {
+        "stage04_rel": "retrieval/retrieval_rankings.jsonl",
+        "status": "not_tracked_in_git",
+        "approval_ref": "B-03 (Evaluation Owner & QA Lead, 2026-12-03T03:36:45+00:00)",
+    },
+    "evaluation/results/robustness/controlled/robustness_prepared.jsonl": {
+        "stage04_rel": "robustness/robustness_prepared.jsonl",
+        "status": "not_tracked_in_git",
+        "approval_ref": "B-03 (Evaluation Owner & QA Lead, 2026-12-03T03:36:45+00:00)",
+    },
+    "evaluation/results/study_features/controlled/study_prepared.json": {
+        "stage04_rel": "study_features/study_prepared.json",
+        "status": "not_tracked_in_git",
+        "approval_ref": "B-03 (Evaluation Owner & QA Lead, 2026-12-03T03:36:45+00:00)",
+    },
+}
 
 # Explicit deterministic mapping of legacy artifact paths -> canonical consolidated paths.
 LEGACY_TO_CANONICAL_PREFIXES: tuple[tuple[str, str], ...] = (
@@ -97,6 +144,38 @@ def sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
+def verify_file_sha256(
+    path: Path,
+    expected_sha256: str,
+    *,
+    allow_crlf_text_fallback: bool = False,
+) -> dict[str, Any]:
+    """Verify SHA-256 with optional in-memory CRLF->LF normalization for supported text files only."""
+    raw_sha = sha256_file(path)
+    if raw_sha == expected_sha256:
+        return {"matches": True, "actual_sha256": raw_sha, "eol_normalized": False}
+    if allow_crlf_text_fallback and path.suffix.lower() in CRLF_NORMALIZABLE_TEXT_SUFFIXES:
+        raw_bytes = path.read_bytes()
+        if b"\r\n" in raw_bytes:
+            lf_sha = hashlib.sha256(raw_bytes.replace(b"\r\n", b"\n")).hexdigest()
+            if lf_sha == expected_sha256:
+                return {"matches": True, "actual_sha256": lf_sha, "raw_sha256": raw_sha, "eol_normalized": True}
+    return {"matches": False, "actual_sha256": raw_sha, "eol_normalized": False}
+
+
+def resolve_validation_mode(root: Path, mode: ValidationMode | None = None) -> ValidationMode:
+    """Select explicit validation mode, env override, or auto-detect historical vs downstream checkout."""
+    if mode is not None:
+        if mode not in ("historical_snapshot", "downstream_checkout"):
+            raise ValueError(f"Unsupported validation mode: {mode}")
+        return mode
+    env_mode = os.environ.get("EVAL_VALIDATION_MODE", "").strip().lower()
+    if env_mode in ("historical_snapshot", "downstream_checkout"):
+        return env_mode  # type: ignore[return-value]
+    backup_manifest = root / "data" / "runtime" / "eval_stage04_backups" / "backup_checksums.json"
+    return "historical_snapshot" if backup_manifest.is_file() else "downstream_checkout"
+
+
 def canonical_relpath(rel_path: str) -> str:
     """Map a legacy relative path to its canonical post-consolidation relative path."""
     norm = rel_path.replace("\\", "/").lstrip("./")
@@ -134,33 +213,63 @@ def resolve_ac04_file(root: Path, sub_rel: str) -> Path:
     return resolve_path(root, f"evaluation/artifacts/ac04_completion/{sub_rel.replace(chr(92), '/')}")
 
 
-def verify_relocation_manifest(root: Path) -> dict[str, Any]:
-    """Read-only verification that every relocated file matches its pre-move SHA-256 hash."""
+def verify_relocation_manifest(
+    root: Path,
+    *,
+    mode: ValidationMode | None = None,
+) -> dict[str, Any]:
+    """Read-only verification of relocated files against pre-move SHA-256 hashes.
+
+    - historical_snapshot: strict raw SHA-256 for all 168 files, zero missing files.
+    - downstream_checkout: strict raw SHA-256 for binary files, in-memory CRLF->LF
+      verification for supported text files, 161/161 tracked files required, and
+      explicit documentation of the 7 versioned unavailable historical artifacts.
+    """
+    active_mode = resolve_validation_mode(root, mode)
     manifest_path = root / "evaluation" / "manifests" / "relocation_manifest.json"
     if not manifest_path.exists():
-        return {"ok": False, "error": "Missing evaluation/manifests/relocation_manifest.json"}
+        return {"ok": False, "validation_mode": active_mode, "error": "Missing evaluation/manifests/relocation_manifest.json"}
     data = json.loads(manifest_path.read_text(encoding="utf-8"))
+    relocated = data.get("relocated_files", [])
     missing: list[str] = []
+    unavailable_approved: list[str] = []
     mismatches: list[dict[str, str]] = []
+    eol_normalized_files: list[str] = []
     checked = 0
-    for entry in data.get("relocated_files", []):
-        new_p = root / entry["new_path"]
+    for entry in relocated:
+        rel_new = entry["new_path"]
+        new_p = root / rel_new
         if not new_p.exists():
-            missing.append(entry["new_path"])
+            if active_mode == "downstream_checkout" and rel_new in DOWNSTREAM_UNAVAILABLE_HISTORICAL_ARTIFACTS:
+                unavailable_approved.append(rel_new)
+            else:
+                missing.append(rel_new)
             continue
-        actual = sha256_file(new_p)
+        res = verify_file_sha256(
+            new_p,
+            entry["sha256"],
+            allow_crlf_text_fallback=(active_mode == "downstream_checkout"),
+        )
         checked += 1
-        if actual != entry["sha256"]:
+        if res["matches"]:
+            if res["eol_normalized"]:
+                eol_normalized_files.append(rel_new)
+        else:
             mismatches.append(
                 {
-                    "path": entry["new_path"],
+                    "path": rel_new,
                     "expected_sha256": entry["sha256"],
-                    "actual_sha256": actual,
+                    "actual_sha256": res["actual_sha256"],
                 }
             )
+    expected_present = len(relocated) - len(unavailable_approved)
     return {
-        "ok": not missing and not mismatches and checked == len(data.get("relocated_files", [])),
+        "ok": not missing and not mismatches and checked == expected_present,
+        "validation_mode": active_mode,
+        "total_manifest_entries": len(relocated),
         "checked_count": checked,
         "missing": missing,
+        "unavailable_untracked_approved": unavailable_approved,
+        "eol_normalized_files": eol_normalized_files,
         "mismatches": mismatches,
     }
