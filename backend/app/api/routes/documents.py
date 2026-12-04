@@ -15,6 +15,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 
 from app.api.routes.upload import get_upload_backend, physical_upload, resolve_upload_dir, validate_mutable_scope
 from app.core.config import settings
+from app.orchestration.concept_inventory import invalidate_concept_cache
 from app.orchestration.debug_chunks import remove_debug_document
 from app.orchestration.study_sessions import SESSION_CORPUS, resolve_scope
 from app.retrieval.indexing import document_filter, delete_document_from_index, scope_mutation_lock
@@ -151,6 +152,7 @@ def delete_document(
             document_id, corpus_id=corpus_id, workspace_id=workspace_id,
             client=client, config=config,
         )
+        invalidate_concept_cache(workspace_id, corpus_id)
         remove_debug_document(runtime_root, workspace_id, document_id)
         deleted_files = []
         if path is not None:

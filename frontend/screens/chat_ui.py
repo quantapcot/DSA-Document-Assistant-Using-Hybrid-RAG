@@ -1,7 +1,7 @@
 """Chat UI with bottom input, real Hybrid RAG retrieval, and citation viewer."""
 import streamlit as st
 
-from api_client import ask_question, generation_error_message
+from api_client import ask_question, build_bounded_history, generation_error_message
 
 SAMPLE_PROMPTS = [
     "Cây AVL là gì và độ phức tạp tìm kiếm là bao nhiêu?",
@@ -48,7 +48,13 @@ def render_chat_ui(workspace_id="default-workspace", corpus_id="user-uploads", *
     st.header("💬 Trò chuyện & Hỏi đáp môn DSA")
     st.caption("Trợ lý hỏi đáp tài liệu môn Cấu trúc Dữ liệu & Giải thuật dựa trên Hybrid RAG (Track C).")
 
-    history_key = f"chat_messages:{(workspace_id, corpus_id)!r}"
+    current_scope = (workspace_id, corpus_id)
+    prev_scope = st.session_state.get("active_chat_scope")
+    if prev_scope is not None and prev_scope != current_scope:
+        st.session_state.pop(f"chat_messages:{prev_scope!r}", None)
+    st.session_state["active_chat_scope"] = current_scope
+
+    history_key = f"chat_messages:{current_scope!r}"
     messages = st.session_state.setdefault(history_key, [])
 
     # Thanh công cụ hỗ trợ
@@ -86,6 +92,9 @@ def render_chat_ui(workspace_id="default-workspace", corpus_id="user-uploads", *
     if not prompt_to_send:
         return
 
+    # Build bounded conversation history from prior turns before appending the new prompt
+    bounded_history = build_bounded_history(messages)
+
     # Xử lý gửi câu hỏi
     user_item = {
         "role": "user",
@@ -95,7 +104,9 @@ def render_chat_ui(workspace_id="default-workspace", corpus_id="user-uploads", *
     _show_message(user_item)
 
     with st.spinner("🔍 Đang tìm kiếm bằng chứng qua Hybrid Search & Reranking..."):
-        ok, data = ask_question(prompt_to_send, workspace_id, corpus_id, token=token)
+        ok, data = ask_question(
+            prompt_to_send, workspace_id, corpus_id, history=bounded_history, token=token,
+        )
 
     if ok:
         assistant_item = {

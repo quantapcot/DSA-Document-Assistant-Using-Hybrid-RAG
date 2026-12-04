@@ -146,12 +146,11 @@ def generate_answer(system_prompt, user_prompt, *, temperature=0.3, max_tokens=1
         if raise_errors:
             raise
         return ""
-    if not (settings.GROQ_REQUESTS_PER_MINUTE or settings.GROQ_TOKENS_PER_MINUTE or settings.GROQ_REQUESTS_PER_DAY):
-        if not settings.GROQ_ALLOW_UNCONFIGURED_QUOTA:
-            logger.warning("LLM call blocked task=%s reason=quota_unconfigured", task)
-            if raise_errors:
-                raise LLMError("not_configured")
-            return ""
+    if settings.GROQ_TOKENS_PER_MINUTE <= 0 and not settings.GROQ_ALLOW_UNCONFIGURED_QUOTA:
+        logger.warning("LLM call blocked task=%s reason=tpm_quota_unconfigured", task)
+        if raise_errors:
+            raise LLMError("not_configured")
+        return ""
     deadline = request_deadline.get()
     timeout = getattr(settings, f"LLM_{task.upper()}_TIMEOUT")
     failure = "timeout"

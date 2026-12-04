@@ -6,7 +6,7 @@ import re
 
 from app.generation.abstention import SCORE_THRESHOLDS, evidence_score
 from app.generation.citations import MAX_EVIDENCES
-from .intent_router import ChatQueryPlan, MAX_CHAT_RETRIEVALS, SearchTarget, match_text
+from .intent_router import ChatQueryPlan, MAX_CHAT_RETRIEVALS, SearchTarget, concept_targets, match_text
 
 logger = logging.getLogger(__name__)
 _GRAPH_CONTEXT = re.compile(
@@ -21,6 +21,24 @@ _COMPLEXITY = re.compile(
     r"\b(?:complexity|running time|time complexity|space complexity|do phuc tap|thoi gian tinh)\b|"
     r"\b[OΘΩ]\s*\(", re.I
 )
+_TIME_FACET = re.compile(
+    r"\b(?:time complexity|running time|execution time|runtime|(?:worst|average|best)[- ]case time|"
+    r"do phuc tap thoi gian|thoi gian chay|thoi gian thuc hien|thoi gian tinh)\b", re.I
+)
+_SPACE_FACET = re.compile(
+    r"\b(?:space complexity|auxiliary space|auxiliary memory|memory complexity|extra space|memory usage|"
+    r"in[- ]place|do phuc tap khong gian|khong gian phu|bo nho phu|tai cho)\b", re.I
+)
+_COMPLEXITY_VALUE = re.compile(
+    r"(?:\b[OΘΩ]\s*\([^)]+\)|\b(?:constant|linear|logarithmic|quadratic|cubic|exponential|polynomial|"
+    r"in[- ]place|auxiliary array|extra array|recursion stack|call stack|"
+    r"hang so|tuyen tinh|logarit|bac hai|tai cho|mang phu|ngan xep de quy)\b)", re.I
+)
+_COMPLEXITY_NEGATION = re.compile(
+    r"\b(?:does not|do not|doesn't|don't|never|omit(?:s|ted)?|not (?:cover|discuss|mention|include|specify|state|analyze)|"
+    r"without (?:analyzing|discussing|mentioning)|khong (?:de cap|neu|phan tich|trinh bay|xet))\b", re.I
+)
+_SENTENCE_SPLIT = re.compile(r"(?<=[.!?;])\s+|\n+")
 _TOC = re.compile(r"^(?:(?:chapter|chuong)\s*\d+|contents|muc luc)\b")
 
 
@@ -63,17 +81,40 @@ def _matches_body(text, target):
     return target.name == "Graph" and bool(re.search(r"\bdothi\w*\b", text))
 
 
+_SEMANTIC_SYNONYMS: dict[str, tuple[str, ...]] = {
+    "Dynamic Array": ("table doubling", "amortized", "resizing", "shrink", "doubling", "capacity", "realloc"),
+    "Hash Table": ("hash function", "collision", "bucket", "load factor", "chaining", "probing"),
+    "AVL": ("balance factor", "rotation", "self balancing", "he so can bang", "phep xoay"),
+    "Amortized Analysis": ("aggregate method", "accounting method", "potential method", "table doubling"),
+}
+
+
 def _anchors(item: dict, target: SearchTarget, plan: ChatQueryPlan) -> bool:
     raw = item.get("text", "")
     body = match_text(raw)
-    if len(body.split()) < 7 or not _matches_body(body, target):
+    if len(body.split()) < 7:
         return False
+    # A contents page can name algorithms without teaching either one.
+    if _TOC.match(body) and not _FACT.search(body):
+        return False
+    lexical_ok = _matches_body(body, target)
+    if not lexical_ok:
+        # Conditional semantic evidence for paraphrased queries on known concepts ONLY:
+        # requires high reranker confidence + substantive domain synonyms, and NEVER bypasses
+        # Binary Search vs BST guard or unregistered specific entities (e.g. Ukkonen / Suffix Tree).
+        score = evidence_score(item)
+        syns = _SEMANTIC_SYNONYMS.get(target.name, ())
+        if not (
+            target.alternate
+            and syns
+            and score is not None
+            and score >= 0.70
+            and sum(1 for s in syns if f" {s} " in f" {body} ") >= 2
+        ):
+            return False
     if target.name == "Graph" and not _GRAPH_CONTEXT.search(body):
         return False
     if plan.complexity and not (_COMPLEXITY.search(body) or _COMPLEXITY.search(raw) or _FACT.search(body)):
-        return False
-    # A contents page can name both algorithms without teaching either one.
-    if _TOC.match(body) and not _FACT.search(body):
         return False
     return True
 
@@ -92,24 +133,76 @@ def _confirmed(hit, target, plan, method):
     return focused and bool(_FACT.search(body) or _COMPLEXITY.search(raw))
 
 
+def _supports_complexity_facet(text: str, target: SearchTarget, facet: str | None) -> bool:
+    """Verify substantive, non-negated complexity evidence about the target algorithm."""
+    active_subject: set[str] | None = None
+    for raw_sentence in _SENTENCE_SPLIT.split(text):
+        sentence = raw_sentence.strip()
+        if not sentence:
+            continue
+        norm = match_text(sentence)
+        mentioned = {c.name for c in concept_targets(sentence) if c.name != "Complexity"}
+        if mentioned:
+            active_subject = mentioned
+        if _COMPLEXITY_NEGATION.search(sentence) or _COMPLEXITY_NEGATION.search(norm):
+            continue
+        if active_subject and target.name not in active_subject and not _matches_body(norm, target):
+            continue
+        has_value = bool(_COMPLEXITY_VALUE.search(sentence) or _COMPLEXITY_VALUE.search(norm))
+        if not has_value:
+            continue
+        if facet == "time":
+            if _TIME_FACET.search(sentence) or _TIME_FACET.search(norm):
+                return True
+        elif facet == "space":
+            if _SPACE_FACET.search(sentence) or _SPACE_FACET.search(norm):
+                return True
+        else:
+            if _COMPLEXITY.search(sentence) or _COMPLEXITY.search(norm):
+                return True
+    return False
 def _key(item):
     return item.get("chunk_id") or (item["filename"], item.get("page"), match_text(item["text"]))
 
 
-def _pack(groups):
-    selected, seen_ids, seen_text = [], set(), set()
+def _near_duplicate(norm_text: str, seen_word_sets: list[set[str]], threshold: float = 0.80) -> bool:
+    words = set(norm_text.split())
+    if len(words) < 6:
+        return False
+    for prev in seen_word_sets:
+        if not prev:
+            continue
+        inter = len(words & prev)
+        smaller = min(len(words), len(prev))
+        if smaller > 0 and (inter / smaller) >= threshold:
+            return True
+    return False
+
+
+def _pack(groups, *, max_context_tokens: int | None = None, max_passages: int = MAX_EVIDENCES):
+    """Pack multi-concept evidence with duplicate/overlap removal and optional token-budget awareness."""
+    from app.generation.provider_budget import _count_text_tokens
+
+    selected, seen_ids, seen_text, seen_word_sets = [], set(), set(), []
+    tokens_used = 0
+    limit_passages = max(max_passages, 10) if max_context_tokens is not None else max_passages
     for rank in range(max(map(len, groups.values()), default=0)):
         for candidates in groups.values():
             if rank >= len(candidates):
                 continue
             item = candidates[rank]
             identifier, text = _key(item), match_text(item["text"])
-            if identifier in seen_ids or text in seen_text:
+            if identifier in seen_ids or text in seen_text or _near_duplicate(text, seen_word_sets):
+                continue
+            item_tokens = _count_text_tokens(str(item.get("text") or "")) + 24
+            if max_context_tokens is not None and selected and (tokens_used + item_tokens > max_context_tokens):
                 continue
             selected.append(item)
             seen_ids.add(identifier)
             seen_text.add(text)
-            if len(selected) == MAX_EVIDENCES:
+            seen_word_sets.append(set(text.split()))
+            tokens_used += item_tokens
+            if len(selected) >= limit_passages:
                 return selected
     return selected
 
@@ -129,6 +222,7 @@ async def retrieve_chat_evidence(plan: ChatQueryPlan, retrieve, workspace, corpu
         hits, method = await retrieve(query)
         trace["initial_hits"] += len(hits)
         accepted = []
+        semantic_supplements = []
         for hit in hits:
             if hit.get("workspace_id", workspace) != workspace or hit.get("corpus_id", corpus) != corpus:
                 trace["scope_rejected"] += 1
@@ -142,12 +236,27 @@ async def retrieve_chat_evidence(plan: ChatQueryPlan, retrieve, workspace, corpu
                 continue
             if not _anchors(hit, target, plan):
                 trace["anchor_rejected"] += 1
+                # Retain high-confidence cross-encoder semantic hits for paraphrases/follow-ups
+                # ONLY when the target already has at least one anchored hit and the candidate
+                # is a non-TOC DSA passage (never admits irrelevant noise or absent/off-topic targets).
+                if (
+                    plan.intent != "comparison"
+                    and method == "hybrid_rerank"
+                    and len(match_text(plan.query).split()) >= 10
+                    and (score := evidence_score(hit)) is not None
+                    and score >= 0.70
+                    and not _TOC.search(match_text(hit["text"]))
+                    and bool(concept_targets(hit["text"]))
+                ):
+                    semantic_supplements.append({**hit, "retrieval_method": method})
                 continue
             had_anchors = True
             if _confirmed(hit, target, plan, method):
                 accepted.append({**hit, "retrieval_method": method})
             else:
                 trace["score_rejected"] += 1
+        if accepted and len(accepted) < 3 and semantic_supplements:
+            accepted.extend(semantic_supplements[: 3 - len(accepted)])
         return accepted
 
     for target in plan.targets:
@@ -178,11 +287,16 @@ async def retrieve_chat_evidence(plan: ChatQueryPlan, retrieve, workspace, corpu
     logger.info("chat retrieval intent=%s searches=%d passages=%d covered=%d missing=%d reason=%s best_score=%s",
                 plan.intent, len(attempted), len(passages), len(covered), len(missing), reason, best_score)
     logger.info("chat evidence trace=%s labels=%s", dict(trace), list(covered.values()))
-    missing_facets = tuple(
-        f"độ phức tạp của {name}" for name, labels in covered.items()
-        if plan.complexity and not any(_COMPLEXITY.search(passages[label - 1]["text"])
-                                      or _COMPLEXITY.search(match_text(passages[label - 1]["text"]))
-                                      for label in labels)
-    )
+    targets_by_name = {target.name: target for target in (*plan.targets, *plan.followups)}
+    missing_list = []
+    if plan.complexity:
+        requested_facets = ("time", "space") if plan.complexity_facet == "both" else (plan.complexity_facet,)
+        for name, labels in covered.items():
+            target = targets_by_name.get(name, SearchTarget(name, name, (match_text(name),)))
+            for facet in requested_facets:
+                if not any(_supports_complexity_facet(passages[label - 1]["text"], target, facet) for label in labels):
+                    suffix = {"time": " (thời gian)", "space": " (không gian)", None: ""}[facet]
+                    missing_list.append(f"độ phức tạp của {name}{suffix}")
+    missing_facets = tuple(missing_list)
     return ChatEvidence(passages, covered, missing, plan.unsearched, reason, len(attempted),
                         missing_facets=missing_facets)

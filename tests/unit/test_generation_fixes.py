@@ -74,7 +74,7 @@ def test_extraction_when_key_missing(monkeypatch, evidence):
 
 def test_gateway_loaded_from_dotenv_and_secret_masked(monkeypatch, tmp_path):
     env = tmp_path / ".env"
-    env.write_text("GROQ_BASE_URL=https://school.invalid/v1\nGROQ_API_KEY=mock-secret\nGROQ_REQUESTS_PER_MINUTE=60\n")
+    env.write_text("GROQ_BASE_URL=https://school.invalid/v1\nGROQ_API_KEY=mock-secret\nGROQ_REQUESTS_PER_MINUTE=60\nGROQ_TOKENS_PER_MINUTE=8000\n")
     for name in ("GROQ_BASE_URL", "GROQ_API_KEY", "GROQ_MODEL"):
         monkeypatch.delenv(name, raising=False)
     settings = Settings(_env_file=env)
@@ -94,7 +94,7 @@ def test_gateway_loaded_from_dotenv_and_secret_masked(monkeypatch, tmp_path):
 @pytest.mark.parametrize("failure", [TimeoutError("test-key"), type("RateLimit", (Exception,), {"status_code": 429})("test-key")])
 def test_llm_retries_without_logging_key(monkeypatch, caplog, failure):
     monkeypatch.setattr(llm_client, "settings", Settings(
-        _env_file=None, GROQ_API_KEY="test-key", GROQ_REQUESTS_PER_MINUTE=60,
+        _env_file=None, GROQ_API_KEY="test-key", GROQ_REQUESTS_PER_MINUTE=60, GROQ_TOKENS_PER_MINUTE=8000,
     ))
     call = MagicMock(side_effect=failure)
     sleep = MagicMock()

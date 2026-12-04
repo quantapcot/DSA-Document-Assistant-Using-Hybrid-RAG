@@ -71,11 +71,20 @@ def embedding_dimension(model_name=DEFAULT_MODEL, *, device: str = "cpu"):
     return dim
 
 
-def embed_texts(texts, model_name=DEFAULT_MODEL, batch_size=32, *, device: str = "cpu"):
+def _format_for_model(texts, model_name: str, *, is_query: bool) -> list[str]:
+    """Apply required asymmetric prefixes for E5 models without altering MiniLM or other encoders."""
+    if "e5" in str(model_name or "").lower():
+        prefix = "query: " if is_query else "passage: "
+        return [t if str(t).startswith(prefix) else f"{prefix}{t}" for t in texts]
+    return list(texts)
+
+
+def embed_texts(texts, model_name=DEFAULT_MODEL, batch_size=32, *, device: str = "cpu", is_query: bool = False):
     if not texts:
         return []
     model = _get_model(model_name, device)
-    vectors = np.asarray(model.encode(texts, batch_size=batch_size, show_progress_bar=False, normalize_embeddings=True), dtype=float)
+    prepared = _format_for_model(texts, model_name, is_query=is_query)
+    vectors = np.asarray(model.encode(prepared, batch_size=batch_size, show_progress_bar=False, normalize_embeddings=True), dtype=float)
     dim = embedding_dimension(model_name, device=device)
     if vectors.shape != (len(texts), dim) or not np.isfinite(vectors).all():
         raise ValueError("Embedding output shape or values are invalid")
@@ -88,4 +97,4 @@ def embed_texts(texts, model_name=DEFAULT_MODEL, batch_size=32, *, device: str =
 def embed_query(query, model_name=DEFAULT_MODEL, *, device: str = "cpu"):
     if not query.strip():
         return []
-    return embed_texts([query], model_name, device=device)[0]
+    return embed_texts([query], model_name, device=device, is_query=True)[0]

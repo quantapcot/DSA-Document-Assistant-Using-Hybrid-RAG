@@ -82,7 +82,9 @@ def test_concurrent_tasks_cannot_overbook_a_key():
 def test_llm_calls_share_admission_across_tasks(budget, monkeypatch):
     limiter, now, waits = budget
     monkeypatch.setattr(llm_client, "provider_budget", limiter)
-    monkeypatch.setattr(llm_client, "settings", Settings(_env_file=None, GROQ_API_KEY="fake", GROQ_REQUESTS_PER_MINUTE=1))
+    monkeypatch.setattr(llm_client, "settings", Settings(
+        _env_file=None, GROQ_API_KEY="fake", GROQ_REQUESTS_PER_MINUTE=1, GROQ_TOKENS_PER_MINUTE=8000,
+    ))
     call = Mock(return_value="ok")
     monkeypatch.setattr(llm_client, "_call_groq", call)
     for task in ("chat", "quiz_generation", "revision"):

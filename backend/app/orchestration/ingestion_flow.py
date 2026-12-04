@@ -8,7 +8,7 @@ from typing import Any
 from zipfile import BadZipFile, is_zipfile
 
 from app.core.config import settings
-from app.document_processing.chunker import chunk_text
+from app.document_processing.chunker import chunk_text, chunk_text_token_aware
 from app.document_processing.document_parser import parse_document
 from app.document_processing.metadata import build_chunk
 from app.document_processing.text_cleaner import clean_text, is_valid_chunk_text
@@ -25,6 +25,22 @@ class InvalidDocumentError(ValueError):
 
 def upload_document_id(filename: str) -> str:
     return sha256(filename.encode("utf-8")).hexdigest()
+
+
+def _embedding_token_counter(cfg: RetrievalConfig | None):
+    """Return a token counter backed by the active embedding tokenizer (including special tokens)."""
+    try:
+        from app.retrieval.embeddings import _get_model
+        active_cfg = cfg if cfg is not None else RetrievalConfig.from_env()
+        model = _get_model(active_cfg.embedding_model, device=active_cfg.embedding_device)
+        tokenizer = getattr(model, "tokenizer", None)
+        if tokenizer is not None:
+            def _count(text: str) -> int:
+                return len(tokenizer.encode(text, add_special_tokens=True, truncation=False))
+            return _count
+    except Exception:
+        logger.debug("Embedding tokenizer unavailable; falling back to subword estimator")
+    return None
 
 
 def process_and_index_document(
@@ -61,6 +77,9 @@ def process_and_index_document(
 
     all_chunks = []
     chunk_idx = 0
+    cfg = config or RetrievalConfig.from_env()
+    use_token_aware = settings.CHUNKING_STRATEGY == "token_aware"
+    token_counter = _embedding_token_counter(cfg) if use_token_aware else None
 
     # 1. Pipeline xử lý và làm sạch văn bản B1
     for page in pages:
@@ -68,7 +87,17 @@ def process_and_index_document(
         if not cleaned:
             continue
 
-        raw_chunks = chunk_text(cleaned, chunk_size=512, chunk_overlap=100)
+        if use_token_aware:
+            # Reserve 2 tokens for [CLS]/[SEP] when tokenizer doesn't already include them
+            max_tok = settings.CHUNK_MAX_TOKENS if token_counter is not None else max(32, settings.CHUNK_MAX_TOKENS - 2)
+            raw_chunks = chunk_text_token_aware(
+                cleaned,
+                max_tokens=max_tok,
+                overlap_tokens=settings.CHUNK_OVERLAP_TOKENS,
+                token_counter=token_counter,
+            )
+        else:
+            raw_chunks = chunk_text(cleaned, chunk_size=512, chunk_overlap=100)
         for ch in raw_chunks:
             text = ch["text"]
             if not is_valid_chunk_text(text, min_words=15):
@@ -94,8 +123,6 @@ def process_and_index_document(
         raise InvalidDocumentError(f"No searchable text in '{filename}'.")
 
     logger.info("Đã tạo %d chunks cho '%s'. Bắt đầu lập chỉ mục vào Vector DB (C1)...", len(all_chunks), filename)
-
-    cfg = config or RetrievalConfig.from_env()
 
     # 2. Lập chỉ mục vào C1 (dùng chung client với RetrievalEngine để tránh khóa file Qdrant local)
     index_result = build_index(
