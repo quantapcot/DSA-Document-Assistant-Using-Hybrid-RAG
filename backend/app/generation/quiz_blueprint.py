@@ -130,7 +130,7 @@ def build_compact_evidence_digest(
     evidence: Sequence[dict[str, Any]],
     blueprints: Sequence[QuestionBlueprint],
     *,
-    max_chars_per_source: int = 520,
+    max_chars_per_source: int = 680,
 ) -> dict[int, dict[str, Any]]:
     """Select only blueprint-referenced passages with bounded sentence-clean excerpts (P03 insight)."""
     labels = sorted({lbl for bp in blueprints for lbl in bp.source_labels if 1 <= lbl <= len(evidence)})

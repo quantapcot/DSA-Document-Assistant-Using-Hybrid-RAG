@@ -113,7 +113,11 @@ def build_chat_response(query, evidences, intent="qa", *, method_used="hybrid_re
     # Noise-aware critical grounding instruction inspired by RAGChecker Fig. 9 (Ru et al., NeurIPS 2024)
     instructions += (
         " Đánh giá phản biện từng đoạn ngữ cảnh: chỉ sử dụng thông tin trực tiếp trả lời câu hỏi, "
-        "bỏ qua chi tiết nhiễu hoặc lạc đề ngay cả khi nằm trong đoạn liên quan."
+        "bỏ qua chi tiết nhiễu hoặc lạc đề ngay cả khi nằm trong đoạn liên quan. "
+        "Khi tài liệu nêu rõ điều kiện áp dụng của một thuật toán (ví dụ: điều kiện về đầu vào, "
+        "trọng số hoặc thứ tự dữ liệu) và câu hỏi hỏi về trường hợp vi phạm điều kiện đó, "
+        "hãy trích dẫn chính xác điều kiện trong tài liệu và giải thích rõ rằng tài liệu không đảm bảo "
+        "tính đúng đắn khi vi phạm điều kiện (phân biệt rõ giữa 'không có đảm bảo đúng' với khẳng định 'luôn sai trong mọi trường hợp')."
     )
     if coverage:
         context += "\n\nNhãn nguồn theo đối tượng đã xác định: " + json.dumps(coverage.covered, ensure_ascii=False)

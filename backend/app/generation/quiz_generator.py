@@ -7,9 +7,7 @@ import re
 from time import monotonic
 from uuid import uuid4
 
-from typing import Literal
-
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, Field, PrivateAttr
 
 from app.core.config import settings
 from app.core.telemetry import study_metrics
@@ -20,7 +18,7 @@ from .abstention import EMPTY_WORKSPACE_RESPONSE, topic_missing_response
 from .citations import citations_for_labels
 from .llm_client import ERROR_MESSAGES, LLMError, quiz_provider_calls, request_deadline
 from .quiz_blueprint import build_compact_evidence_digest, build_question_blueprints
-from .quiz_solvers import verify_deterministic_problem
+from .quiz_solvers import build_deterministic_questions, verify_deterministic_problem
 from .rag_engine import generate_study_json, grounded_fields
 from .study_output import normalize_row, reject, rows, supports_quote, validate_row
 
@@ -38,31 +36,15 @@ _HIDDEN_REFERENCE = re.compile(
 )
 
 
-class ProblemSpec(BaseModel):
-    """Strictly-typed solver specification compatible with Groq strict json_schema (additionalProperties: false)."""
-    model_config = ConfigDict(extra="forbid")
-
-    solver_kind: Literal[
-        "none",
-        "linear_probing",
-        "bst_traversal",
-        "min_heap_insert",
-        "bfs_order",
-        "dfs_order",
-        "complexity_fact",
-    ] = "none"
-    keys: list[int] | None = None
-    table_size: int | None = None
-    order: str | None = None
-    start: str | None = None
-    edges: list[list[str]] | None = None
-    algorithm: str | None = None
-    facet: str | None = None
-
-
 class Candidate(QuizContent):
     slot: int = Field(strict=True, ge=1)
-    problem_spec: ProblemSpec | None = None
+    # Deterministic calculation/trace questions are generated via Python templates (quiz_solvers.py),
+    # keeping Groq's strict json_schema compact without 8-field ProblemSpec overhead.
+    _problem_spec: dict | None = PrivateAttr(default=None)
+
+    @property
+    def problem_spec(self) -> dict | None:
+        return self._problem_spec
 
 
 class Verification(BaseModel):
@@ -108,9 +90,12 @@ def _candidates(payload, pending, source_count):
             item["slot"] = slot
     accepted = {}
     for item in normalized:
+        raw_spec = item.get("problem_spec") if isinstance(item, dict) else None
         question = validate_row(Candidate, item, stage)
         if question is None:
             continue
+        if isinstance(raw_spec, dict):
+            question._problem_spec = raw_spec
         options = {normalized_text(option) for option in question.options}
         if question.slot not in pending:
             reason = "unassigned_slot"
@@ -196,7 +181,7 @@ def _check_answers(topic, candidates, evidence, calls):
     inputs = [candidate.model_dump(include=fields) for candidate in candidates]
     review = _ask(
         calls, stage, json.dumps(inputs, ensure_ascii=False),
-        _cited_passages(evidence, candidates, max_chars=600),
+        _cited_passages(evidence, candidates),
         f"Independently solve every question for topic {json.dumps(topic, ensure_ascii=False)}. "
         "Use only each question's cited sources. Check every option, including ambiguity or unstated assumptions. "
         "Check whether the learner can answer from the stem and options alone. Set self_contained to false "
@@ -259,7 +244,7 @@ def _review_explanations(solved, evidence, approved, calls):
             required_quotes.setdefault(report.source, []).append(report.quote)
     review = _ask(
         calls, stage, json.dumps({"questions": inputs, "previous": previous}, ensure_ascii=False),
-        _cited_passages(evidence, candidates, max_chars=480, required_quotes=required_quotes),
+        _cited_passages(evidence, candidates, max_chars=820, required_quotes=required_quotes),
         "Audit every question. Set supported to true only if its explanation justifies the verified answer "
         "without unsupported claims and each cited source supports the question or explanation. "
         "Set distinct to false if it tests the same fact or reasoning as a previous question, even if "
@@ -293,8 +278,7 @@ def _verify_deterministic_candidates(candidates, evidence):
     det_solved = []
     remaining = []
     for candidate in candidates:
-        raw_spec = candidate.problem_spec
-        spec = raw_spec.model_dump() if isinstance(raw_spec, ProblemSpec) else raw_spec
+        spec = candidate.problem_spec
         if not isinstance(spec, dict) or not spec.get("solver_kind") or spec.get("solver_kind") == "none":
             remaining.append(candidate)
             continue
@@ -355,10 +339,7 @@ def _draft_batch(topic, evidence, pending, approved, calls, attempt, *, concept_
         "answer the question. Never refer to a source, hidden passage, figure or example not shown in the stem. "
         "Use four distinct, plausible options with exactly one correct answer. Cite one to three source labels "
         "and explain why the answer is correct based on those sources. Use concise wording and avoid fill-in-the-blank questions. "
-        "Return slot, question, options, correct_index, explanation, sources, and problem_spec. "
-        "For structured trace/calculation/complexity questions matching a supported solver "
-        "(bst_traversal, linear_probing, min_heap_insert, bfs_order, dfs_order, complexity_fact), "
-        "fill problem_spec; otherwise set problem_spec to null. "
+        "Return slot, question, options, correct_index, explanation and sources. "
         "Copy slot numbers exactly. correct_index is zero-based. "
         f"Ask about different facts than these accepted questions: "
         f"{json.dumps([question.question for question in approved.values()], ensure_ascii=False)}."
@@ -386,10 +367,47 @@ def _verified_questions(topic, evidence, count, calls, *, concept_names=None):
             metrics.content_retries += 1
         logger.info("quiz pass=%d pending=%d", attempt + 1, len(pending))
         try:
-            candidates = _draft_batch(topic, evidence, pending, approved, calls, attempt, concept_names=concept_names)
+            det_template_solved = []
+            llm_pending = pending
+            if attempt == 0 and len(pending) >= 2:
+                det_items = build_deterministic_questions(
+                    topic, evidence, pending, concept_names=concept_names,
+                    max_count=min(2, len(pending) // 2),
+                )
+                det_slots = set()
+                for item in det_items:
+                    cand = Candidate(
+                        slot=item["slot"],
+                        question=item["question"],
+                        options=item["options"],
+                        correct_index=item["correct_index"],
+                        explanation=item["explanation"],
+                        sources=item["sources"],
+                    )
+                    ver = Verification(
+                        slot=item["slot"],
+                        correct_index=item["correct_index"],
+                        unique_answer=True,
+                        on_topic=True,
+                        self_contained=True,
+                        vietnamese=True,
+                        source=item["sources"][0],
+                        quote=item["quote"],
+                    )
+                    det_template_solved.append((cand, ver))
+                    det_slots.add(item["slot"])
+                    if metrics := study_metrics.get():
+                        metrics.deterministic_verified += 1
+                if det_slots:
+                    llm_pending = [s for s in pending if s not in det_slots]
+
+            candidates = (
+                _draft_batch(topic, evidence, llm_pending, approved, calls, attempt, concept_names=concept_names)
+                if llm_pending else []
+            )
             det_solved, remaining = _verify_deterministic_candidates(candidates, evidence) if candidates else ([], [])
             llm_solved = _check_answers(topic, remaining, evidence, calls) if remaining else []
-            solved = sorted(det_solved + llm_solved, key=lambda pair: pair[0].slot)
+            solved = sorted(det_template_solved + det_solved + llm_solved, key=lambda pair: pair[0].slot)
             checked = _review_explanations(solved, evidence, approved, calls)
         except LLMError as error:
             failure = error.code

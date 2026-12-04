@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from collections import deque
 import heapq
+import re
 from typing import Any, Mapping, Sequence
 
 
@@ -182,3 +183,351 @@ def verify_deterministic_problem(spec: Mapping[str, Any]) -> dict[str, Any]:
     except (KeyError, TypeError, ValueError) as exc:
         return {"supported": False, "error": f"Invalid solver spec: {exc}"}
     return {"supported": True, "solver_kind": kind, "answer": ans}
+
+
+# ---------------------------------------------------------------------------
+# Evidence-grounded deterministic Python question templates (0 LLM draft/check calls)
+# ---------------------------------------------------------------------------
+
+def _extract_grounded_quote(text: str, keyword_re: re.Pattern[str]) -> str | None:
+    """Extract a verbatim contiguous substring (>=25 chars) from evidence supporting the template."""
+    cleaned = " ".join(text.split())
+    if len(cleaned) < 40:
+        return None
+    m = keyword_re.search(cleaned)
+    if not m:
+        return None
+    start = max(0, m.start() - 30)
+    end = min(len(cleaned), m.end() + 70)
+    # Expand to word boundaries so quote is strictly contiguous and clean
+    while start > 0 and cleaned[start - 1] != " ":
+        start -= 1
+    while end < len(cleaned) and cleaned[end] != " ":
+        end += 1
+    quote = cleaned[start:end].strip()
+    return quote if len(quote) >= 25 else cleaned[:min(110, len(cleaned))].strip()
+
+
+def _find_evidence_for_template(
+    evidence: Sequence[Mapping[str, Any]],
+    required_patterns: Sequence[re.Pattern[str]],
+) -> tuple[int, str] | None:
+    """Find the first evidence passage (1-based label) that substantively supports all required patterns."""
+    for idx, item in enumerate(evidence, start=1):
+        text = str(item.get("text") or "")
+        if len(text.strip()) < 40:
+            continue
+        if all(p.search(text) for p in required_patterns):
+            quote = _extract_grounded_quote(text, required_patterns[0])
+            if quote:
+                return idx, quote
+    return None
+
+
+def _format_list(values: Sequence[Any]) -> str:
+    return "[" + ", ".join(str(v) for v in values) + "]"
+
+
+def build_deterministic_questions(
+    topic: str,
+    evidence: Sequence[Mapping[str, Any]],
+    pending_slots: Sequence[int],
+    *,
+    concept_names: Sequence[str] | None = None,
+    max_count: int = 2,
+) -> list[dict[str, Any]]:
+    """Generate evidence-grounded calculation/trace/complexity questions deterministically in Python.
+
+    Every generated question:
+    - Is selected ONLY when retrieved document evidence explicitly supports the concept/fact.
+    - Contains all inputs, conventions, and assumptions in the Vietnamese stem.
+    - Is independently verified via `verify_deterministic_problem(spec)` (never exec/eval).
+    - Carries a verbatim grounded quote from the cited source passage.
+    """
+    if len(pending_slots) < 2 or not evidence or max_count <= 0:
+        return []
+
+    topic_and_concepts = " ".join([topic, *(concept_names or ())]).casefold()
+    results: list[dict[str, Any]] = []
+    slot_iter = iter(pending_slots)
+
+    def _try_emit(
+        *,
+        spec: dict[str, Any],
+        question: str,
+        correct_opt: str,
+        distractors: Sequence[str],
+        explanation: str,
+        source_label: int,
+        quote: str,
+    ) -> None:
+        if len(results) >= max_count:
+            return
+        # Independent deterministic verification before accepting template output
+        check = verify_deterministic_problem(spec)
+        if not check.get("supported"):
+            return
+        expected_str = str(check["answer"]).strip().casefold()
+        if expected_str not in correct_opt.strip().casefold():
+            return
+        unique_distractors = []
+        seen = {correct_opt.strip().casefold()}
+        for d in distractors:
+            dk = d.strip().casefold()
+            if dk and dk not in seen and expected_str not in dk:
+                seen.add(dk)
+                unique_distractors.append(d.strip())
+            if len(unique_distractors) == 3:
+                break
+        if len(unique_distractors) != 3:
+            return
+        try:
+            slot = next(slot_iter)
+        except StopIteration:
+            return
+        # Deterministic option position rotation by slot so correct_index varies across 0..3
+        correct_index = slot % 4
+        options = list(unique_distractors)
+        options.insert(correct_index, correct_opt.strip())
+        results.append({
+            "slot": slot,
+            "question": question,
+            "options": options,
+            "correct_index": correct_index,
+            "explanation": explanation,
+            "sources": [source_label],
+            "quote": quote,
+            "solver_kind": spec["solver_kind"],
+        })
+
+    # 1. BST Traversal template (Inorder / Preorder)
+    if any(k in topic_and_concepts for k in ("bst", "binary search tree", "nhị phân tìm kiếm", "tree")):
+        hit = _find_evidence_for_template(
+            evidence,
+            [re.compile(r"\b(?:bst|binary search tree|nhị phân tìm kiếm)\b", re.I),
+             re.compile(r"\b(?:inorder|preorder|postorder|duyệt|nhỏ hơn|lớn hơn|left|right|trái|phải)\b", re.I)],
+        )
+        if hit:
+            lbl, quote = hit
+            keys = [50, 30, 70, 20, 40, 60, 80]
+            ans_in = solve_bst_traversal(keys, "inorder")
+            ans_pre = solve_bst_traversal(keys, "preorder")
+            ans_post = solve_bst_traversal(keys, "postorder")
+            _try_emit(
+                spec={"solver_kind": "bst_traversal", "keys": keys, "order": "inorder"},
+                question=(
+                    "Chèn lần lượt các khóa [50, 30, 70, 20, 40, 60, 80] vào một cây nhị phân tìm kiếm (BST) rỗng "
+                    "(khóa nhỏ hơn nằm bên trái, khóa lớn hơn nằm bên phải). Kết quả duyệt theo thứ tự giữa (Inorder — LNR) là gì?"
+                ),
+                correct_opt=_format_list(ans_in),
+                distractors=[_format_list(ans_pre), _format_list(ans_post), _format_list(list(reversed(ans_in)))],
+                explanation=(
+                    f"Trong BST, mọi nút cây con trái nhỏ hơn gốc và cây con phải lớn hơn gốc, "
+                    f"nên duyệt Inorder (Trái - Gốc - Phải) luôn thu được dãy khóa tăng dần {_format_list(ans_in)}."
+                ),
+                source_label=lbl,
+                quote=quote,
+            )
+
+    # 2. Hash Table Linear Probing template
+    if any(k in topic_and_concepts for k in ("hash", "băm", "probing", "chaining")):
+        hit = _find_evidence_for_template(
+            evidence,
+            [re.compile(r"\b(?:hash|bảng băm|hàm băm)\b", re.I),
+             re.compile(r"\b(?:linear probing|dò tuyến tính|open addressing|địa chỉ mở|collision|va chạm|xung đột)\b", re.I)],
+        )
+        if hit:
+            lbl, quote = hit
+            keys = [10, 22, 31, 4, 15]
+            m_size = 7
+            ans = solve_linear_probing(keys, m_size)
+            _try_emit(
+                spec={"solver_kind": "linear_probing", "keys": keys, "table_size": m_size},
+                question=(
+                    "Cho bảng băm kích thước M = 7 (chỉ số 0..6) dùng hàm băm h(k) = k mod 7 và xử lý xung đột bằng "
+                    "dò tuyến tính (Linear Probing). Sau khi chèn lần lượt các khóa [10, 22, 31, 4, 15], "
+                    "trạng thái mảng bảng băm (None là ô trống) là gì?"
+                ),
+                correct_opt=str(ans),
+                distractors=[
+                    str([None, 22, 15, 10, 31, 4, None]),
+                    str([15, 22, None, 10, 31, 4, None]),
+                    str([None, 15, 22, 10, 4, 31, None]),
+                ],
+                explanation=(
+                    f"Tính h(10)=3, h(22)=1, h(31)=3 (va chạm -> ô 4), h(4)=4 (va chạm -> ô 5), "
+                    f"h(15)=1 (va chạm -> ô 2), thu được bảng {ans}."
+                ),
+                source_label=lbl,
+                quote=quote,
+            )
+
+    # 3. Min-Heap Insert template
+    if any(k in topic_and_concepts for k in ("heap", "đống", "priority queue", "hàng đợi ưu tiên")):
+        hit = _find_evidence_for_template(
+            evidence,
+            [re.compile(r"\b(?:heap|đống|priority queue|hàng đợi ưu tiên)\b", re.I),
+             re.compile(r"\b(?:min[- ]?heap|insert|chèn|gốc|root|cây nhị phân hoàn chỉnh)\b", re.I)],
+        )
+        if hit:
+            lbl, quote = hit
+            keys = [25, 15, 30, 10, 20]
+            ans = solve_min_heap_insert(keys)
+            _try_emit(
+                spec={"solver_kind": "min_heap_insert", "keys": keys},
+                question=(
+                    "Chèn lần lượt các khóa [25, 15, 30, 10, 20] vào một cây đống cực tiểu (Min-Heap) nhị phân rỗng "
+                    "theo thứ tự chuẩn (chèn cuối mảng và đẩy lên — sift-up). Biểu diễn mảng 0-based của Min-Heap sau khi chèn là gì?"
+                ),
+                correct_opt=_format_list(ans),
+                distractors=[
+                    _format_list(sorted(keys)),
+                    _format_list([10, 20, 30, 25, 15]),
+                    _format_list([10, 25, 15, 30, 20]),
+                ],
+                explanation=(
+                    f"Sau mỗi phép chèn và đổi chỗ với nút cha khi nhỏ hơn, phần tử nhỏ nhất 10 lên gốc, "
+                    f"tạo mảng biểu diễn Min-Heap {_format_list(ans)}."
+                ),
+                source_label=lbl,
+                quote=quote,
+            )
+
+    # 4. BFS & DFS Traversal templates
+    if any(k in topic_and_concepts for k in ("bfs", "dfs", "graph", "đồ thị", "duyệt")):
+        adj = {"A": ["B", "C"], "B": ["D", "E"], "C": ["F"], "D": [], "E": [], "F": []}
+        edges = [["A", "B"], ["A", "C"], ["B", "D"], ["B", "E"], ["C", "F"]]
+        bfs_hit = _find_evidence_for_template(
+            evidence,
+            [re.compile(r"\b(?:bfs|breadth[- ]first|chiều rộng)\b", re.I),
+             re.compile(r"\b(?:queue|hàng đợi|fifo|lớp|tầng|level)\b", re.I)],
+        )
+        if bfs_hit:
+            lbl, quote = bfs_hit
+            ans_bfs = solve_bfs_order(adj, "A")
+            ans_dfs = solve_dfs_order(adj, "A")
+            _try_emit(
+                spec={"solver_kind": "bfs_order", "start": "A", "edges": edges},
+                question=(
+                    "Cho đồ thị có hướng với các cạnh A->B, A->C, B->D, B->E, C->F. "
+                    "Bắt đầu từ đỉnh A và ưu tiên xét các đỉnh kề theo thứ tự bảng chữ cái tăng dần, "
+                    "thứ tự duyệt theo chiều rộng (BFS) là gì?"
+                ),
+                correct_opt=_format_list(ans_bfs),
+                distractors=[
+                    _format_list(ans_dfs),
+                    _format_list(["A", "C", "B", "F", "E", "D"]),
+                    _format_list(["A", "B", "D", "C", "E", "F"]),
+                ],
+                explanation=(
+                    f"BFS dùng hàng đợi FIFO duyệt hết lớp kề A (B, C) trước khi sang lớp tiếp theo (D, E, F), "
+                    f"cho thứ tự {_format_list(ans_bfs)}."
+                ),
+                source_label=lbl,
+                quote=quote,
+            )
+        dfs_hit = _find_evidence_for_template(
+            evidence,
+            [re.compile(r"\b(?:dfs|depth[- ]first|chiều sâu)\b", re.I),
+             re.compile(r"\b(?:stack|ngăn xếp|đệ quy|recursion|quay lui|backtrack)\b", re.I)],
+        )
+        if dfs_hit:
+            lbl, quote = dfs_hit
+            ans_dfs = solve_dfs_order(adj, "A")
+            ans_bfs = solve_bfs_order(adj, "A")
+            _try_emit(
+                spec={"solver_kind": "dfs_order", "start": "A", "edges": edges},
+                question=(
+                    "Cho đồ thị có hướng với các cạnh A->B, A->C, B->D, B->E, C->F. "
+                    "Bắt đầu từ đỉnh A và duyệt đệ quy ưu tiên đỉnh kề theo thứ tự bảng chữ cái tăng dần, "
+                    "thứ tự duyệt theo chiều sâu (DFS) là gì?"
+                ),
+                correct_opt=_format_list(ans_dfs),
+                distractors=[
+                    _format_list(ans_bfs),
+                    _format_list(["A", "C", "F", "B", "D", "E"]),
+                    _format_list(["A", "B", "E", "D", "C", "F"]),
+                ],
+                explanation=(
+                    f"DFS đi sâu hết nhánh B (B -> D -> E) trước khi quay lui sang nhánh C -> F, "
+                    f"cho thứ tự {_format_list(ans_dfs)}."
+                ),
+                source_label=lbl,
+                quote=quote,
+            )
+
+    # 5. Grounded Canonical Complexity facts (ONLY when evidence explicitly contains both algorithm & Big-O fact!)
+    complexity_templates = [
+        (
+            ("avl",),
+            "avl_search", "worst_time",
+            re.compile(r"\bavl\b", re.I),
+            re.compile(r"O\s*\(\s*log\s*n\s*\)", re.I),
+            "Độ phức tạp thời gian tìm kiếm trong trường hợp xấu nhất của cây AVL có n nút là bao nhiêu?",
+            "O(log n)", ["O(1)", "O(n)", "O(n log n)"],
+            "Do cây AVL luôn tự cân bằng chiều cao O(log n) bằng các phép quay, tìm kiếm trường hợp xấu nhất đạt O(log n).",
+        ),
+        (
+            ("merge sort", "sắp xếp trộn"),
+            "merge_sort", "worst_time",
+            re.compile(r"\bmerge\s*sort\b|sắp xếp trộn", re.I),
+            re.compile(r"O\s*\(\s*n\s*log\s*n\s*\)", re.I),
+            "Độ phức tạp thời gian trong trường hợp xấu nhất của thuật toán Merge Sort trên mảng n phần tử là bao nhiêu?",
+            "O(n log n)", ["O(n^2)", "O(n)", "O(log n)"],
+            "Merge Sort luôn chia đôi mảng thành hai nửa bằng nhau và trộn tuyến tính ở mỗi mức, đạt O(n log n) trong mọi trường hợp.",
+        ),
+        (
+            ("merge sort", "sắp xếp trộn"),
+            "merge_sort", "space",
+            re.compile(r"\bmerge\s*sort\b|sắp xếp trộn", re.I),
+            re.compile(r"O\s*\(\s*n\s*\)|mảng phụ|auxiliary", re.I),
+            "Độ phức tạp không gian phụ (auxiliary space) của thuật toán Merge Sort tiêu chuẩn trên mảng n phần tử là bao nhiêu?",
+            "O(n)", ["O(1)", "O(log n)", "O(n^2)"],
+            "Merge Sort tiêu chuẩn cần một mảng phụ kích thước tỉ lệ tuyến tính n để trộn hai mảng con, nên độ phức tạp không gian là O(n).",
+        ),
+        (
+            ("quick sort", "quicksort", "sắp xếp nhanh"),
+            "quick_sort", "worst_time",
+            re.compile(r"\bquick\s*sort\b|sắp xếp nhanh", re.I),
+            re.compile(r"O\s*\(\s*n\s*(?:\^?2|²)\s*\)", re.I),
+            "Độ phức tạp thời gian trong trường hợp xấu nhất của thuật toán Quick Sort (khi phân hoạch mất cân bằng hoàn toàn) là bao nhiêu?",
+            "O(n^2)", ["O(n log n)", "O(n)", "O(log n)"],
+            "Khi phần tử chốt (pivot) luôn là nhỏ nhất hoặc lớn nhất (mảng đã sắp xếp/đảo ngược), Quick Sort suy biến về O(n^2).",
+        ),
+        (
+            ("quick sort", "quicksort", "sắp xếp nhanh"),
+            "quick_sort", "average_time",
+            re.compile(r"\bquick\s*sort\b|sắp xếp nhanh", re.I),
+            re.compile(r"O\s*\(\s*n\s*log\s*n\s*\)", re.I),
+            "Độ phức tạp thời gian trung bình của thuật toán Quick Sort trên mảng n phần tử là bao nhiêu?",
+            "O(n log n)", ["O(n^2)", "O(n)", "O(1)"],
+            "Trong trường hợp trung bình, phân hoạch cân đối cho chiều sâu đệ quy O(log n) với chi phí O(n) mỗi mức, đạt O(n log n).",
+        ),
+        (
+            ("binary search", "tìm kiếm nhị phân"),
+            "binary_search", "worst_time",
+            re.compile(r"\bbinary\s*search\b|tìm kiếm nhị phân", re.I),
+            re.compile(r"O\s*\(\s*log\s*n\s*\)", re.I),
+            "Độ phức tạp thời gian trường hợp xấu nhất của thuật toán tìm kiếm nhị phân (Binary Search) trên mảng đã sắp xếp gồm n phần tử là bao nhiêu?",
+            "O(log n)", ["O(n)", "O(1)", "O(n log n)"],
+            "Mỗi bước tìm kiếm nhị phân loại bỏ một nửa không gian tìm kiếm, nên số phép so sánh tối đa là O(log n).",
+        ),
+    ]
+    for triggers, alg_key, facet, alg_re, val_re, stem, corr, dists, expl in complexity_templates:
+        if len(results) >= max_count:
+            break
+        if any(t in topic_and_concepts for t in triggers):
+            hit = _find_evidence_for_template(evidence, [alg_re, val_re])
+            if hit:
+                lbl, quote = hit
+                _try_emit(
+                    spec={"solver_kind": "complexity_fact", "algorithm": alg_key, "facet": facet},
+                    question=stem,
+                    correct_opt=corr,
+                    distractors=dists,
+                    explanation=expl,
+                    source_label=lbl,
+                    quote=quote,
+                )
+
+    return results

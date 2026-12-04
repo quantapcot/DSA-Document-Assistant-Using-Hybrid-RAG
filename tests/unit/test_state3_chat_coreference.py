@@ -349,30 +349,119 @@ def test_semantic_top_hit_retention_helps_paraphrases_without_unlocking_absent_t
     assert "Kruskal" in cov_kruskal.missing
 
 
-def test_candidate_problem_spec_strict_groq_json_schema_and_edges_solver():
-    """Candidate.problem_spec must remain in Groq strict json_schema with zero additionalProperties:true."""
-    from app.generation.quiz_generator import Candidate
-    from app.generation.quiz_solvers import verify_deterministic_problem
+def test_hybrid_deterministic_quiz_templates_and_compact_groq_schema():
+    """Hybrid Quiz pipeline must:
+    1. Keep Groq Candidate strict json_schema free of ProblemSpec overhead (6 compact fields).
+    2. Generate grounded, solver-verified deterministic questions in Python when evidence supports them.
+    3. Reduce LLM drafted/checked slots while keeping independent _review_explanations for all slots."""
+    from app.core.telemetry import StudyMetrics, study_metrics
+    from app.generation.quiz_generator import Candidate, generate_quiz
+    from app.generation.quiz_solvers import build_deterministic_questions, verify_deterministic_problem
     from app.generation.rag_engine import structured_rows
 
+    # 1. Compact Groq strict json_schema without ProblemSpec bloat
     rf = structured_rows(Candidate, "questions")
     assert rf["type"] == "json_schema"
     assert rf["json_schema"]["strict"] is True
-
-    def _assert_no_open_objects(node):
-        if isinstance(node, dict):
-            assert node.get("additionalProperties") is not True, f"Found additionalProperties:true in {node}"
-            if node.get("type") == "object":
-                assert node.get("additionalProperties") is False
-            for v in node.values():
-                _assert_no_open_objects(v)
-        elif isinstance(node, list):
-            for item in node:
-                _assert_no_open_objects(item)
-
-    _assert_no_open_objects(rf["json_schema"]["schema"])
     props = rf["json_schema"]["schema"]["properties"]["questions"]["items"]["properties"]
-    assert "problem_spec" in props
+    assert set(props.keys()) == {"question", "options", "correct_index", "explanation", "sources", "slot"}
+
+    # 2. Grounded deterministic template generation (Quick Sort + Merge Sort evidence)
+    ev = [
+        {
+            "filename": "sort.pdf",
+            "page": 33,
+            "section": "Quick Sort",
+            "text": (
+                "Quick Sort chia mảng quanh phần tử chốt (pivot). "
+                "Độ phức tạp trung bình: O(n log n). Trường hợp xấu nhất khi mảng đã sắp xếp: O(n^2)."
+            ),
+            "score": 0.92,
+        },
+        {
+            "filename": "sort.pdf",
+            "page": 36,
+            "section": "Merge Sort",
+            "text": (
+                "Merge Sort chia đôi mảng và trộn tuyến tính, đạt độ phức tạp O(n log n) trong mọi trường hợp "
+                "và sử dụng mảng phụ kích thước O(n)."
+            ),
+            "score": 0.90,
+        },
+    ]
+    det_qs = build_deterministic_questions("Quick Sort", ev, [1, 2, 3, 4, 5], max_count=2)
+    assert len(det_qs) == 2
+    assert all(len(set(q["options"])) == 4 for q in det_qs)
+    assert all(len(q["quote"]) >= 25 for q in det_qs)
+
+    # 3. End-to-end generate_quiz() drafts & checks ONLY remaining 3 LLM slots, reviews ALL 5 explanations
+    seen_draft_slots = []
+    seen_check_slots = []
+    seen_expl_slots = []
+
+    def _fake_ask(calls, stage, user_input, evidence_ctx, instructions, **kwargs):
+        calls[stage] += 1
+        if stage == "quiz.candidate":
+            import json as _json
+            slots = _json.loads(instructions.split("Slots: ", 1)[1].split(".", 1)[0])
+            seen_draft_slots.extend(slots)
+            mock_stems = {
+                3: "Vai trò của phần tử chốt (pivot) trong bước phân hoạch của Quick Sort là gì?",
+                4: "Vì sao Quick Sort hoạt động hiệu quả về bộ nhớ phụ so với Merge Sort?",
+                5: "Tình huống dữ liệu đầu vào nào khiến Quick Sort suy biến về hiệu năng xấu nhất?",
+            }
+            return {
+                "questions": [
+                    {
+                        "slot": s,
+                        "question": mock_stems.get(s, f"Câu hỏi lý thuyết độc lập số {s}?"),
+                        "options": [f"Đáp án đúng {s}", f"Nhiễu A {s}", f"Nhiễu B {s}", f"Nhiễu C {s}"],
+                        "correct_index": 0,
+                        "explanation": f"Giải thích dựa trên nguồn [1] cho ý {s}.",
+                        "sources": [1],
+                    }
+                    for s in slots
+                ]
+            }
+        if stage == "quiz.checker":
+            import json as _json
+            items = _json.loads(user_input)
+            seen_check_slots.extend(i["slot"] for i in items)
+            return {
+                "checks": [
+                    {
+                        "slot": i["slot"],
+                        "correct_index": 0,
+                        "unique_answer": True,
+                        "on_topic": True,
+                        "self_contained": True,
+                        "vietnamese": True,
+                        "source": 1,
+                        "quote": "Quick Sort chia mảng quanh phần tử chốt (pivot).",
+                    }
+                    for i in items
+                ]
+            }
+        if stage == "quiz.explanation":
+            import json as _json
+            payload = _json.loads(user_input)
+            seen_expl_slots.extend(q["slot"] for q in payload["questions"])
+            return {"checks": [{"slot": q["slot"], "supported": True, "distinct": True} for q in payload["questions"]]}
+        raise AssertionError(stage)
+
+    m = StudyMetrics()
+    tok = study_metrics.set(m)
+    try:
+        with patch("app.generation.quiz_generator._ask", side_effect=_fake_ask):
+            resp = generate_quiz("Quick Sort", ev, num_questions=5)
+    finally:
+        study_metrics.reset(tok)
+
+    assert resp.generated_count == 5
+    assert m.deterministic_verified == 2
+    assert seen_draft_slots == [3, 4, 5]   # Only 3 LLM slots drafted!
+    assert seen_check_slots == [3, 4, 5]   # Only 3 LLM slots checked!
+    assert seen_expl_slots == [1, 2, 3, 4, 5]  # ALL 5 slots independently explanation-reviewed!
 
     # Strict edges array-of-pairs format works directly with bfs_order solver
     res = verify_deterministic_problem({
@@ -382,3 +471,31 @@ def test_candidate_problem_spec_strict_groq_json_schema_and_edges_solver():
     })
     assert res["supported"] is True
     assert res["answer"] == ["A", "B", "C", "D"]
+
+
+def test_mt_ho06_precondition_instruction_present_in_chat_prompt():
+    """build_chat_response must instruct the LLM to distinguish lack of correctness guarantee
+    when an algorithm's documented precondition is violated (without hardcoding any algorithm)."""
+    captured_instructions = []
+
+    def _fake_gen(instructions, prompt, **kwargs):
+        captured_instructions.append(instructions)
+        return "Tài liệu quy định trọng số cạnh không âm nên không đảm bảo tính đúng đắn khi có cạnh âm [1]."
+
+    ev = [
+        {
+            "filename": "graph.pdf",
+            "page": 40,
+            "section": "Shortest Path",
+            "text": "Cho đồ thị n đỉnh và m cạnh. Trọng số của mỗi cạnh là không âm. Xác định đường đi ngắn nhất.",
+            "score": 0.90,
+            "retrieval_method": "hybrid_rerank",
+        }
+    ]
+    with patch("app.generation.rag_engine.generate_answer", side_effect=_fake_gen):
+        resp = build_chat_response("Dijkstra có chạy đúng khi đồ thị có cạnh trọng số âm không?", ev, "explanation")
+
+    assert resp.generation_mode == "llm"
+    assert captured_instructions
+    assert "không có đảm bảo đúng" in captured_instructions[0]
+    assert "luôn sai" in captured_instructions[0]
