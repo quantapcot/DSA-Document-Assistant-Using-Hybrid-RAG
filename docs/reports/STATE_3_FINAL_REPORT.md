@@ -1,6 +1,8 @@
 # STATE 3 — BÁO CÁO NGHIỆM THU CUỐI CÙNG & BÀN GIAO (FINAL REPORT)
 
 **Ngày cập nhật:** 2026-12-04 (Asia/Saigon)
+**Trạng thái chính thức State 3:** **`FROZEN — PENDING LIVE ACCEPTANCE & HUMAN QA`** *(Xem [STATE_3_SUSPENSION_HANDOVER.md](STATE_3_SUSPENSION_HANDOVER.md) và [STATE_3_ARTIFACT_MANIFEST.md](STATE_3_ARTIFACT_MANIFEST.md))*
+**Trạng thái State 4:** **`ON HOLD — WAITING FOR STATE 2 AND STATE 3 ACCEPTANCE`**
 **Không gian làm việc:** `D:\DSA-State2-Review` (`D:\DSA-State2-Review\.venv\Scripts\python.exe`)
 **Nhánh làm việc:** `feat/state-3-rag-optimization`
 **Nhánh State 2 đóng băng (bảo toàn nguyên vẹn):** `fix/state-2-live-resolution` @ `13377120f7fe059acd267fc7e89d14d2c937c243`
