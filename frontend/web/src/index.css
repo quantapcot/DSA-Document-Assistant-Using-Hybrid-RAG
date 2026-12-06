@@ -1,0 +1,134 @@
+@import "tailwindcss";
+@import "katex/dist/katex.min.css";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg: #f8fafc;
+  --surface: #ffffff;
+  --surface-muted: #f1f5f9;
+  --border: #e2e8f0;
+  --border-strong: #cbd5e1;
+  --text: #0f172a;
+  --text-muted: #475569;
+  --primary: #1d4ed8;
+  --primary-hover: #1e40af;
+  --primary-fg: #ffffff;
+  --accent-soft: #eff6ff;
+  --accent-text: #1e40af;
+  --success-bg: #ecfdf5;
+  --success-border: #a7f3d0;
+  --success-text: #065f46;
+  --warning-bg: #fffbeb;
+  --warning-border: #fde68a;
+  --warning-text: #92400e;
+  --danger-bg: #fef2f2;
+  --danger-border: #fecaca;
+  --danger-text: #991b1b;
+  --code-bg: #f1f5f9;
+  --code-text: #0f172a;
+  --focus-ring: #2563eb;
+}
+
+.dark {
+  --bg: #0f1218;
+  --surface: #171b24;
+  --surface-muted: #1f2532;
+  --border: #2a3140;
+  --border-strong: #3c465b;
+  --text: #f1f5f9;
+  --text-muted: #94a3b8;
+  --primary: #60a5fa;
+  --primary-hover: #93c5fd;
+  --primary-fg: #0b1120;
+  --accent-soft: #172554;
+  --accent-text: #bfdbfe;
+  --success-bg: #052e16;
+  --success-border: #166534;
+  --success-text: #86efac;
+  --warning-bg: #451a03;
+  --warning-border: #92400e;
+  --warning-text: #fde68a;
+  --danger-bg: #450a0a;
+  --danger-border: #991b1b;
+  --danger-text: #fca5a5;
+  --code-bg: #0b0e14;
+  --code-text: #e2e8f0;
+  --focus-ring: #60a5fa;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  background-color: var(--bg);
+  color: var(--text);
+  font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+code,
+pre,
+.font-mono {
+  font-family: "JetBrains Mono", "Fira Code", "Cascadia Code", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* Accessible focus outlines across interactive elements */
+*:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* Highlight.js token theming adaptive to light/dark */
+.hljs {
+  background: transparent;
+  color: var(--code-text);
+}
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-title.function_ {
+  color: #1d4ed8;
+}
+.dark .hljs-keyword,
+.dark .hljs-selector-tag,
+.dark .hljs-title.function_ {
+  color: #93c5fd;
+}
+.hljs-string,
+.hljs-attr {
+  color: #047857;
+}
+.dark .hljs-string,
+.dark .hljs-attr {
+  color: #6ee7b7;
+}
+.hljs-number,
+.hljs-literal {
+  color: #b45309;
+}
+.dark .hljs-number,
+.dark .hljs-literal {
+  color: #fcd34d;
+}
+.hljs-comment {
+  color: #64748b;
+  font-style: italic;
+}
+.hljs-type,
+.hljs-built_in {
+  color: #6d28d9;
+}
+.dark .hljs-type,
+.dark .hljs-built_in {
+  color: #c4b5fd;
+}
+
+/* KaTeX overflow safety on narrow viewports */
+.katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.5rem 0;
+}
