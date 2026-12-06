@@ -28,47 +28,38 @@ def _load_jsonl(path: Path) -> list[dict[str, Any]]:
 
 
 def main() -> int:
-    # 1. Reconcile ledger & chat_state3_e5_frozen.jsonl for quota_exceeded rows (Q001..Q004) + cancelled inflight Q005
+    # 1. Read ledger & chat_state3_e5_frozen.jsonl without stripping any completed cases
     ledger = json.loads(LEDGER_PATH.read_text(encoding="utf-8"))
-    ledger["inflight"] = {}
-    ledger["halted_reason"] = "provider_quota_exceeded_and_daily_utc_cap:2026-12-06"
-    # Remove Q001..Q004 from completed_case_ids so they resume cleanly on next UTC day (keep committed_tokens & calls!)
-    ledger["completed_case_ids"] = [
-        cid for cid in ledger["completed_case_ids"]
-        if cid not in {
-            "state3_e5_frozen::chat::Q001",
-            "state3_e5_frozen::chat::Q002",
-            "state3_e5_frozen::chat::Q003",
-            "state3_e5_frozen::chat::Q004",
-        }
-    ]
-    LEDGER_PATH.write_text(json.dumps(ledger, ensure_ascii=False, indent=2), encoding="utf-8")
-
     chat_path = LIVE_DIR / "chat_state3_e5_frozen.jsonl"
-    raw_chats = _load_jsonl(chat_path)
-    reconciled_chats: list[dict[str, Any]] = []
-    for r in raw_chats:
-        if r.get("error") == "quota_exceeded":
-            r["status"] = "blocked"
-            r["error"] = "provider_quota_exceeded"
-        reconciled_chats.append(r)
-    with chat_path.open("w", encoding="utf-8") as f:
-        for r in reconciled_chats:
-            f.write(json.dumps(r, ensure_ascii=False) + "\n")
+    reconciled_chats = _load_jsonl(chat_path)
 
     ho_completed = [r for r in reconciled_chats if r["case_id"].startswith("HO4-") and r["status"] == "completed"]
+    q40_completed = [r for r in reconciled_chats if r["case_id"].startswith("Q") and r["status"] == "completed"]
+    all_completed_chats = ho_completed + q40_completed
     q_blocked = [r for r in reconciled_chats if r["status"] == "blocked"]
     quizzes = _load_jsonl(LIVE_DIR / "quiz_state3_e5_frozen.jsonl")
     http_res = json.loads((LIVE_DIR / "http_edge_cases_9.json").read_text(encoding="utf-8"))
     t36 = json.loads((S4_LOCAL / "task3_and_task6_confirmed_metrics.json").read_text(encoding="utf-8"))
 
-    # 2. Task 7 Chat HO20 statistics
+    # 2. Task 7 Chat HO20 + Q40 statistics & observed-cost feasibility
     modes = Counter(r.get("generation_mode") for r in ho_completed)
     cit_statuses = Counter((r.get("citation_validation") or {}).get("status") for r in ho_completed)
     non_abstained = [r for r in ho_completed if r.get("generation_mode") != "abstained"]
     cit_valid_non_abs = sum(1 for r in non_abstained if (r.get("citation_validation") or {}).get("status") == "valid")
     latencies = [float(r["latency_ms"]) for r in ho_completed if r.get("latency_ms") is not None]
     tokens = [int((r.get("provider_token_usage") or {}).get("total_tokens", 0)) for r in ho_completed]
+    all_chat_tokens = [int((r.get("provider_token_usage") or {}).get("total_tokens", 0)) for r in all_completed_chats]
+    obs_chat_mean = round(mean(all_chat_tokens), 1) if all_chat_tokens else 0.0
+    obs_quiz_full_topic = 16710  # Observed attempt 1 BST 5-question generation with 3 refill passes
+
+    rem_task4_cap = 320_000 - int(ledger["task_committed_tokens"]["task4"])
+    rem_task5_cap = 250_000 - int(ledger["task_committed_tokens"]["task5"])
+    rem_task6_rm_cap = 40_000 - int(ledger["task_committed_tokens"]["task6_roadmap"])
+    rem_q40 = 40 - len(q40_completed)
+    est_rem_task4_tok = int(round((rem_q40 + 22 + 35) * obs_chat_mean + 12 * 3500))
+    est_rem_task5_tok_16 = 16 * obs_quiz_full_topic
+    est_rem_task5_tok_18 = 16 * obs_quiz_full_topic + 2 * 10000
+    est_rem_task6_rm_tok = 2 * 18000
 
     task7_summary = {
         "generated_utc": datetime.now(timezone.utc).isoformat(),
@@ -83,6 +74,30 @@ def main() -> int:
             "task_committed_tokens": ledger["task_committed_tokens"],
             "reserve_approved": ledger["reserve_approved"],
             "halted_reason": ledger["halted_reason"],
+        },
+        "observed_cost_budget_feasibility": {
+            "observed_mean_chat_tokens_per_case": obs_chat_mean,
+            "observed_chat_sample_size": len(all_completed_chats),
+            "observed_full_quiz_tokens_per_topic": obs_quiz_full_topic,
+            "observed_effective_groq_daily_tokens": int(ledger["committed_tokens"]),
+            "task4_remaining_cap": rem_task4_cap,
+            "task4_projected_remaining_tokens": est_rem_task4_tok,
+            "task4_feasible_within_cap": est_rem_task4_tok <= rem_task4_cap,
+            "task5_remaining_cap": rem_task5_cap,
+            "task5_projected_16_topics_tokens": est_rem_task5_tok_16,
+            "task5_projected_16_topics_plus_2_probes_tokens": est_rem_task5_tok_18,
+            "task5_feasible_at_16710_per_topic": est_rem_task5_tok_18 <= rem_task5_cap,
+            "task5_max_topics_affordable_at_16710": round(rem_task5_cap / obs_quiz_full_topic, 2),
+            "task5_breakeven_mean_tokens_per_run_for_18_runs": round(rem_task5_cap / 18, 1),
+            "task6_roadmap_remaining_cap": rem_task6_rm_cap,
+            "task6_roadmap_projected_tokens": est_rem_task6_rm_tok,
+            "projected_utc_days_remaining_at_65k_per_day": round((est_rem_task4_tok + est_rem_task5_tok_18 + est_rem_task6_rm_tok) / 65000.0, 1),
+        },
+        "task4_live_q40_state3": {
+            "completed_cases": len(q40_completed),
+            "target_cases": 40,
+            "completed_case_ids": [r["case_id"] for r in q40_completed],
+            "citation_valid_count": sum(1 for r in q40_completed if (r.get("citation_validation") or {}).get("status") == "valid"),
         },
         "task4_live_heldout_20_state3": {
             "completed_cases": len(ho_completed),
@@ -120,7 +135,7 @@ def main() -> int:
             ],
         },
         "incomplete_and_blocked_scope": {
-            "chat_state3_q40_remaining": 40,
+            "chat_state3_q40_remaining": rem_q40,
             "chat_state3_robustness_eligible_remaining": 22,
             "chat_state3_robustness_unresolved_pending_excluded": ["ROB_UNANS_01", "ROB_UNANS_02", "ROB_UNANS_03", "ROB_UNANS_04", "NEG-HO10"],
             "chat_state2_paired_subset_remaining": 35,
@@ -167,7 +182,7 @@ def main() -> int:
         "",
     ]
 
-    for r in ho_completed:
+    for r in all_completed_chats:
         cv = r.get("citation_validation") or {}
         tok = (r.get("provider_token_usage") or {}).get("total_tokens", 0)
         lines.extend([
@@ -237,7 +252,7 @@ def main() -> int:
         "",
         "## 5. Danh sách Thực nghiệm Chưa hoàn tất / Bị chặn (Cần chạy nối tiếp sang ngày UTC kế tiếp)",
         "",
-        "- **Task 4 — `state3_e5_frozen` Benchmark 40Q (`Q001..Q040`):** `0/40` hoàn tất (`Q001..Q004` gặp `provider_quota_exceeded`, đã hoàn tác khỏi `completed_case_ids` để chạy nối tiếp sạch).",
+        f"- **Task 4 — `state3_e5_frozen` Benchmark 40Q (`Q001..Q040`):** `{len(q40_completed)}/40` hoàn tất (`{[r['case_id'] for r in q40_completed]}` đã có mặt ở Mục 2 trên; còn `{rem_q40}/40` từ `Q002..Q040` bị chặn bởi `provider_quota_exceeded`).",
         "- **Task 4 — `state3_e5_frozen` Robustness 27:** `22` ca hợp lệ chưa chạy; **`5` ca PENDING chưa xác thực (`ROB_UNANS_01..04`, `NEG-HO10`) bị loại khỏi kết quả chấp nhận theo cổng eligibility**.",
         "- **Task 4 — `state2_minilm_frozen` Paired Subset 35 & RAGChecker 12:** `0/35` & `0/12` (chờ ngày UTC kế tiếp).",
         "- **Task 5 — Quiz A/B 8 chủ đề:** `state3_e5_frozen` mới đạt `1/5` câu cho chủ đề #1 (`Binary Search Tree`, dừng do `quota_exceeded`), còn `7` chủ đề S3 + `8` chủ đề S2 + `2` probe chuyển giao (`QZ_08`, `QZ_03_RAW_VALIDATION`).",

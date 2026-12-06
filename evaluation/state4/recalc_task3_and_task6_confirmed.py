@@ -92,20 +92,31 @@ def _mrr_and_recall(ranked_cids: list[str], grade_map: dict[str, int], rel_thres
 
 
 def _extract_retrievable_ku_groups(q_obj: dict[str, Any]) -> dict[str, set[str]]:
-    """Return {ku_id: set_of_supporting_chunk_ids} for all KUs supported by corpus chunks."""
+    """Return {ku_id: set_of_supporting_chunk_ids} for all retrievable KUs in evidence_to_ku_map.
+
+    - Excludes items with supports_ku=False or source_document_error=True (e.g., Q029 erroneous DOCX,
+      HO4-02/HO4-20 academic_correction_beyond_source).
+    - Supports both benchmark_40_v3 schema (matched_chunks list inside evidence_to_ku_map) and
+      heldout_20_v2 schema (direct chunk_id inside evidence_to_ku_map).
+    - Complete Evidence requires EVERY retrievable ku_id in this dict to be covered (AND across KUs,
+      OR across alternative chunks supporting the same KU).
+    """
     ku_to_chunks: dict[str, set[str]] = defaultdict(set)
-    for ev in q_obj.get("evidence_chunks") or q_obj.get("supporting_evidence") or []:
+    for ev in q_obj.get("evidence_to_ku_map") or []:
         if ev.get("supports_ku") is False or ev.get("source_document_error") is True:
             continue
-        cid = ev.get("chunk_id")
-        if not cid:
+        kus = [str(ku) for ku in (ev.get("ku_ids") or []) if ku]
+        if not kus:
             continue
-        for ku in ev.get("ku_ids") or []:
-            ku_to_chunks[str(ku)].add(str(cid))
-    # Fallback for HO20 if evidence_chunks uses supporting_chunk_ids without ku_ids
-    if not ku_to_chunks:
-        for cid in q_obj.get("supporting_chunk_ids") or []:
-            ku_to_chunks["KU1"].add(str(cid))
+        cids: list[str] = []
+        if ev.get("chunk_id"):
+            cids.append(str(ev["chunk_id"]))
+        for mc in ev.get("matched_chunks") or []:
+            if mc.get("chunk_id"):
+                cids.append(str(mc["chunk_id"]))
+        for ku in kus:
+            for cid in cids:
+                ku_to_chunks[ku].add(cid)
     return dict(ku_to_chunks)
 
 

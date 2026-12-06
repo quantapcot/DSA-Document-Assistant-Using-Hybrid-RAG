@@ -23,8 +23,8 @@ Toàn bộ phán quyết xác nhận của Project Owner từ 03 tệp CSV đã 
 1. **Core RAG (`S3_FROZEN_CANDIDATE` vs `S2_FROZEN_HYBRID_RERANK`):**
    - **Standalone Dense (`S3_DENSE_E5` vs `S2_DENSE_MINILM`):** E5 vượt trội rõ rệt trên cả Q40 (`nDCG@5 = 0.5814` vs `0.4285`, `+0.1529`) và HO20 (`0.6048` vs `0.5226`, `+0.0822`), với `0.00%` truncation so với `43.20%` của MiniLM.
    - **Sau Reranker (`S3_FROZEN_CANDIDATE` vs `S2_FROZEN_HYBRID_RERANK`):**
-     - `Q40 v3` (`38/40` resolved): `Graded nDCG@5 = 0.7129` (biên nhạy cảm 4 dòng PENDING `[0.7062, 0.7129]`, vượt ngưỡng `0.70` ngay cả ở biên dưới; vs S2 `0.7150`, diff `-0.0020`, 95% CI `[-0.0339, +0.0312]`); **Recall@15 (grade ≥ 2)** tăng mạnh (`0.7657` vs `0.6948`, `+0.0709`); `CER@15 = 95.0%`; `Packed CER = 92.5%`.
-     - `HO20 v2` (`20/20` resolved): `Graded nDCG@5 = 0.7111` (vs S2 `0.7160`, diff `-0.0049`, 95% CI `[-0.0428, +0.0370]`); `S3_FROZEN_CANDIDATE` dẫn trước ở **Recall@15** (`0.8711` vs `0.8032`, `+0.0679`), **MRR@15** (`0.8625` vs `0.8425`, `+0.0200`), **CER@15** (`95.0%` vs `90.0%`, `+5.0%`), và **Packed CER** (`90.0%` vs `85.0%`, `+5.0%`).
+     - `Q40 v3` (`38/40` resolved): `Graded nDCG@5 = 0.7129` (biên nhạy cảm 4 dòng PENDING `[0.7062, 0.7129]`, vượt ngưỡng `0.70` ngay cả ở biên dưới; vs S2 `0.7150`, diff `-0.0020`, 95% CI `[-0.0339, +0.0312]`); **Recall@15 (grade ≥ 2)** tăng mạnh (`0.7657` vs `0.6948`, `+0.0709`); **`CER@15 = 85.0%`** vs S2 `70.0%` (**`+15.0%`**, 95% CI `[+5.0%, +27.5%]`, `6W/0L/34T`); **`Packed CER = 72.5%`** vs S2 `57.5%` (**`+15.0%`**, 95% CI `[+5.0%, +27.5%]`, `6W/0L/34T`). *(Đã kiểm toán & sửa lỗi đọc tên trường `evidence_to_ku_map` để tổng hợp đúng AND trên toàn bộ KU truy xuất được thay vì fallback gom đơn KU).*
+     - `HO20 v2` (`20/20` resolved): `Graded nDCG@5 = 0.7111` (vs S2 `0.7160`, diff `-0.0049`, 95% CI `[-0.0428, +0.0370]`); `S3_FROZEN_CANDIDATE` dẫn trước ở **Recall@15** (`0.8711` vs `0.8032`, `+0.0679`), **MRR@15** (`0.8625` vs `0.8425`, `+0.0200`), đạt **`CER@15 = 85.0%`** và **`Packed CER = 80.0%`** (bằng S2; loại trừ `KU2` ngoài tài liệu nguồn ở `HO4-02`/`HO4-20` khỏi mẫu số truy xuất được).
 2. **Study Topics (Provisional với khoảng bất định):**
    - Precision trên 61 khái niệm đã trích xuất & đã giải quyết: `100.0%` (`supported`+`mentioned_only`), `93.44%` (`supported` only, khoảng bất định `[87.69%, 93.85%]`), khớp nhãn phân loại `52/61 (85.25%)`.
    - Recall (`supported`): **`71.25%`** (`57/80`), khoảng bất định **`[61.96%, 72.62%]`** → **KHÔNG ĐẠT ngưỡng `G4-15 ≥ 90%`** ngay cả ở biên trên (`23` khái niệm `supported` bị bỏ sót đã được xác nhận).
@@ -39,18 +39,18 @@ Toàn bộ phán quyết xác nhận của Project Owner từ 03 tệp CSV đã 
   - Hoàn tất **`20/20`** ca với `100%` bằng chứng đầy đủ (`37,873` tokens, trung bình `1,893.7` tokens/câu, trung vị độ trễ `19.4s`/câu trên CPU).
   - Chế độ sinh: `16/20` `llm`, `2/20` `extractive` (`HO4-03`, `HO4-08` do `truncated_text`), `2/20` `abstained` (`HO4-01`, `HO4-14` → false abstention `10.0%`).
   - Kiểm định trích dẫn 6 lớp: **`18/18` (`100%`) VALID** trên các ca không từ chối (`2/20` `not_applicable_abstention`).
+- **Task 4 — `state3_e5_frozen` Benchmark 40Q (`Q001`):** Hoàn tất **`1/40`** (`Q001`: `llm`, `valid`, `1,964` tokens); `Q002` chạm `provider_quota_exceeded` và dừng tức thời (tổng `21` ca Chat live hoàn tất, `19/19` câu không từ chối đạt `100%` citation validity, trung bình **`1,897.0` tokens/câu**).
 - **Task 5 — Quiz (`state3_e5_frozen`):**
-  - `QZ_S4_01_Binary_Search_Tree`: chạm `quota_exceeded` của Groq giữa lượt refill (chỉ chấp nhận `1/5` câu deterministic verified; tổng `25,208` tokens ghi sổ qua lần chạy trước và sau sửa schema).
-  - `QZ_S4_02_AVL_Tree`: bị chặn sạch bởi `daily_utc_cap:2026-12-06` (`63,171 + 18,000 > 80,000`).
-- **Nguyên nhân dừng sạch:** Tại **`63,171` tokens / `27` calls** ngày UTC `2026-12-06`, Groq trả về **`quota_exceeded`** trên `openai/gpt-oss-120b` (4 ca `Q001..Q004` bị ảnh hưởng đã được đánh dấu `blocked` và rút khỏi `completed_case_ids` để chạy nối tiếp sạch vào ngày UTC kế tiếp; đồng thời đã gia cố `live_eval_runner.py` để dừng ngay lập tức khi gặp `quota_exceeded`).
+  - `QZ_S4_01_Binary_Search_Tree`: chạm `quota_exceeded` của Groq giữa lượt refill (chỉ chấp nhận `1/5` câu deterministic verified; tổng `25,208` tokens ghi sổ qua lần chạy trước `16,710` tok và sau sửa schema `8,498` tok). Lượt chạy lại định danh riêng `QZ_S4_01_Binary_Search_Tree_R2` bị chặn sạch bởi `daily_utc_cap:2026-12-06`.
+- **Nguyên nhân dừng sạch:** Tại **`65,215` tokens / `30` calls** ngày UTC `2026-12-06` (`Task 4 = 40,007`, `Task 5 = 25,208`), Groq trả về **`quota_exceeded`** trên `openai/gpt-oss-120b` tại `Q002` và runner dừng tức thời không lãng phí cuộc gọi.
 
 ---
 
-## 4. Hạn chế, Tồn đọng & Bước tiếp theo
+## 4. Đánh giá Khả thi Ngân sách theo Chi phí Thực đo & Bước tiếp theo
 
-1. **Chưa hoàn tất thực nghiệm live (chờ làm mới hạn mức ngày UTC `2026-12-07`):**
-   - `state3_e5_frozen`: `Q001..Q040` (`40`), `Robustness` hợp lệ (`22`), `Quiz` 8 chủ đề (`7` chủ đề chưa chạy + chạy lại BST), `QZ_08`/`QZ_03_RAW_VALIDATION`, `Roadmap` (`RM_02`, `RM_03`).
-   - `state2_minilm_frozen`: Paired subset (`35` Chat) + `Quiz` 8 chủ đề (`8`).
-   - `RAGChecker`: Mẫu định trước (`12`).
-2. **Ngân sách còn lại (Budget Option B không thay đổi):** **`586,829 / 650,000` tokens** (`546,829` khả dụng + `40,000` dự phòng **KHÓA**), **`293 / 320` calls**, trần `80,000` tokens/ngày UTC.
-3. **Gói Human QA hợp nhất:** Đã chuẩn bị đầy đủ tại `.local-qa/state4/STATE4_FINAL_HUMAN_QA_PACKAGE.md` (`363` dòng, toàn bộ cột người chấm & chữ ký để trống).
+1. **Khả thi ngân sách thực đo (Budget Option B giữ nguyên — KHÔNG tăng trần, KHÔNG mở khóa `40,000` reserve):**
+   - **Task 4 (`Chat` + `RAGChecker`):** Còn `279,993` tokens trong trần `320,000`. Với chi phí thực đo **`1,897.0` tok/câu Chat**, `96` ca Chat còn lại (`39` Q40 + `22` Rob hợp lệ + `35` S2 paired) + `12` RAGChecker (`~42k`) ước tính **`~224,112` tokens** → **KHẢ THI** (dư `~55,881` tokens headroom).
+   - **Task 5 (`Quiz` — CẢNH BÁO RỦI RO NGÂN SÁCH):** Còn **`224,792`** tokens trong trần `250,000`. Với chi phí thực đo **`16,710` tokens/chủ đề** (lượt BST đầy đủ 3 pass refill), `16` chủ đề A/B đòi hỏi **`~267,360` tokens** (kèm `2` probe ≈ **`~287,360` tokens**) → **VƯỢT TRẦN `task5` `~42,568–62,568` tokens** (chỉ đủ cho **`~13.45` chủ đề** ở mức `16,710` tok/chủ đề; điểm hòa vốn cho 18 lượt Quiz là `≤ 12,488` tok/lượt). Không tự ý điều chỉnh phân bổ bucket — báo cáo để Project Owner quyết định.
+   - **Tốc độ theo ngày UTC:** Hạn mức ngày thực tế của Groq trên `openai/gpt-oss-120b` là `~65,215` tokens/ngày UTC (chặt hơn trần nội bộ `80,000`) → cần khoảng **`~8–9` ngày UTC** để hoàn tất phần còn lại.
+2. **Ngân sách còn lại:** **`584,785 / 650,000` tokens** (`544,785` khả dụng + `40,000` dự phòng **KHÓA**), **`290 / 320` calls**.
+3. **Gói Human QA hợp nhất:** Đã cập nhật kèm `Q001` tại `.local-qa/state4/STATE4_FINAL_HUMAN_QA_PACKAGE.md` (`381` dòng, toàn bộ cột người chấm & chữ ký để trống).

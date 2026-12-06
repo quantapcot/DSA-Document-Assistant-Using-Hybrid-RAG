@@ -116,7 +116,12 @@ def run_preflight_probe(ledger: State4BudgetLedger) -> dict[str, Any]:
 
 
 def run_http_edge_cases() -> dict[str, Any]:
-    """Run 9 HTTP contract/validation edge cases (0 Groq tokens) via FastAPI TestClient."""
+    """Run 9 HTTP contract/validation edge cases (0 Groq tokens) via FastAPI TestClient (skip if already passed)."""
+    out_path = LIVE_OUT / "http_edge_cases_9.json"
+    if out_path.exists():
+        prev = json.loads(out_path.read_text(encoding="utf-8"))
+        if prev.get("passed") == 9 and prev.get("total") == 9:
+            return {"skipped": True, "total": 9, "passed": 9, "path": str(out_path)}
     from fastapi.testclient import TestClient
     from app.main import app
 
@@ -224,6 +229,8 @@ def invoke_state3_chat(engine: RetrievalEngine, case: dict[str, Any]) -> dict[st
         ev_excerpts.append({"label": lbl, "filename": cd.get("filename"), "page": cd.get("page"), "snippet": cd.get("snippet")})
 
     tok_sum = _sum_token_usage(metrics.token_usage)
+    if tok_sum["total_tokens"] > 0:
+        time.sleep(2.5)
     return {
         "http_status": 200,
         "rewritten_query": plan.query if plan.query != case["query"] else None,
@@ -287,6 +294,8 @@ def invoke_state3_quiz(engine: RetrievalEngine, case: dict[str, Any]) -> dict[st
         })
 
     tok_sum = _sum_token_usage(metrics.token_usage)
+    if tok_sum["total_tokens"] > 0:
+        time.sleep(2.5)
     return {
         "http_status": 200,
         "questions": q_list,
@@ -373,7 +382,11 @@ def main() -> int:
         for r in rob27_raw
     ]
     quiz_cases = [
-        {"case_id": f"QZ_S4_{i:02d}_{t.replace(' ', '_')}", "topic": t, "num_questions": 5}
+        {
+            "case_id": f"QZ_S4_{i:02d}_{t.replace(' ', '_')}" + ("_R2" if i == 1 else ""),
+            "topic": t,
+            "num_questions": 5,
+        }
         for i, t in enumerate(opt_b["frozen_task5_quiz_matrix"]["eight_topics_ab"], start=1)
     ]
 
