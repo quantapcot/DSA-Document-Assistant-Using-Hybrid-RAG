@@ -1,0 +1,14 @@
+node_modules/
+dist/
+dist-ssr/
+.vite/
+coverage/
+playwright-report/
+test-results/
+blob-report/
+playwright/.cache/
+.env
+.env.local
+.env.*.local
+*.local
+*.log
