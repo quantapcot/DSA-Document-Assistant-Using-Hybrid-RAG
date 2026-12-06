@@ -1,0 +1,40 @@
+import os
+from uuid import uuid4
+
+import pytest
+from alembic import command
+from alembic.config import Config
+from sqlalchemy.engine import make_url
+
+from app.auth.database import ALEMBIC_INI, auth_engine
+
+
+@pytest.fixture
+def postgres_database():
+    """Allocate a fresh database within the explicitly configured test cluster."""
+    test_url = os.getenv("AUTH_TEST_POSTGRES_URL")
+    if not test_url:
+        pytest.skip("AUTH_TEST_POSTGRES_URL is required for real PostgreSQL tests")
+    database_name = f"state6_test_{uuid4().hex}"
+    admin = auth_engine(test_url)
+    try:
+        with admin.connect().execution_options(isolation_level="AUTOCOMMIT") as connection:
+            connection.exec_driver_sql(f'CREATE DATABASE "{database_name}"')
+        url = make_url(test_url).set(database=database_name).render_as_string(hide_password=False)
+        yield url
+    finally:
+        with admin.connect().execution_options(isolation_level="AUTOCOMMIT") as connection:
+            connection.exec_driver_sql(f'DROP DATABASE IF EXISTS "{database_name}" WITH (FORCE)')
+        admin.dispose()
+
+
+@pytest.fixture
+def migrate():
+    def run(engine, operation="upgrade", revision="head"):
+        config = Config(str(ALEMBIC_INI))
+        with engine.begin() as connection:
+            config.attributes["connection"] = connection
+            args = () if revision is None else (revision,)
+            getattr(command, operation)(config, *args)
+
+    return run

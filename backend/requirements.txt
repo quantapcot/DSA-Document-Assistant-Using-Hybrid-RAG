@@ -17,3 +17,10 @@ numpy>=1.26,<3
 PyYAML>=6,<7
 # Groq OpenAI-compatible API
 openai>=1.55,<4
+# State 6 account authentication
+SQLAlchemy>=2.0,<2.1
+alembic>=1.13,<2
+psycopg[binary]>=3.2,<4
+pwdlib[argon2]>=0.2,<1
+PyJWT>=2.10,<3
+email-validator>=2.2,<3

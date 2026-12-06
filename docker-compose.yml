@@ -13,7 +13,36 @@
 
 version: "3.9"
 
+x-backend-image: &backend-image
+  image: dsa-backend:local
+  build:
+    context: ./backend
+    dockerfile: Dockerfile
+
 services:
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${AUTH_POSTGRES_DB:-dsa_auth}
+      POSTGRES_USER: ${AUTH_POSTGRES_USER:-dsa_auth}
+      POSTGRES_PASSWORD: ${AUTH_POSTGRES_PASSWORD:?Set AUTH_POSTGRES_PASSWORD in the root .env}
+    volumes:
+      - auth_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 5s
+      timeout: 4s
+      retries: 12
+
+  auth-migrate:
+    <<: *backend-image
+    command: ["alembic", "upgrade", "head"]
+    env_file: [./backend/.env]
+    depends_on:
+      postgres:
+        condition: service_healthy
 
   # ──────────────────────────────────────────────────────────
   # 1. Qdrant Vector Database (chạy ở chế độ server)
@@ -49,9 +78,7 @@ services:
   # 2. Backend — FastAPI + Hybrid RAG Engine
   # ──────────────────────────────────────────────────────────
   backend:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
+    <<: *backend-image
     container_name: dsa_backend
     restart: unless-stopped
     ports:
@@ -59,13 +86,15 @@ services:
     depends_on:
       qdrant:
         condition: service_healthy
+      auth-migrate:
+        condition: service_completed_successfully
     environment:
       # Trỏ tới Qdrant container trong Docker network
       QDRANT_MODE: server
       QDRANT_URL: http://qdrant:6333
       RETRIEVAL_CONFIG_PATH: /app/configs/retrieval.mvp.yaml
       SESSION_RUNTIME_DIR: /app/data/runtime
-      ENV: production
+      ENV: ${ENV:-production}
     env_file:
       - ./backend/.env
     volumes:
@@ -101,5 +130,6 @@ services:
 # Named Volumes
 # ──────────────────────────────────────────────────────────
 volumes:
+  auth_postgres_data:
   qdrant_data:
     driver: local
