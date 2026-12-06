@@ -1,0 +1,25 @@
+{
+  "manifest_version": "state4_datasets_v1",
+  "created_utc": "2026-12-06T07:58:37.056667+00:00",
+  "human_validated": false,
+  "human_approval_status": "PENDING_HUMAN_VALIDATION",
+  "frozen_for_live_eval": false,
+  "files": {
+    "benchmark_40_v2.jsonl": {
+      "count": 40,
+      "sha256": "77592da24ceeafd98d77e49c85b1aa5f8f0339ecdd0f6059864358f3dbe74c24"
+    },
+    "heldout_20_v1.jsonl": {
+      "count": 20,
+      "sha256": "4c28b1e3e30efe532d6175de3b286bae2a84da5a4868d214064442edff0addb1"
+    },
+    "robustness_v2.jsonl": {
+      "count": 27,
+      "sha256": "7ac6e78735433f1086c81b1de5d3ef195b8ba41f0ad302fada1e57e1ee19c7af"
+    }
+  },
+  "paraphrase_collision_fix": {
+    "root_cause": "State 3 s3_live_ab_runner.py reused IDs ROB_PARA_01..03 for 3 completely different Vietnamese queries (AVL, Quick Sort, BFS), colliding with State 2's English ROB_PARA_01 (Q005), ROB_PARA_02 (Q016), ROB_PARA_03 (Q028).",
+    "resolution": "Preserved canonical ROB_PARA_01..03 for State 2 English paraphrases and assigned distinct IDs S3_PARA_01..03 for State 3 Vietnamese paraphrases with explicit expected answers."
+  }
+}
