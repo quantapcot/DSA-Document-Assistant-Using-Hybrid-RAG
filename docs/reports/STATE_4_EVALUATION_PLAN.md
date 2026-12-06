@@ -51,14 +51,17 @@ Dựa trên đơn giá thực đo tại State 2 & State 3 trên `openai/gpt-oss-
 | **A. Ma trận Đầy đủ 100% cả 2 nhánh (Full Naive)** | `180` calls \| `318k` tok *(S3 60Q+Rob+MT + S2 60Q+Rob + RC 12)* | `135` calls \| `242k` tok *(16 bộ A/B + 2 S2 probes)* | `94` calls \| `144k` tok *(4 RM × 2 nhánh)* | **`409 / 320`** (**Thiếu `+89` calls**) | **`704k / 610k`** (**Thiếu `+94k` tok; Task 6 vượt `+104k`**) | **KHÔNG KHẢ THI** trong trần hiện tại |
 | **B. Phương án Giới hạn Có Thống kê (ĐỀ XUẤT)** | **`140` calls \| `246.4k` tok** *(S3 FULL 60Q+Rob+MT+HTTP; S2 đối chứng 20Q Held-out + 10Q Q40 trọng yếu + 5 Rob lỗi; RAGChecker n=12)* | **`134` calls \| `240.0k` tok** *(ĐỦ 16 bộ 8-topic A/B + 2 S2 probes `QZ_08`, `QZ_03_RAW`)* | **`24` calls \| `36.0k` tok** *(2 kịch bản S3 `RM_02`, `RM_03` đối chiếu trực tiếp với 4/4 RM State 2 đã chạy 2026-12-06)* | **`298 / 320`** *(dư `22` calls dự phòng retry/preflight)* | **`522.4k / 610k`** *(giữ nguyên `40k` Reserve khóa)* | **KHẢ THI 100%** (7 ngày UTC ở mức `<=80k`/ngày) |
 
-> **ĐIỂM CẦN PROJECT OWNER CHỐT PHẠM VI (TRƯỚC KHI CHẠY LIVE):**
-> 1. **Thiếu hụt ở Task 6 Legacy Roadmap:** Thực đo ngày `2026-12-06` cho thấy mỗi kịch bản Roadmap tốn `~12` calls / `~18,000` tokens (`4` kịch bản = `~72,000` tokens, vượt trần `40,000` tokens của Task 6). Phương án B chạy **`2` kịch bản trọng yếu (`RM_02`, `RM_03`)** trên State 3 trong đúng `36,000` tokens (đối chiếu với kết quả `RM_01–RM_04` State 2 đã có), hoặc cần Owner phê duyệt mở khóa quỹ `Reserve 40,000` tokens + tăng trần calls nếu muốn chạy đủ `4/4` Roadmap trên State 3.
-> 2. **Thiếu hụt ở trần `320` calls cho đối chứng State 2 Chat:** Để đảm bảo **100% độ phủ bắt buộc trên Candidate State 3** (đủ `40` Benchmark + `20` Held-out + `24` Robustness + `3` Multi-turn + `9` HTTP Edge + `12` RAGChecker + đủ `16` bộ Quiz A/B + `2` S2 Quiz probes), Phương án B chạy Baseline State 2 Chat trên **đủ `20` Held-out + `10` Benchmark trọng yếu/lỗi chuyển giao + `5` Robustness lỗi** (gắn nhãn rõ ràng là *paired subset*, không gộp ngầm với 30 câu lịch sử State 2).
+> **QUYẾT ĐỊNH PHẠM VI PHƯƠNG ÁN B (ĐÃ ĐƯỢC PROJECT OWNER PHÊ DUYỆT — CHỈ VỀ PHẠM VI, CHƯA CẤP PHÉP CHẠY LIVE TRƯỚC HUMAN VALIDATION):**
+> - Giữ nguyên toàn bộ giới hạn cứng: **`650,000` tokens tổng** (gồm **`40,000` Reserve khóa** -> `610,000` tokens tác nghiệp), **`320` calls**, **`80,000` tokens/ngày UTC**, **`1` worker**.
+> - **Tuyên bố về ước tính chi phí:** Con số **`~298` calls / `~522,400` tokens** là **ước tính kỹ thuật, KHÔNG phải chi phí đảm bảo**. Kiểm tra biên dự phòng đã bao gồm preflight (`2` calls / `200` tok), retry, đặt chỗ bảo thủ (conservative reservation) và các lượt kiểm định (biên dư `22` calls dưới trần `320`; `73.6k` trong Task 4, `10k` trong Task 5, `4k` trong Task 6 Roadmap; tổng dư `87.6k` dưới `610k`).
+> - **Khóa cứng trước khi chạy live (`evaluation/state4/option_b_manifest.json`):**
+>   - **35 ca State 2 Paired Subset:** Đủ `20` câu Held-out (`HO4-01..HO4-20`) + `10` câu Benchmark trọng yếu (`Q005, Q012, Q014, Q016, Q018, Q021, Q025, Q026, Q029, Q036`) + `5` ca Robustness lỗi (`ROB_PARA_01..03, ROB_TYPO_03, ROB_INJ_03`).
+>   - **12 ca RAGChecker định trước (`n=12`):** `8` Q40 (`Q001, Q005, Q015, Q016, Q020, Q026, Q029, Q036`) + `4` HO20 (`HO4-03, HO4-06, HO4-09, HO4-14`). **Công bố tính đại diện:** Mẫu 12 ca này **chủ đích tập trung vào các ca khó và nhạy cảm về khái niệm, KHÔNG tất yếu đại diện cho toàn bộ benchmark**.
+>   - **Task 5:** Đủ `16` bộ 8-topic Quiz A/B + `2` State 2 probes (`QZ_08`, `QZ_03_RAW_VALIDATION`).
+>   - **Task 6 Legacy Roadmap:** `2` kịch bản State 3 (`RM_02`, `RM_03`) đối chiếu với `4/4` Roadmap State 2 đã hoàn tất ngày `2026-12-06`.
 
-### 3.3. Mẫu RAGChecker Định trước (Prespecified Sample — Khóa trước khi chạy Live)
-- **Cỡ mẫu:** `n = 12` câu trả lời trên Candidate State 3 (`24` calls, `~38,400` tokens, sử dụng `ragchecker_llm_entailment` lưu đầy đủ từng claim + evidence + verdict):
-  - `8` câu phân tầng từ `benchmark_40_v2`: `Q001`, `Q005`, `Q015`, `Q016`, `Q020`, `Q026`, `Q029`, `Q036` (bao phủ đủ các nhóm lỗi học thuật trọng tâm).
-  - `4` câu phân tầng từ `heldout_20_v1`: `HO4-03` (Topological Sort), `HO4-06` (Linear Build Heap), `HO4-09` (Johnson APSP), `HO4-14` (Pseudopolynomial).
+### 3.3. Kiểm chứng Tích hợp Runner End-to-End (Mocked Provider — `0` Groq Tokens)
+- Runner thực thi thực tế `evaluation/state4/live_eval_runner.py` đã được kiểm chứng end-to-end với mocked provider tại `tests/test_state4_runner_integration.py`, chứng minh đầy đủ: cổng khóa cứng Human Validation (`HumanValidationGateError`), lưu trữ toàn văn bằng chứng (Chat, Quiz 4 phương án + trace deterministic, RAGChecker từng claim, Roadmap), kiểm định `citation_to_passage_map` nhãn không liên tục, khử bí mật, dừng sạch khi chạm trần ngày UTC hoặc lỗi TCP giữa chừng (tính phí đặt chỗ bảo thủ), và resume an toàn không chạy lặp / không cộng trùng ngân sách.
 
 ---
 

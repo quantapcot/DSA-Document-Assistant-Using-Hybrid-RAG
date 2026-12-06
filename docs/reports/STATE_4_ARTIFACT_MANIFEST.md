@@ -23,8 +23,17 @@
 | `evaluation/state4/run_task3_core_rag_offline.py` | Script chạy 8 cấu hình ablation Core RAG + chunking audit + Balanced Pool 60Q (`0` Groq tokens) |
 | `evaluation/state4/run_task6_study_topics_offline.py` | Script kiểm toán exact `chunk_id` cho 65 Study Topics & 17 Missed Concepts (`0` Groq tokens) |
 | `evaluation/state4/build_human_validation_packages.py` | Script sinh gói Human Validation cục bộ |
+| `evaluation/state4/build_datasets_v3.py` | Script hiệu đính 12 điểm học thuật, gắn toàn văn Evidence-to-KU & sửa `S3_PARA_03` (`v3`/`v2`) |
+| `evaluation/state4/datasets/benchmark_40_v3.jsonl` | Bộ 40Q hiệu đính v3 kèm toàn văn chunk & Evidence-to-KU (SHA-256 `288a57008af4ad73`) |
+| `evaluation/state4/datasets/heldout_20_v2.jsonl` | Bộ 20Q Held-out hiệu đính v2 kèm toàn văn chunk & cờ lỗi nguồn (SHA-256 `b7b5e6ffa0805a8c`) |
+| `evaluation/state4/datasets/robustness_v3.jsonl` | Bộ 27 ca Robustness đầy đủ fixture distractor/injection & lịch sử multi-turn (SHA-256 `4d3a5822adc8b80c`) |
+| `evaluation/state4/option_b_manifest.json` | Khóa cứng Phương án B (`35` ca S2 paired subset + `12` ca RAGChecker + biên dự phòng chi phí) |
+| `evaluation/state4/live_eval_runner.py` | Runner đánh giá State 4 thực tế (khóa cổng Human Validation, lưu bằng chứng đầy đủ, resume-safe) |
+| `evaluation/state4/build_blinded_retrieval_pool.py` | Script dựng gói chấm truy xuất mù đôi Top-15 + packed + known evidence (`2,219` đoạn toàn văn) |
+| `evaluation/state4/run_task6_independent_inventory.py` | Script mở rộng danh mục khái niệm tham chiếu độc lập (`102` khái niệm toàn văn bằng chứng) |
 | `tests/test_state4_evaluation_infra.py` | `15` regression tests cho Citation 6 lớp, Evidence Persistence, Budget Cap, Index Isolation & Manifest |
-| `tests/test_state4_datasets_and_parity.py` | `4` validation tests cho bộ dữ liệu v4 & sửa trùng ID Paraphrase |
+| `tests/test_state4_datasets_and_parity.py` | `4` validation tests cho bộ dữ liệu `v3`/`v2`, Option B & sửa `S3_PARA_03` |
+| `tests/test_state4_runner_integration.py` | `3` integration tests end-to-end với mocked provider (evidence, citation, budget, interruption & resume) |
 
 ---
 
@@ -44,8 +53,13 @@
 
 | Đường dẫn cục bộ | Nội dung |
 |---|---|
-| `.local-qa/state4/STATE4_GROUND_TRUTH_HUMAN_VALIDATION.md` | **Gói Xác thực Con người Bắt buộc #1:** 40Q v2 + 20Q Held-out + 27 Robustness + 65 Study Topics exact `chunk_id` + 17 Missed Concepts + Khu vực ký đóng băng & chốt phương án ngân sách |
-| `.local-qa/state4/STATE4_RETRIEVAL_JUDGMENTS_VALIDATION.md` | **Gói Xác thực Con người Bắt buộc #2:** Balanced Candidate Pool 60 câu (hợp Top-5 của 5 bộ xếp hạng) để chấm nhãn độ liên quan `0/1/2/3` |
+| `.local-qa/state4/STATE4_GROUND_TRUTH_HUMAN_VALIDATION.md` | **Gói Xác thực Con người #1 (`2,540` dòng, `471 KB`):** Toàn văn `40Q v3` + `20Q v2` + `27` Robustness đầy đủ fixture + `102` khái niệm độc lập toàn văn + khu vực ký để trống |
+| `.local-qa/state4/STATE4_GROUND_TRUTH_VALIDATION.csv` | Bảng CSV companion (`87` dòng) hỗ trợ rà soát nhanh Ground Truth & Robustness |
+| `.local-qa/state4/STATE4_CONCEPT_INVENTORY_VALIDATION.csv` | Bảng CSV companion (`102` dòng) hỗ trợ chấm nhãn danh mục khái niệm độc lập |
+| `.local-qa/state4/STATE4_RETRIEVAL_JUDGMENTS_VALIDATION.md` | **Gói Xác thực Con người #2 (`2,219` đoạn toàn văn, `1.66 MB`):** Mù đôi hoàn toàn (ẩn tên hệ thống, thứ hạng, nhãn AI Stage 03; seed `20261206`; thang `0/1/2/3/PENDING`) |
+| `.local-qa/state4/STATE4_RETRIEVAL_JUDGMENTS_VALIDATION.csv` | Bảng CSV companion mù đôi (`2,219` dòng) hỗ trợ chấm điểm truy xuất nhanh |
+| `.local-qa/state4/retrieval_pool_unblinding_key.jsonl` | Khóa giải mù tách riêng (chứa rank 8 cấu hình, cờ packed, cờ known evidence, nhãn AI lịch sử) |
+| `.local-qa/state4/task6_independent_concept_inventory.json` | JSON toàn văn danh mục `102` khái niệm tham chiếu độc lập (`0` Groq tokens) |
 | `.local-qa/state4/task3_core_rag_offline_report.json` | Báo cáo JSON đầy đủ 8 cấu hình Core RAG, paired bootstrap 95% CI, chunking audit & độ trễ CPU |
 | `.local-qa/state4/task2_balanced_retrieval_pool_60q.jsonl` | Dữ liệu thô Balanced Candidate Pool 60 câu |
 | `.local-qa/state4/task3_run_manifest.json` | Manifest SHA-256 của đợt chạy Task 3 offline |

@@ -1,25 +1,31 @@
 {
-  "manifest_version": "state4_datasets_v1",
-  "created_utc": "2026-12-06T07:58:37.056667+00:00",
+  "manifest_version": "state4_datasets_v3",
+  "created_utc": "2026-12-06T09:04:32.514397+00:00",
   "human_validated": false,
   "human_approval_status": "PENDING_HUMAN_VALIDATION",
   "frozen_for_live_eval": false,
-  "files": {
-    "benchmark_40_v2.jsonl": {
+  "heldout_contamination_disclosure": {
+    "preliminary_offline_retrieval_observed": true,
+    "used_for_candidate_tuning": false,
+    "note": "Preliminary offline Core RAG retrieval metrics on heldout_20_v1 were observed in Milestone 1. No retrieval parameters, prompts, thresholds, or generation logic of the frozen State 3 candidate have been or will be tuned using held-out results."
+  },
+  "active_files": {
+    "benchmark_40_v3.jsonl": {
       "count": 40,
-      "sha256": "77592da24ceeafd98d77e49c85b1aa5f8f0339ecdd0f6059864358f3dbe74c24"
+      "sha256": "288a57008af4ad739727266cd15375b9ee919a2e069062991e3f3b13c6ee7c32"
     },
-    "heldout_20_v1.jsonl": {
+    "heldout_20_v2.jsonl": {
       "count": 20,
-      "sha256": "4c28b1e3e30efe532d6175de3b286bae2a84da5a4868d214064442edff0addb1"
+      "sha256": "b7b5e6ffa0805a8cf430904987cf0da6bed2171e8bcc1e027d590ca75a263d22"
     },
-    "robustness_v2.jsonl": {
+    "robustness_v3.jsonl": {
       "count": 27,
-      "sha256": "7ac6e78735433f1086c81b1de5d3ef195b8ba41f0ad302fada1e57e1ee19c7af"
+      "sha256": "4d3a5822adc8b80c38c505b90c708edb8d99c66335d34da79963389aeaf6bf15"
     }
   },
-  "paraphrase_collision_fix": {
-    "root_cause": "State 3 s3_live_ab_runner.py reused IDs ROB_PARA_01..03 for 3 completely different Vietnamese queries (AVL, Quick Sort, BFS), colliding with State 2's English ROB_PARA_01 (Q005), ROB_PARA_02 (Q016), ROB_PARA_03 (Q028).",
-    "resolution": "Preserved canonical ROB_PARA_01..03 for State 2 English paraphrases and assigned distinct IDs S3_PARA_01..03 for State 3 Vietnamese paraphrases with explicit expected answers."
+  "preserved_previous_versions": {
+    "benchmark_40_v2.jsonl": "77592da24ceeafd98d77e49c85b1aa5f8f0339ecdd0f6059864358f3dbe74c24",
+    "heldout_20_v1.jsonl": "4c28b1e3e30efe532d6175de3b286bae2a84da5a4868d214064442edff0addb1",
+    "robustness_v2.jsonl": "7ac6e78735433f1086c81b1de5d3ef195b8ba41f0ad302fada1e57e1ee19c7af"
   }
 }

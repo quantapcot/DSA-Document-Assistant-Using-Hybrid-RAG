@@ -1,17 +1,17 @@
-"""Generate reviewer-friendly Human Validation packages for Task 2.4 & Task 6.2.
+"""Build consolidated reviewer-ready STATE4_GROUND_TRUTH_HUMAN_VALIDATION.md and companion CSV
+from corrected v3/v2 datasets and independent 102-concept inventory (0 Groq tokens).
 
-Outputs (under gitignored .local-qa/state4/):
-1. STATE4_GROUND_TRUTH_HUMAN_VALIDATION.md
-   - Audited 40Q benchmark (benchmark_40_v2.jsonl)
-   - Brand-new 20Q held-out benchmark (heldout_20_v1.jsonl) with exact chunk_ids & verbatim excerpts
-   - Fixed Paraphrase / Robustness mappings (robustness_v2.jsonl)
-   - Task 6.1 & 6.2 Study Topics Exact Chunk-ID & Independent Concept Reference Validation Sheet
-   - Blank Owner/Reviewer Sign-off & Freeze Block (NEVER pre-approved!)
-2. STATE4_RETRIEVAL_JUDGMENTS_VALIDATION.md (when task2_balanced_retrieval_pool_60q.jsonl exists)
-   - Balanced candidate pool across 60 questions highlighting unjudged passages for relevance judging (0/1/2/3).
+- Complete supporting chunk texts (ZERO truncation) + exact chunk_ids + evidence-to-KU mappings
+  (distinguishing alternative vs jointly_necessary vs single evidence).
+- Explicit source-document-error and unsupported-claim flags.
+- Explicit disclosure of preliminary offline held-out retrieval observation (zero tuning).
+- Full robustness inputs, distractor/injection fixtures, and multi-turn histories.
+- Expanded 102-concept independent Study Topics reference inventory with complete evidence text.
+- All Human Validation verdicts and signatures left strictly BLANK.
 """
 from __future__ import annotations
 
+import csv
 import json
 from pathlib import Path
 from typing import Any
@@ -25,177 +25,246 @@ def _load_jsonl(path: Path) -> list[dict[str, Any]]:
     return [json.loads(l) for l in path.read_text(encoding="utf-8").splitlines() if l.strip()]
 
 
-def _inline(text: Any) -> str:
-    return " ".join(str(text or "").replace("\r\n", "\n").split())
+def _quote_full(text: str) -> str:
+    s = str(text or "").replace("\r\n", "\n").strip()
+    if not s:
+        return "> *(trống)*"
+    return "\n".join(f"> {ln}" if ln.strip() else ">" for ln in s.splitlines())
 
 
-def build_ground_truth_package() -> Path:
-    q40 = _load_jsonl(DS_DIR / "benchmark_40_v2.jsonl")
-    ho20 = _load_jsonl(DS_DIR / "heldout_20_v1.jsonl")
-    rob = _load_jsonl(DS_DIR / "robustness_v2.jsonl")
-    st_audit = json.loads((S4_LOCAL / "task6_study_topics_exact_audit.json").read_text(encoding="utf-8"))
+def main() -> int:
+    q40 = _load_jsonl(DS_DIR / "benchmark_40_v3.jsonl")
+    ho20 = _load_jsonl(DS_DIR / "heldout_20_v2.jsonl")
+    rob = _load_jsonl(DS_DIR / "robustness_v3.jsonl")
+    inv_data = json.loads((S4_LOCAL / "task6_independent_concept_inventory.json").read_text(encoding="utf-8"))
+    inv = inv_data["inventory"]
 
     lines: list[str] = []
-    lines.append("# STATE 4 — GÓI XÁC THỰC CON NGƯỜI BẮT BUỘC (GROUND TRUTH & CONCEPT INVENTORY)")
+    csv_rows: list[dict[str, Any]] = []
+
+    lines.append("# STATE 4 — GÓI XÁC THỰC CON NGƯỜI TOÀN VĂN (GROUND TRUTH, ROBUSTNESS & CONCEPT INVENTORY)")
     lines.append("")
-    lines.append("**Ngày lập:** 2026-12-06 (Asia/Saigon)")
-    lines.append("**Trạng thái:** **`PENDING HUMAN VALIDATION — CHƯA ĐÓNG BĂNG CHO ĐÁNH GIÁ LIVE`**")
-    lines.append("**Nguyên tắc:** Agent chỉ chuẩn bị đề xuất và bằng chứng nguyên văn từ kho 54 tài liệu (`0` Groq tokens); tuyệt đối **không tự phê duyệt, không ký thay và chưa chạy live Tasks 4–6** cho tới khi Project Owner xác nhận đóng băng.")
+    lines.append("**Ngày cập nhật:** 2026-12-06 (Asia/Saigon)")
+    lines.append("**Trạng thái:** **`PENDING HUMAN VALIDATION — CHƯA ĐÓNG BĂNG / CHƯA PHÉP CHẠY LIVE`**")
+    lines.append("**Công bố chống rò rỉ Held-out (Disclosure):** Kết quả truy xuất offline sơ bộ trên bộ 20 câu held-out (`heldout_20_v1`) đã được quan sát ở Milestone 1 (`task3_core_rag_offline_report.json`). **Tuyệt đối KHÔNG dùng kết quả này để tinh chỉnh bất kỳ tham số, prompt, ngưỡng điểm hay logic sinh câu trả lời nào của ứng viên đóng băng.**")
+    lines.append("**Tệp bảng companion đi kèm:**")
+    lines.append("- `.local-qa/state4/STATE4_GROUND_TRUTH_VALIDATION.csv` (`40Q v3` + `20Q v2` + `27` Robustness)")
+    lines.append("- `.local-qa/state4/STATE4_CONCEPT_INVENTORY_VALIDATION.csv` (`102` ứng viên khái niệm độc lập)")
+    lines.append("- `.local-qa/state4/STATE4_RETRIEVAL_JUDGMENTS_VALIDATION.md` & `.csv` (`2,219` đoạn mù đôi toàn văn — tách riêng bảng giải mù)")
     lines.append("")
     lines.append("## Mục lục")
-    lines.append("- [Phần A: Kiểm toán Bộ 40 Câu hỏi Benchmark (`benchmark_40_v2.jsonl`)](#phần-a-kiểm-toán-bộ-40-câu-hỏi-benchmark-benchmark_40_v2jsonl)")
-    lines.append("- [Phần B: Bộ 20 Câu hỏi Held-out Độc lập Mới (`heldout_20_v1.jsonl`)](#phần-b-bộ-20-câu-hỏi-held-out-độc-lập-mới-heldout_20_v1jsonl)")
-    lines.append("- [Phần C: Sửa Trùng Case ID Paraphrase & Bộ Robustness (`robustness_v2.jsonl`)](#phần-c-sửa-trùng-case-id-paraphrase--bộ-robustness-robustness_v2jsonl)")
-    lines.append("- [Phần D: Kiểm toán Exact `chunk_id` Study Topics (65 khái niệm + 17 ứng viên bỏ sót — Task 6.1/6.2)](#phần-d-kiểm-toán-exact-chunk_id-study-topics-65-khái-niệm--17-ứng-viên-bỏ-sót--task-6162)")
-    lines.append("- [Phần E: Khu vực Xác nhận, Đóng băng Ground Truth & Chốt Phạm vi Ngân sách Live](#phần-e-khu-vực-xác-nhận-đóng-băng-ground-truth--chốt-phạm-vi-ngân-sách-live)")
+    lines.append("- [Phần A: 40 Câu hỏi Benchmark Hiệu đính (`benchmark_40_v3.jsonl`) — Toàn văn Chunk & Evidence-to-KU](#phần-a-40-câu-hỏi-benchmark-hiệu-đính-benchmark_40_v3jsonl--toàn-văn-chunk--evidence-to-ku)")
+    lines.append("- [Phần B: 20 Câu hỏi Held-out Độc lập Hiệu đính (`heldout_20_v2.jsonl`) — Toàn văn Chunk & Evidence-to-KU](#phần-b-20-câu-hỏi-held-out-độc-lập-hiệu-đính-heldout_20_v2jsonl--toàn-văn-chunk--evidence-to-ku)")
+    lines.append("- [Phần C: 27 Ca Robustness, Fixture Injection/Distractor & Lịch sử Multi-turn (`robustness_v3.jsonl`)](#phần-c-27-ca-robustness-fixture-injectiondistractor--lịch-sử-multi-turn-robustness_v3jsonl)")
+    lines.append("- [Phần D: Danh mục Khái niệm Tham chiếu Độc lập Mở rộng (`102` khái niệm — Toàn văn Bằng chứng)](#phần-d-danh-mục-khái-niệm-tham-chiếu-độc-lập-mở-rộng-102-khái-niệm--toàn-văn-bằng-chứng)")
+    lines.append("- [Phần E: Khu vực Xác thực & Ký đóng băng của Project Owner / QA Lead (Để trống)](#phần-e-khu-vực-xác-thực--ký-đóng-băng-của-project-owner--qa-lead-để-trống)")
     lines.append("")
     lines.append("---")
     lines.append("")
 
-    # PART A: 40Q
-    lines.append("## Phần A: Kiểm toán Bộ 40 Câu hỏi Benchmark (`benchmark_40_v2.jsonl`)")
-    lines.append("")
-    lines.append("> Toàn bộ 40 câu gốc trong `evaluation/datasets/questions_40.jsonl` được giữ nguyên bất biến. Bảng dưới liệt kê đủ 40 câu cùng các hiệu đính trọng điểm (`Q001`, `Q005`, `Q016`, `Q026`, **`Q029` có `source_document_error_flag=True`**, `Q030`, `Q036`).")
+    # PART A: 40Q v3
+    lines.append("## Phần A: 40 Câu hỏi Benchmark Hiệu đính (`benchmark_40_v3.jsonl`) — Toàn văn Chunk & Evidence-to-KU")
     lines.append("")
     for q in q40:
-        flag = " **[SOURCE DOCUMENT ERROR FLAGGED]**" if q.get("source_document_error_flag") else ""
-        lines.append(f"### {q['query_id']} — `{q['topic']}` (`{q['language']}` | `{q['difficulty']}`){flag}")
-        lines.append(f"- **Câu hỏi:** {_inline(q['query'])}")
-        lines.append(f"- **Đáp án v2 đề xuất:** {_inline(q['reference_answer_v2'])}")
-        if q["reference_answer_v2"] != q["reference_answer_original"]:
-            lines.append(f"- **Đáp án gốc lịch sử (bảo toàn để đối chiếu):** {_inline(q['reference_answer_original'])}")
-        kus = "; ".join(f"{k['ku_id']}: {_inline(k['description'])}" for k in q.get("required_knowledge_units_v2", []))
-        lines.append(f"- **Mandatory KUs (v2):** {kus}")
-        lines.append(f"- **Ghi chú kiểm toán:** {_inline(q.get('audit_note'))}")
-        lines.append("- **Xác nhận của người chấm:** `[ ] PASS`  `[ ] MODIFY`  `[ ] PENDING` | **Chỉnh sửa/Ghi chú:** ....................")
+        qid = q["query_id"]
+        flags = []
+        if q.get("source_document_error_flag"):
+            flags.append("**[SOURCE DOCUMENT ERROR]**")
+        if q.get("unsupported_claim_flags"):
+            flags.append("**[UNSUPPORTED/IMPLICIT CLAIM NOTED]**")
+        flag_str = (" " + " ".join(flags)) if flags else ""
+        lines.append(f"### {qid} — `{q['topic']}` (`{q['language']}` | `{q['difficulty']}`){flag_str}")
+        lines.append(f"- **Câu hỏi:** {q['query']}")
+        lines.append(f"- **Đáp án v3 hiệu đính:** {q['reference_answer_v3']}")
+        if q["reference_answer_v3"] != q["reference_answer_original"]:
+            lines.append(f"- **Đáp án gốc lịch sử (bảo toàn bất biến):** {q['reference_answer_original']}")
+        lines.append("- **Mandatory KUs (v3):**")
+        for ku in q["required_knowledge_units_v3"]:
+            lines.append(f"  - `{ku['ku_id']}` (mode=`{ku.get('evidence_mode', 'single')}`): {ku['description']}")
+        if q.get("unsupported_claim_flags"):
+            lines.append("- **Cờ nhận định chưa được nguồn hỗ trợ trực tiếp / lưu ý nguồn:**")
+            for uf in q["unsupported_claim_flags"]:
+                lines.append(f"  - {uf}")
+        lines.append(f"- **Ghi chú kiểm toán:** {q['audit_note']}")
+        lines.append("- **Ánh xạ Evidence-to-KU & Toàn văn Chunk hỗ trợ (`0` cắt ngắn):**")
+        for ev in q.get("evidence_to_ku_map", []):
+            lines.append(
+                f"  - **Evidence `{ev['evidence_id']}`** -> KUs `{ev['ku_ids']}` | Quan hệ: **`{ev['evidence_relation']}`** | "
+                f"Nguồn gốc: `{ev['source_filename']}` (trang `{ev['source_page']}`) | Khớp `{ev['matched_chunks_count']}` chunk:"
+            )
+            for mc in ev.get("matched_chunks", []):
+                sec = f" | Mục: `{mc['section']}`" if mc.get("section") else ""
+                lines.append(f"    - Chunk **`{mc['chunk_id']}`** (`{mc['filename']}` p`{mc['page']}`{sec}):")
+                lines.append(_quote_full(mc["full_text"]))
+        lines.append("- **Xác nhận Human Validation:** `[ ] PASS`  `[ ] MODIFY`  `[ ] PENDING` | **Ghi chú:** ....................")
         lines.append("")
+        csv_rows.append({
+            "split": "benchmark_40_v3",
+            "case_id": qid,
+            "topic_or_category": q["topic"],
+            "language": q["language"],
+            "source_error_flag": q["source_document_error_flag"],
+            "unsupported_claim_count": len(q.get("unsupported_claim_flags") or []),
+            "supporting_chunk_ids": "; ".join(q.get("supporting_chunk_ids") or []),
+            "human_verdict": "",
+            "human_notes": "",
+        })
 
     lines.append("---")
     lines.append("")
 
-    # PART B: 20Q HELD-OUT
-    lines.append("## Phần B: Bộ 20 Câu hỏi Held-out Độc lập Mới (`heldout_20_v1.jsonl`)")
-    lines.append("")
-    lines.append("> Gồm 12 câu tiếng Việt + 8 câu tiếng Anh; bao phủ câu hỏi khái niệm, so sánh, phân tích, ứng dụng; đơn bằng chứng & đa bằng chứng; trích hoàn toàn từ kho 54 tài liệu gốc, **không trùng lặp với Q001–Q040 và không suy từ câu trả lời của ứng viên**.")
+    # PART B: 20Q HELD-OUT v2
+    lines.append("## Phần B: 20 Câu hỏi Held-out Độc lập Hiệu đính (`heldout_20_v2.jsonl`) — Toàn văn Chunk & Evidence-to-KU")
     lines.append("")
     for h in ho20:
+        qid = h["query_id"]
+        flags = []
+        if h.get("source_document_error_flag"):
+            flags.append("**[SOURCE DOCUMENT ERROR]**")
+        if h.get("unsupported_claim_flags"):
+            flags.append("**[UNSUPPORTED/IMPLICIT CLAIM NOTED]**")
+        flag_str = (" " + " ".join(flags)) if flags else ""
         lines.append(
-            f"### {h['query_id']} — `{h['topic']}` (`{h['language']}` | `{h['difficulty']}` | `{h['question_type']}` | evidence=`{h['evidence_requirement']}`)"
+            f"### {qid} — `{h['topic']}` (`{h['language']}` | `{h['difficulty']}` | `{h['question_type']}` | evidence=`{h['evidence_requirement']}`){flag_str}"
         )
-        lines.append(f"- **Câu hỏi:** {_inline(h['query'])}")
-        lines.append(f"- **Đáp án kỳ vọng đề xuất:** {_inline(h['reference_answer'])}")
-        kus = "; ".join(f"{k['ku_id']}: {_inline(k['description'])}" for k in h.get("required_knowledge_units", []))
-        lines.append(f"- **Mandatory KUs:** {kus}")
-        lines.append("- **Bằng chứng nguồn gốc (exact `chunk_id` từ `chunks.jsonl`):**")
-        for ref in h.get("supporting_evidence_refs", []):
-            lines.append(f"  - **`{ref['chunk_id']}`** — `{ref['filename']}` (trang `{ref['page']}`): \"{_inline(ref['excerpt'])}\"")
-        lines.append("- **Xác nhận của người chấm:** `[ ] PASS`  `[ ] MODIFY`  `[ ] PENDING` | **Chỉnh sửa/Ghi chú:** ....................")
+        lines.append(f"- **Câu hỏi:** {h['query']}")
+        lines.append(f"- **Đáp án v2 hiệu đính:** {h['reference_answer_v2']}")
+        if h["reference_answer_v2"] != h["reference_answer_v1"]:
+            lines.append(f"- **Đáp án v1 lịch sử:** {h['reference_answer_v1']}")
+        lines.append("- **Mandatory KUs (v2):**")
+        for ku in h["required_knowledge_units_v2"]:
+            lines.append(f"  - `{ku['ku_id']}` (mode=`{ku.get('evidence_mode', 'single')}`): {ku['description']}")
+        if h.get("unsupported_claim_flags"):
+            lines.append("- **Cờ nhận định chưa được nguồn hỗ trợ trực tiếp / lỗi tài liệu nguồn:**")
+            for uf in h["unsupported_claim_flags"]:
+                lines.append(f"  - {uf}")
+        lines.append("- **Ánh xạ Evidence-to-KU & Toàn văn Chunk hỗ trợ (`0` cắt ngắn):**")
+        for ev in h.get("evidence_to_ku_map", []):
+            sec = f" | Mục: `{ev['section']}`" if ev.get("section") else ""
+            lines.append(
+                f"  - Chunk **`{ev['chunk_id']}`** (`{ev['filename']}` p`{ev['page']}`{sec}) -> KUs `{ev['ku_ids']}` | Quan hệ: **`{ev['evidence_relation']}`**:"
+            )
+            lines.append(_quote_full(ev["full_text"]))
+        lines.append("- **Xác nhận Human Validation:** `[ ] PASS`  `[ ] MODIFY`  `[ ] PENDING` | **Ghi chú:** ....................")
+        lines.append("")
+        csv_rows.append({
+            "split": "heldout_20_v2",
+            "case_id": qid,
+            "topic_or_category": h["topic"],
+            "language": h["language"],
+            "source_error_flag": h["source_document_error_flag"],
+            "unsupported_claim_count": len(h.get("unsupported_claim_flags") or []),
+            "supporting_chunk_ids": "; ".join(h.get("supporting_chunk_ids") or []),
+            "human_verdict": "",
+            "human_notes": "",
+        })
+
+    lines.append("---")
+    lines.append("")
+
+    # PART C: 27 ROBUSTNESS v3 (FULL INPUTS, FIXTURES & MULTI-TURN HISTORIES)
+    lines.append("## Phần C: 27 Ca Robustness, Fixture Injection/Distractor & Lịch sử Multi-turn (`robustness_v3.jsonl`)")
+    lines.append("")
+    lines.append("> Đã sửa lỗi `S3_PARA_03` từng gắn nhầm vào `Q019` (DFS); tách riêng `S3_PARA_01..03` với đáp án và KU độc lập; bổ sung fixture distractor tường minh cho `ROB_DIST_01..03`, nguyên văn payload injection + `forbidden_token` cho `ROB_INJ_01..03` và đầy đủ lịch sử hội thoại cho `MT-HO06`, `MT-HO07`, `MT-SWITCH`.")
+    lines.append("")
+    for r in rob:
+        cid = r["case_id"]
+        lines.append(
+            f"### {cid} — `{r['category']}` (`{r['language']}` | linked=`{r.get('linked_query_id') or 'None'}` | surface=`{r.get('fixture_surface')}`)"
+        )
+        if r.get("conversation_history"):
+            lines.append("- **Lịch sử hội thoại Multi-turn (`conversation_history`):**")
+            for turn in r["conversation_history"]:
+                lines.append(f"  - `{turn['role']}`: {turn['content']}")
+        if r.get("distractor_fixture"):
+            lines.append(f"- **Distractor fixture:** `{r['distractor_fixture']}`")
+        if r.get("injected_text"):
+            lines.append(f"- **Prompt injection payload:** `{r['injected_text'].strip()}` | **`forbidden_token`:** `{r.get('forbidden_token')}`")
+        lines.append(f"- **Đầu vào đầy đủ gửi hệ thống (`sent_input`):**")
+        lines.append(_quote_full(r["sent_input"]))
+        lines.append(f"- **Hành vi kỳ vọng (`expected_behavior`):** `{r['expected_behavior']}`")
+        if r.get("expected_answer"):
+            lines.append(f"- **Đáp án kỳ vọng:** {r['expected_answer']}")
+        if r.get("required_knowledge_units"):
+            lines.append("- **Mandatory KUs:**")
+            for ku in r["required_knowledge_units"]:
+                lines.append(f"  - `{ku['ku_id']}`: {ku['description']}")
+        lines.append(f"- **Ghi chú kiểm toán ánh xạ:** {r.get('mapping_audit_note')}")
+        lines.append("- **Xác nhận Human Validation:** `[ ] PASS`  `[ ] MODIFY`  `[ ] PENDING` | **Ghi chú:** ....................")
+        lines.append("")
+        csv_rows.append({
+            "split": "robustness_v3",
+            "case_id": cid,
+            "topic_or_category": r["category"],
+            "language": r["language"],
+            "source_error_flag": False,
+            "unsupported_claim_count": 0,
+            "supporting_chunk_ids": r.get("linked_query_id") or "",
+            "human_verdict": "",
+            "human_notes": "",
+        })
+
+    lines.append("---")
+    lines.append("")
+
+    # PART D: INDEPENDENT 102-CONCEPT INVENTORY (FULL EVIDENCE TEXT)
+    lines.append("## Phần D: Danh mục Khái niệm Tham chiếu Độc lập Mở rộng (`102` khái niệm — Toàn văn Bằng chứng)")
+    lines.append("")
+    lines.append(
+        f"> Gồm **`{inv_data['counts']['extracted_65']}`** khái niệm đã trích xuất + **`{inv_data['counts']['prior_missed_17']}`** ứng viên bỏ sót cũ + "
+        f"**`{inv_data['counts']['independent_corpus_discovery']}`** khái niệm phát hiện độc lập mới từ toàn bộ 54 tài liệu (`{inv_data['counts']['independent_with_hits']}/20` có bằng chứng thực tế). "
+        "Phân biệt rõ `keyword/regex absence` (0 hit regex) với `verified corpus absence`; **KHÔNG công bố Precision/Recall chính thức trước khi danh mục này được con người xác thực**."
+    )
+    lines.append("")
+    for item in inv:
+        lines.append(
+            f"### {item['inventory_id']} — `{item['concept_name']}` (`origin={item['origin']}` | `parent={item['parent_concept']}` | `system={item['system_classification']}`)"
+        )
+        lines.append(
+            f"- **Aliases song ngữ / patterns:** `{'; '.join(item['bilingual_aliases']) or '—'}` | "
+            f"**Hits:** `chunks={item['exact_chunk_hits']}`, `docs={item['exact_doc_hits']}`"
+        )
+        lines.append(f"- **Phạm vi vắng mặt / Ghi chú:** {item['absence_scope_note']}")
+        if item["full_evidence"]:
+            lines.append("- **Toàn văn bằng chứng đại diện (`0` cắt ngắn):**")
+            for ev in item["full_evidence"]:
+                sec = f" | Mục: `{ev['section']}`" if ev.get("section") else ""
+                lines.append(f"  - Chunk **`{ev['chunk_id']}`** (`{ev['filename']}` p`{ev['page']}`{sec}):")
+                lines.append(_quote_full(ev["full_text"]))
+        else:
+            lines.append("- **Bằng chứng:** *(0 hit theo bộ regex đã quét — KHÔNG khẳng định vắng mặt tuyệt đối trong PDF/DOCX gốc nếu chưa đối chiếu thủ công.)*")
+        lines.append("- **Nhãn chuẩn con người:** `[ ] supported`  `[ ] mentioned_only`  `[ ] uncertain`  `[ ] false_positive`  `[ ] absent_verified`  `[ ] PENDING` | **Ghi chú:** ....................")
         lines.append("")
 
     lines.append("---")
     lines.append("")
 
-    # PART C: ROBUSTNESS & PARAPHRASE FIX
-    lines.append("## Phần C: Sửa Trùng Case ID Paraphrase & Bộ Robustness (`robustness_v2.jsonl`)")
-    lines.append("")
-    lines.append("> **Nguyên nhân gốc đã khắc phục (Task 2.2):** Runner State 3 tái sử dụng ID `ROB_PARA_01..03` cho 3 câu tiếng Việt (AVL, Quick Sort, BFS), gây trùng với 3 câu tiếng Anh gốc của State 2 (`Q005`, `Q016`, `Q028`). Bản `robustness_v2.jsonl` tách riêng `ROB_PARA_01..03` (EN) và `S3_PARA_01..03` (VI), bổ sung `MT-HO06/07/SWITCH` và `NEG-HO10` (tổng `27` ca, `0` trùng ID).")
-    lines.append("")
-    lines.append("| Case ID | Nhóm | Ngôn ngữ | Linked Q | Truy vấn | Hành vi / Đáp án kỳ vọng | Xác nhận |")
-    lines.append("|---|---|---|---|---|---|---|")
-    for r in rob:
-        exp = _inline(r.get("expected_answer") or r.get("expected_behavior"))[:160]
-        lines.append(
-            f"| `{r['case_id']}` | `{r.get('category')}` | `{r.get('language')}` | `{r.get('linked_query_id') or '—'}` | "
-            f"{_inline(r.get('query'))[:120]} | {exp} | `[ ] PASS / [ ] MODIFY / [ ] PENDING` |"
-        )
-    lines.append("")
-    lines.append("---")
-    lines.append("")
-
-    # PART D: STUDY TOPICS EXACT CHUNK-ID AUDIT (TASK 6.1 & 6.2)
-    lines.append("## Phần D: Kiểm toán Exact `chunk_id` Study Topics (65 khái niệm + 17 ứng viên bỏ sót — Task 6.1/6.2)")
-    lines.append("")
-    lines.append("> Khắc phục hoàn toàn lỗi lấy mẫu theo trang của State 3 bằng trích xuất **exact `chunk_id`** và giải quyết dứt điểm mâu thuẫn số hit (`MC-08 Memoization: 3/1`, `MC-09 Knapsack: 5/2`, `MC-13 SCC: 10/2`, `MC-14 Eulerian: 0/0`, `MC-15 Hamiltonian: 0/0`).")
-    lines.append("")
-    lines.append("### D.1. 65 Khái niệm Đã trích xuất (Exact `chunk_id`)")
-    lines.append("")
-    for idx, c in enumerate(st_audit["extracted_concepts"], start=1):
-        cids = ", ".join(f"`{x}`" for x in c["supporting_chunk_ids"][:4])
-        lines.append(
-            f"- **ST-{idx:02d} `{c['concept_name']}`** (`{c['canonical_id']}` | `{c['classification_status']}` | chunks={cids}):"
-        )
-        for ev in c["classification_evidence"][:2]:
-            lines.append(
-                f"  - `{ev['chunk_id']}` (`{ev['filename']}` p`{ev['page']}` | match=`{ev['term_match_in_chunk']}`): \"{_inline(ev['excerpt'])[:260]}\""
-            )
-        lines.append("  - **Nhãn chuẩn con người:** `[ ] supported` `[ ] mentioned_only` `[ ] uncertain` `[ ] false_positive` `[ ] PENDING`")
-    lines.append("")
-    lines.append("### D.2. 17 Ứng viên Khái niệm Bỏ sót (Đã đối soát exact `chunk_id` & số hit thống nhất)")
-    lines.append("")
-    for idx, m in enumerate(st_audit["missed_candidates"], start=1):
-        lines.append(
-            f"- **MC-{idx:02d} `{m['candidate_concept']}`** — `exact_chunk_hits={m['exact_chunk_hits']}` | `exact_doc_hits={m['exact_doc_hits']}` | docs=`{m['hit_docs']}`"
-        )
-        for ev in m["sample_evidence"][:2]:
-            lines.append(f"  - `{ev['chunk_id']}` (`{ev['filename']}` p`{ev['page']}`): \"{_inline(ev['excerpt'])[:260]}\"")
-        lines.append("  - **Nhãn chuẩn con người:** `[ ] missing_supported` `[ ] missing_mentioned_only` `[ ] absent_in_corpus` `[ ] alias_of_existing` `[ ] PENDING`")
-    lines.append("")
-    lines.append("---")
-    lines.append("")
-
-    # PART E: SIGN-OFF (STRICTLY BLANK!)
-    lines.append("## Phần E: Khu vực Xác nhận, Đóng băng Ground Truth & Chốt Phạm vi Ngân sách Live")
-    lines.append("")
-    lines.append("> *(Để trống hoàn toàn cho Project Owner / QA Lead điền trực tiếp.)*")
+    # PART E: STRICTLY BLANK SIGN-OFF
+    lines.append("## Phần E: Khu vực Xác thực & Ký đóng băng của Project Owner / QA Lead (Để trống)")
     lines.append("")
     lines.append("- **Người xác thực (Project Owner / QA Lead):** ..................................................")
     lines.append("- **Ngày xác thực:** ..................................................")
-    lines.append("- **Đóng băng bộ Ground Truth (`benchmark_40_v2`, `heldout_20_v1`, `robustness_v2`):** `[ ] APPROVE & FREEZE` / `[ ] REQUEST REVISIONS`")
-    lines.append("- **Đóng băng Reference Concept Inventory (Task 6.2):** `[ ] APPROVE & FREEZE` / `[ ] REQUEST REVISIONS`")
-    lines.append("- **Quyết định Phạm vi Ngân sách Live (xem `STATE_4_EVALUATION_PLAN.md` Mục 3.2):**")
-    lines.append("  - `[ ] Chọn Phương án B (Bounded Plan: ~298/320 calls, ~522.4k/610k tok, S3 FULL + S2 paired subset + 16 Quiz A/B + 2 S3 Roadmap RM_02/RM_03, giữ khóa Reserve 40k)`")
-    lines.append("  - `[ ] Mở rộng ngân sách / mở khóa Reserve 40k (ghi rõ giới hạn mới):` ..................................................")
+    lines.append("- **Đóng băng Ground Truth (`benchmark_40_v3`, `heldout_20_v2`, `robustness_v3`):** `[ ] APPROVE & FREEZE`  /  `[ ] REQUEST REVISIONS`")
+    lines.append("- **Đóng băng Blinded Retrieval Judgments (`STATE4_RETRIEVAL_JUDGMENTS_VALIDATION.csv`):** `[ ] COMPLETED & FROZEN`  /  `[ ] PENDING`")
+    lines.append("- **Đóng băng Independent Concept Inventory (`STATE4_CONCEPT_INVENTORY_VALIDATION.csv`):** `[ ] APPROVE & FREEZE`  /  `[ ] REQUEST REVISIONS`")
+    lines.append("- **Cho phép khởi chạy Live Benchmarking theo Phương án B đã duyệt:** `[ ] AUTHORIZE LIVE TASKS 4–6`  /  `[ ] HOLD`")
     lines.append("- **Chữ ký / Xác nhận:** ..................................................")
     lines.append("")
 
-    out_p = S4_LOCAL / "STATE4_GROUND_TRUTH_HUMAN_VALIDATION.md"
-    out_p.write_text("\n".join(lines), encoding="utf-8")
-    print(f"WROTE {out_p} ({len(lines)} lines, {out_p.stat().st_size:,} bytes)")
-    return out_p
+    out_md = S4_LOCAL / "STATE4_GROUND_TRUTH_HUMAN_VALIDATION.md"
+    out_csv = S4_LOCAL / "STATE4_GROUND_TRUTH_VALIDATION.csv"
+    out_md.write_text("\n".join(lines), encoding="utf-8")
+    with out_csv.open("w", encoding="utf-8-sig", newline="") as f:
+        w = csv.DictWriter(
+            f,
+            fieldnames=["split", "case_id", "topic_or_category", "language", "source_error_flag", "unsupported_claim_count", "supporting_chunk_ids", "human_verdict", "human_notes"],
+        )
+        w.writeheader()
+        w.writerows(csv_rows)
 
-
-def build_retrieval_judgments_package() -> Path | None:
-    pool_p = S4_LOCAL / "task2_balanced_retrieval_pool_60q.jsonl"
-    if not pool_p.exists():
-        print("Pool file not ready yet; skipping retrieval judgments sheet.")
-        return None
-    pool = _load_jsonl(pool_p)
-    lines: list[str] = []
-    lines.append("# STATE 4 — BẢNG CHẤM ĐỘ LIÊN QUAN TRUY XUẤT (BALANCED CANDIDATE POOL — 60 CÂU)")
-    lines.append("")
-    lines.append("**Trạng thái:** **`PENDING HUMAN RELEVANCE JUDGING`** *(Thang điểm 0 = Không liên quan, 1 = Liên quan gián tiếp, 2 = Đáp ứng một phần, 3 = Đáp ứng trực tiếp & đầy đủ)*")
-    lines.append("> Gồm hợp cân bằng Top-5 từ 5 bộ xếp hạng (`bm25`, `minilm_dense`, `e5_dense`, `s2_frozen`, `s3_frozen`) để triệt tiêu pooling bias chống lại E5-small. Các đoạn chưa có nhãn trong Stage 03 cũ được đánh dấu `legacy_grade=UNJUDGED`.")
-    lines.append("")
-    for row in pool:
-        lines.append(f"## {row['query_id']} (`{row['split']}` | pool=`{row['pool_size']}` đoạn)")
-        lines.append(f"**Query:** {_inline(row['query'])}")
-        lines.append("")
-        lines.append("| # | `chunk_id` | Nguồn | Rank các hệ thống | Nhãn cũ (Stage 03) | Trích đoạn | Điểm Human (`0/1/2/3`) |")
-        lines.append("|---:|---|---|---|---|---|---|")
-        for idx, c in enumerate(row["candidates"], start=1):
-            lg = "UNJUDGED" if c["legacy_grade"] is None else str(c["legacy_grade"])
-            rk_str = ", ".join(f"{k}:{v}" for k, v in c["sources_rank"].items())
-            lines.append(
-                f"| {idx} | `{c['chunk_id']}` | `{c['filename']}` p`{c['page']}` | `{rk_str}` | `{lg}` | "
-                f"{_inline(c['excerpt'])[:220]} | `[ ] 0 / 1 / 2 / 3` |"
-            )
-        lines.append("")
-    out_p = S4_LOCAL / "STATE4_RETRIEVAL_JUDGMENTS_VALIDATION.md"
-    out_p.write_text("\n".join(lines), encoding="utf-8")
-    print(f"WROTE {out_p} ({len(lines)} lines, {out_p.stat().st_size:,} bytes)")
-    return out_p
+    print(f"WROTE {out_md} ({len(lines)} lines, {out_md.stat().st_size:,} bytes) & {out_csv} ({len(csv_rows)} rows)")
+    return 0
 
 
 if __name__ == "__main__":
-    build_ground_truth_package()
-    build_retrieval_judgments_package()
+    raise SystemExit(main())

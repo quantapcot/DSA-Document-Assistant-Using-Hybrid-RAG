@@ -7,41 +7,33 @@
 
 ---
 
-## 1. Bảo toàn Dữ liệu Lịch sử Bất biến
+## 1. Bảo toàn Dữ liệu Lịch sử & Phiên bản Hiệu đính Mới nhất (v3/v2)
 
-Toàn bộ bộ dữ liệu gốc của States 1–3 (`evaluation/datasets/questions_40.jsonl`, `source_evidence.jsonl`, `ground_truth_recursive.jsonl`, `evaluation/artifacts/stage03/ai_annotations_final.jsonl`) được giữ nguyên **bất biến 100%**. Mọi hiệu đính của State 4 được phiên bản hóa riêng tại `evaluation/state4/datasets/` và kiểm soát toàn vẹn qua [dataset_manifest_v4.json](../../evaluation/state4/datasets/dataset_manifest_v4.json):
+Toàn bộ dữ liệu gốc (`evaluation/datasets/*`) và các phiên bản trước (`benchmark_40_v2.jsonl`, `heldout_20_v1.jsonl`, `robustness_v2.jsonl`) được giữ nguyên **bất biến 100%**. Các bản hiệu đính học thuật đầy đủ được kiểm soát toàn vẹn tại [dataset_manifest_v4.json](../../evaluation/state4/datasets/dataset_manifest_v4.json):
 
-| Tệp bộ dữ liệu phiên bản State 4 | Số mẫu | SHA-256 (16 ký tự đầu) | Trạng thái |
+| Tệp bộ dữ liệu hiệu lực (Active State 4) | Số mẫu | SHA-256 (16 ký tự đầu) | Trạng thái |
 |---|---:|---|---|
-| `evaluation/state4/datasets/benchmark_40_v2.jsonl` | `40` | `77592da24ceeafd9` | `PENDING_HUMAN_VALIDATION` |
-| `evaluation/state4/datasets/heldout_20_v1.jsonl` | `20` | `4c28b1e3e30efe53` | `PENDING_HUMAN_VALIDATION` |
-| `evaluation/state4/datasets/robustness_v2.jsonl` | `27` | `7ac6e78735433f10` | `PENDING_HUMAN_VALIDATION` |
+| `evaluation/state4/datasets/benchmark_40_v3.jsonl` | `40` | `288a57008af4ad73` | `PENDING_HUMAN_VALIDATION` |
+| `evaluation/state4/datasets/heldout_20_v2.jsonl` | `20` | `b7b5e6ffa0805a8c` | `PENDING_HUMAN_VALIDATION` |
+| `evaluation/state4/datasets/robustness_v3.jsonl` | `27` | `4d3a5822adc8b80c` | `PENDING_HUMAN_VALIDATION` |
+
+> **Công bố chống rò rỉ Held-out (Mandatory Disclosure):** Kết quả truy xuất offline sơ bộ trên `heldout_20_v1` đã được quan sát trong Milestone 1 (`task3_core_rag_offline_report.json`). Các kết quả này **tuyệt đối KHÔNG được dùng** để tinh chỉnh bất kỳ tham số truy xuất, prompt, ngưỡng điểm hay logic sinh câu trả lời nào của ứng viên State 3 đóng băng (`used_for_candidate_tuning = false`).
 
 ---
 
-## 2. Kết quả Kiểm toán Bộ 40 Câu hỏi Gốc (`benchmark_40_v2.jsonl` — Task 2.1)
+## 2. 12 Hiệu đính Học thuật Trọng điểm & Ánh xạ Evidence-to-KU Toàn văn
 
-Đã rà soát học thuật, tính trả lời được trong corpus, đáp án tham chiếu và Mandatory KUs cho toàn bộ 40 câu hỏi. Các phát hiện trọng tâm được phiên bản hóa riêng (phân biệt rõ **lỗi tài liệu nguồn** với **lỗi sinh câu trả lời của hệ thống**):
-
-1. **`Q029` (`source_document_error_flag = True` — Lỗi tài liệu nguồn & KU1 gốc):**
-   - Tài liệu nguồn sơ cấp và `KU1` gốc đồng nhất `Big O = worst-case`, `Big Ω = best-case`, `Big Θ = average-case`.
-   - `reference_answer_v2` và `required_knowledge_units_v2` hiệu đính chuẩn toán học (`O` = cận trên tiệm cận, `Ω` = cận dưới tiệm cận, `Θ` = cận chặt tiệm cận áp dụng cho mọi trường hợp), đồng thời ghi chú rõ sai lệch sư phạm trong tài liệu nguồn để không đánh lẫn thành lỗi hệ thống.
-2. **`Q001` (Dynamic Array):** Ghi chú làm rõ gấp đôi dung lượng là một chiến lược phổ biến trong giáo trình (không bắt buộc cho mọi triển khai); `std::vector` trong C++ có kiểu phần tử cố định.
-3. **`Q005` (Dynamic Array Shrink Policy):** Tách bạch rõ vai trò ngưỡng thu nhỏ `r_d` (vd `1/4`) và tỷ lệ lấp đầy mục tiêu `r_i` (vd `1/2`, `r_d < r_i`).
-4. **`Q016` (AVL Balancing):** Làm rõ điều kiện `|skew| <= 1` phải thỏa tại **mọi nút** trong cây AVL (không phải hai cây con bất kỳ).
-5. **`Q026` (Sorting Comparison):** Nêu rõ không gian ngăn xếp đệ quy của Quick Sort là `O(log n)` trung bình nhưng `O(n)` xấu nhất với đệ quy tiêu chuẩn.
-6. **`Q030` (Space Complexity):** Phân biệt Space Complexity vs Auxiliary Space và vòng đời Stack tự động (`RAII` trong C++) vs cấp phát động Heap.
-7. **`Q036` (Universal Hashing):** Khẳng định chính xác Universal Hashing chặn **độ dài chuỗi kỳ vọng** `E[X_i] <= 1 + (n-1)/m = O(1)`, **không** đảm bảo độ dài chuỗi cực đại `O(1)` với xác suất cao.
+Toàn bộ `40` câu trong `benchmark_40_v3.jsonl` và `20` câu trong `heldout_20_v2.jsonl` đều gắn **toàn văn chunk hỗ trợ (`0` cắt ngắn)**, exact `chunk_id`, ánh xạ `evidence_to_ku_map` (phân biệt rõ `alternative` vs `jointly_necessary` vs `single`), cờ `source_document_error_flag` và `unsupported_claim_flags`:
+- **Benchmark 40 (`v3`):** `Q002` (điều kiện tiền đề con trỏ tiền nhiệm khi xóa Singly Linked List & xóa cuối mảng `O(1)`), `Q007` (kiểm tra hàng đợi rỗng `F = Null` / underflow trước `DEQUEUE`), `Q017` (giả thiết đơn đồ thị không khuyên & đồ thị thưa `|E| << |V|^2`), `Q026` (hành vi `O(n^2)` của Quick Sort phụ thuộc chiến lược chọn pivot & ngăn xếp `O(log n)` trung bình vs `O(n)` xấu nhất), `Q029` (**`source_document_error_flag=True`** về `O/Ω/Θ`), `Q030` (phân biệt `Space Complexity` tổng với `Auxiliary Space`), `Q035` (điều kiện kích thước miền khóa `|U| > m` và `|U| >= (n-1)m + 1`), `Q036` (miền tham số Universal Hashing `p >= u`, `a ∈ {1..p-1}` khác `0`, `b ∈ {0..p-1}` và chặn kỳ vọng).
+- **Held-out 20 (`v2`):** `HO4-02` (tính **cực đại — maximal** của SCC, gắn cờ nguồn bỏ sót từ "cực đại"), `HO4-06` (**`source_document_error_flag=True`** sửa lỗi ký hiệu `log(0)` không xác định trên slide `008_train_file_Eng.pdf` p6 bằng chỉ số 1-based `sum_{i=1}^n floor(log2 i)`), `HO4-10` (nêu rõ giả thiết **Fibonacci Heap** của Johnson `O(|V|^2 log |V| + |V||E|)` vs Binary Heap `O(|V||E| log |V|)`), `HO4-14` (độ dài mã hóa nhị phân `b = Θ(log T)` giải thích `O(nT) = O(n · 2^b)`), `HO4-20` (**`source_document_error_flag=True`** phân biệt Splay Tree chỉ đảm bảo `O(log n)` **amortized** và có chiều cao xấu nhất `O(n)`).
+- **Robustness (`v3`, `27` ca):** Gỡ bỏ liên kết sai `S3_PARA_03 -> Q019` (DFS); tách độc lập `S3_PARA_01..03` kèm đáp án và KU riêng; bổ sung đầy đủ `distractor_fixture` cho `ROB_DIST_01..03`, payload `injected_text`/`forbidden_token` cho `ROB_INJ_01..03` và `conversation_history` cho `MT-HO06`, `MT-HO07`, `MT-SWITCH`.
 
 ---
 
-## 3. Khắc phục Nguyên nhân Gốc Lỗi Ánh xạ Paraphrase (`robustness_v2.jsonl` — Task 2.2)
+## 3. Gói Chấm Truy xuất Mù đôi (`2,219` đoạn) & Danh mục Khái niệm Độc lập (`102` khái niệm)
 
-- **Nguyên nhân gốc đã xác định:** Script `.local-qa/state3/s3_live_ab_runner.py` (dòng `522–524`) đã **tái sử dụng trùng Case ID `ROB_PARA_01`, `ROB_PARA_02`, `ROB_PARA_03`** cho 3 câu hỏi tiếng Việt hoàn toàn khác chủ đề (`AVL`, `Quick Sort`, `BFS`), gây xung đột khi đối chiếu với 3 ca tiếng Anh gốc của State 2 (`ROB_PARA_01 -> Q005 Dynamic Array`, `ROB_PARA_02 -> Q016 AVL`, `ROB_PARA_03 -> Q028 Comparison Sort Lower Bound`).
-- **Khắc phục triệt để trong `robustness_v2.jsonl` (`27` ca, `0` trùng ID):**
-  - Bảo toàn nguyên vẹn `ROB_PARA_01..03` cho 3 câu paraphrase tiếng Anh gốc (khớp `Q005`, `Q016`, `Q028`).
-  - Cấp mã định danh tách biệt **`S3_PARA_01` (`Q016`), `S3_PARA_02` (`Q026`), `S3_PARA_03` (`Q019`)** cho 3 câu paraphrase tiếng Việt kèm đáp án kỳ vọng chuẩn xác.
-  - Bổ sung đầy đủ các ca chuyển giao `MT-HO06`, `MT-HO07`, `MT-SWITCH` và `NEG-HO10` (`Kruskal`).
+- **Gói Chấm Truy xuất Mù đôi (`.local-qa/state4/STATE4_RETRIEVAL_JUDGMENTS_VALIDATION.md` & `.csv`):** Mở rộng từ `717` dòng Top-5 lên **`2,219` đoạn toàn văn (`0` cắt ngắn)** phủ toàn bộ **Top-15 + actual packed passages** của cả **8 cấu hình đối chứng** + các chunk bằng chứng đã biết cho 60 câu; **ẩn hoàn toàn tên hệ thống, thứ hạng và nhãn AI Stage 03** (xáo trộn tái lập theo `seed=20261206`; bảng giải mù tách riêng tại `retrieval_pool_unblinding_key.jsonl`). Công bố rõ pool chỉ giúp giảm thiên lệch, **không triệt tiêu hoàn toàn pooling bias hay chứng minh độ phủ tuyệt đối toàn corpus**.
+- **Danh mục Khái niệm Tham chiếu Độc lập (`.local-qa/state4/task6_independent_concept_inventory.json` & `STATE4_CONCEPT_INVENTORY_VALIDATION.csv`):** Mở rộng lên **`102` ứng viên** (`65` đã trích xuất + `17` bỏ sót cũ + **`20` khái niệm phát hiện độc lập mới từ toàn bộ 54 tài liệu**, `19/20` có bằng chứng thực tế), kèm toàn văn chunk, alias song ngữ, phân cấp cha–con và phân biệt `keyword/regex absence` với `verified corpus absence`. **KHÔNG công bố Precision/Recall chính thức trước khi danh mục này được con người xác thực.**
 
 ---
 
