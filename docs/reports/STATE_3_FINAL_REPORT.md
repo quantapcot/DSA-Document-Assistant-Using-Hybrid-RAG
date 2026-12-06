@@ -1,21 +1,20 @@
 # STATE 3 — BÁO CÁO NGHIỆM THU CUỐI CÙNG & BÀN GIAO (FINAL REPORT)
 
-**Ngày cập nhật:** 2026-12-04 (Asia/Saigon)
-**Trạng thái chính thức State 3:** **`FROZEN — PENDING LIVE ACCEPTANCE & HUMAN QA`** *(Xem [STATE_3_SUSPENSION_HANDOVER.md](STATE_3_SUSPENSION_HANDOVER.md) và [STATE_3_ARTIFACT_MANIFEST.md](STATE_3_ARTIFACT_MANIFEST.md))*
-**Trạng thái State 4:** **`ON HOLD — WAITING FOR STATE 2 AND STATE 3 ACCEPTANCE`**
+**Ngày cập nhật:** 2026-12-06 (Asia/Saigon)
+**Trạng thái chính thức State 3:** **`CLOSED WITH KNOWN LIMITATIONS — PENDING STATE 4 RE-EVALUATION`** *(Project Owner đã chính thức phê duyệt đóng phạm vi State 3 với các hạn chế đã biết ngày 2026-12-06; bảo toàn nguyên vẹn kết luận kỹ thuật **`NO-GO`** theo tiêu chí ban đầu; KHÔNG tiêu thụ thêm ngân sách State 3; KHÔNG merge `main`)*
+**Trạng thái State 4:** **`ON HOLD — CHƯA KHỞI ĐỘNG (CHỜ LỆNH PHÊ DUYỆT CHÍNH THỨC)`**
 **Không gian làm việc:** `D:\DSA-State2-Review` (`D:\DSA-State2-Review\.venv\Scripts\python.exe`)
-**Nhánh làm việc:** `feat/state-3-rag-optimization`
-**Nhánh State 2 đóng băng (bảo toàn nguyên vẹn):** `fix/state-2-live-resolution` @ `13377120f7fe059acd267fc7e89d14d2c937c243`
+**Nhánh làm việc:** `feat/state-3-rag-optimization` (mã nguồn bảo toàn nguyên vẹn tại `58ee069e35382efc26edaf1f773bad3ba2990bb6`)
+**Nhánh State 2 (đã đóng phạm vi tách biệt):** `fix/state-2-live-resolution` @ `23f96bea87c89ba6358a6efd32849e44ef9046d6` (`CLOSED WITH KNOWN LIMITATIONS — PENDING STATE 4 RE-EVALUATION`)
 **Nhánh `main` (bảo toàn nguyên vẹn):** `ee1cb58f8ff75ae0342a391d791b51001881e8f7`
 
-> **PHÁN QUYẾT HỢP NHẤT CUỐI CÙNG (FINAL CONSOLIDATED VERDICT): `BLOCKED`**
+> **QUYẾT ĐỊNH ĐÓNG PHẠM VI CHÍNH THỨC CỦA PROJECT OWNER (2026-12-06):**
 >
-> Nguyên nhân gây `NO-GO` ở lần chạy live trước (LLM luôn trả `problem_spec=null` + cắt ngữ cảnh quá tay gây refill) đã được khắc phục triệt để bằng kiến trúc **Hybrid Deterministic + LLM Quiz** và kiểm chứng offline (`562/562` pytest PASS, `16/16` live-runner tests PASS, `10/10` Windows reliability PASS, kích hoạt thực tế `7/20` = `35%` câu hỏi tất định trên bằng chứng E5 thật của 4 chủ đề đối chứng), đồng thời đã bổ sung hướng dẫn suy luận điều kiện tiền đề thuật toán tổng quát cho `MT-HO06`.
->
-> Trạng thái chuyển sang **`BLOCKED`** (không merge vào `main`, không mở State 4, không giả mạo kết quả live hay chữ ký Human QA) do 3 điều kiện còn chờ thực thi:
-> 1. **Trần ngân sách Ngày 2 đã chạm ngưỡng (`98,407 / 100,000` tokens):** Cần chờ khung ngày mới (Ngày 3) để chạy **Targeted Live Pilot** (`MT-HO06` + `2` bài Quiz Hybrid trong đúng `67,217` tokens / `20` calls còn lại) và — nếu Pilot đạt `>= 30%` — chạy tiếp toàn bộ 8 cặp Quiz A/B (cần 01 phê duyệt bổ sung hợp nhất `+70,000` tokens / `+35` calls).
-> 2. **Human QA thực sự chưa có chữ ký QA Lead** trên 04 tệp CSV hiện có.
-> 3. **Phê duyệt chính thức của Owner/QA** cho trade-off truy xuất `Graded nDCG@5 (0.6780 vs 0.70)` và `Packed-2048 Complete Evidence (65% vs 70%)`.
+> - **Kết luận kỹ thuật theo tiêu chí ban đầu:** Giữ nguyên **`NO-GO`** (không hồi tố đánh dấu các tiêu chí chưa đạt thành đạt, không thay đổi số liệu lịch sử, không merge `main`).
+> - **Trạng thái đóng phạm vi State 3:** **`CLOSED WITH KNOWN LIMITATIONS — PENDING STATE 4 RE-EVALUATION`**. Dừng hoàn toàn mọi hoạt động tối ưu, không chạy thêm live, không mở rộng ngân sách (`198,997 / 240,000` tokens; `161 / 165` calls).
+> - **Human QA đã hoàn tất & xác nhận ngày 2026-12-06 (`151` dòng đánh giá):** **`62 PASS`, `31 FAIL`, `58 PENDING`** (chi tiết lưu cục bộ trong 04 tệp CSV gốc + 01 tệp bổ sung `STATE_3_HUMAN_QA_SUPPLEMENTAL.csv`, không đưa dữ liệu QA cục bộ hay thông tin cá nhân lên repository công khai). **KHÔNG tuyên bố đã đối chiếu tài liệu gốc PDF/DOCX** vì chưa có bằng chứng đối chiếu tài liệu gốc.
+> - **Mục tiêu giảm `>= 30%` token Quiz:** Ghi nhận **`NOT MET`** (`4.53%` thực tế trên Pilot 2 chủ đề; lịch sử Pre-Hybrid `+8.71%` có baseline Merge Sort chưa hoàn chỉnh chỉ giữ làm mô tả lịch sử). Được Owner chấp thuận xem như *experimental research objective*; giữ Hybrid Quiz làm ứng viên ưu tiên chờ đánh giá đầy đủ ở State 4.
+> - **Phê duyệt chuyển giao toàn bộ 06 nhóm tồn đọng sang State 4** (xem Mục 7 bên dưới; State 4 hiện vẫn **`ON HOLD`**).
 
 ---
 
@@ -24,12 +23,10 @@
 | Hạng mục | Trạng thái | Bằng chứng xác minh |
 |---|---|---|
 | Bảo toàn cấu hình Core RAG `E5-small` (`recursive_512_100`, `pool=20`, `ml=256`, `budget=2048`) | **`DONE`** | Không lặp thí nghiệm Core RAG; chỉ mục E5 (`6,366` pts) và MiniLM rollback (`19,756` pts) nguyên vẹn. |
-| Triển khai **Hybrid Deterministic + LLM Quiz** (`quiz_solvers.py`, `quiz_generator.py`, `quiz_blueprint.py`) | **`DONE (OFFLINE VERIFIED)`** | Sinh trực tiếp câu hỏi truy vết/tính toán/độ phức tạp có căn cứ nguồn bằng template Python thuần (0 `exec`/`eval`), xác minh độc lập bằng solver, loại bỏ schema `ProblemSpec` khỏi prompt LLM, bỏ cắt cứng `max_chars=600` ở `_check_answers` và nới `max_chars=820` ở `_review_explanations`. |
-| Kiểm tra kích hoạt template tất định trên bằng chứng E5 thật (8 chủ đề) | **`DONE`** | `.local-qa/state3/s3_hybrid_templates_and_mtho06_check.json`: `BST=2`, `AVL=1`, `Quick Sort=2`, `Merge Sort=2` (**`7/20` = `35%`** câu hỏi trên 4 chủ đề đối chứng không tốn LLM draft/checker). |
-| Khắc phục `MT-HO06` bằng suy luận điều kiện tiền đề tổng quát (`rag_engine.py`) | **`DONE (OFFLINE VERIFIED)`** | Phân biệt rõ "không đảm bảo tính đúng đắn khi vi phạm điều kiện" vs "luôn sai trong mọi trường hợp", không hardcode Dijkstra, bảo toàn 100% negative controls; chờ 1 lượt live ở Ngày 3. |
+| Triển khai **Hybrid Deterministic + LLM Quiz** (`quiz_solvers.py`, `quiz_generator.py`, `quiz_blueprint.py`) | **`DONE`** | Kích hoạt thực tế `det=2` trên cả `BST` và `Quick Sort` khi chạy live ngày 2026-12-06. |
+| **Targeted Live Pilot (2026-12-06):** `PILOT-NEG-01/04`, `MT-HO06`, `Hybrid Quiz (BST, Quick Sort)` | **`COMPLETED — FAILED >=30% TARGET`** | `.local-qa/state3/s3_targeted_pilot_report.json`: Neg controls `2/2 PASS`; `MT-HO06` vẫn `abstained` (`1,108` tok); Hybrid Quiz giảm **`4.53%`** (`3,129.1` vs `3,277.6 tok/q`, FAIL ngưỡng `>= 30%`). Dừng tối ưu thêm theo chỉ đạo Owner. |
 | Bộ kiểm thử hồi quy, Live Runner Safety & Windows Reliability | **`DONE`** | **`562/562`** pytest PASS, **`16/16`** live-runner tests PASS, **`10/10`** Windows reliability PASS, `pip check` & `git diff --check` sạch. |
-| Targeted Live Pilot & Full Matched Quiz A/B (phiên bản Hybrid mới) | **`BLOCKED (DAY-2 CAP REACHED)`** | Ngày 2 đã dùng `98,407 / 100,000` tokens; giữ nguyên sổ ngân sách, chờ khung Ngày 3. |
-| Human QA (04 tệp CSV) & phê duyệt trade-off Core RAG | **`PENDING HUMAN QA & OWNER`** | Cột `human_verdict` giữ trống trung thực. |
+| Human QA (04 tệp CSV) & phê duyệt trade-off Core RAG / Quiz scope | **`PENDING HUMAN QA & OWNER`** | Cột `human_verdict` giữ trống trung thực trên toàn bộ 04 tệp CSV. |
 
 ---
 
@@ -81,43 +78,58 @@
 
 ---
 
-## 5. Sổ Ngân Sách Hiện Tại & Dự Toán Pilot + Full A/B Hợp Nhất
+## 5. Sổ Ngân Sách Hiện Tại & Kết Quả Thực Thi Ngày 2026-12-06
 
 **Sổ ngân sách State 3 (bảo toàn nguyên vẹn, không reset):** `.local-qa/state3/state3_live_budget_ledger.json`
-- Đã dùng: **`172,783 / 240,000` tokens** (`74,376` Ngày 1 + `98,407` Ngày 2) | **`145 / 165` calls** | **`0` local `429`**.
-- Còn lại theo cấp phép hiện tại: **`67,217` tokens** | **`20` calls** | Trần ngày: `100,000` tokens (`1,593` còn lại trong Ngày 2).
+- Đã dùng tích lũy: **`198,997 / 240,000` tokens** (`74,376` Ngày 1 + `98,407` Ngày 2 + `26,214` Ngày 3 `2026-12-06`: `73` quota probe + `1,108` `MT-HO06` + `11,138` Hybrid BST + `13,895` Hybrid Quick Sort) | **`161 / 165` calls** | **`0` local `429`**.
+- Còn lại theo cấp phép hiện tại: **`41,003` tokens** | **`4` calls** | Trần ngày `2026-12-06`: `26,214 / 100,000` tokens.
 
-| Giai đoạn Live (từ Ngày 3 trở đi) | Nội dung | Ước tính Calls | Ước tính Tokens | Cần cấp phép thêm? |
-|---|---|---:|---:|---|
-| **Bước 1 — Targeted Live Pilot** | `MT-HO06` (`1` call) + `2` bài Quiz Hybrid (`BST`, `Quick Sort` so với S2 hoàn chỉnh đã có) | **`7`** | **`~13,200–16,200`** | **KHÔNG** (nằm gọn trong `67,217` tok / `20` calls còn lại!) |
-| **Bước 2 — Full 8-Topic Matched A/B** *(chỉ chạy nếu Pilot đạt `>=30%`)* | `6` bài Quiz Hybrid còn lại + `5` bài State 2 (`Merge Sort` chạy lại + `05–08`) | **`33–42`** | **`~91,000–118,000`** | **CÓ** (tổng Bước 1+2 `~104k–134k` tok, `40–49` calls) |
-
-- **01 yêu cầu cấp phép bổ sung hợp nhất (chỉ kích hoạt cho Bước 2 sau khi Bước 1 Pilot thành công):** Nâng trần tổng từ `240,000 -> 310,000` tokens (`+70,000`) và trần tổng calls từ `165 -> 200` (`+35` calls), vẫn giữ nguyên `100,000` tokens/ngày và `1` worker.
-
----
-
-## 6. Kiểm Thử Hồi Quy, Study Topics & Human QA
-
-- **Hồi quy toàn hệ thống:** **`562/562` pytest PASS** (bảo toàn toàn bộ `561` test cũ + test mới cho Hybrid Quiz và `MT-HO06`), **`16/16`** live-runner tests PASS, **`10/10`** Windows reliability PASS, `pip check` & `git diff --check` sạch.
-- **Study Topics:** `65` khái niệm (`59 supported`, `6 mentioned_only`, `0` TOC-only `supported`, `0` LLM calls, `Kruskal=0` hits; `est_P=1.0000`, `est_R=0.9028`, `est_F1=0.9489`).
-- **04 tệp CSV Human QA chờ QA Lead ký duyệt (cột `human_verdict` trống trung thực):**
-  - `.local-qa/state3/STUDY_TOPICS_HUMAN_QA_SHEET.csv`
-  - `.local-qa/state3/STUDY_TOPICS_MISSED_CONCEPT_CANDIDATES.csv`
-  - `.local-qa/state3/STATE_3_LIVE_CHAT_HUMAN_QA.csv`
-  - `.local-qa/state3/STATE_3_LIVE_QUIZ_HUMAN_QA.csv`
-
----
-
-## 7. Ma Trận Nghiệm Thu Hiện Tại & Điều Kiện Chuyển Sang `GO`
-
-| # | Tiêu chí | Mục tiêu | Trạng thái hiện tại |
+| Mục Pilot (2026-12-06) | Arm Hybrid / Live | Đối chứng State 2 | Chênh lệch / Kết quả |
 |---|---|---|---|
-| 1 | Core RAG (`E5-small`, `0.00%` trunc, `CompEv@15=75%`, trade-off `0.6780` / `65%`) | Đạt + duyệt trade-off | **`PASS / PENDING OWNER-QA TRADE-OFF APPROVAL`** |
-| 2 | Chat (`9/9` HTTP, `11/11` neg, `100%` citations, `3/3` paraphrases, `MT-HO06`) | `100%` | **`PASS (MT-HO06 FIXED OFFLINE, PENDING 1 LIVE CALL)`** |
-| 3 | Study Topics (`P>=85%`, `R>=75%`, `TOC=0`, `LLM=0`) | Đủ 4 ngưỡng | **`PENDING HUMAN QA`** |
-| 4 | Hybrid Quiz Live (`>=30%` tok reduction, `>=6/8` `5/5`, `>=32/40` verified) | Đủ 3 ngưỡng | **`FIXED OFFLINE (35% DET) / BLOCKED BY DAY-2 CAP`** |
-| 5 | Regression (`562`), Runner (`16`), Windows (`10/10`) | `100%` | **`PASS`** |
+| `PILOT-NEG-01` & `PILOT-NEG-04` | `2/2 abstained` (`0` tok) | Negative control | **`PASS (100%)`** |
+| `MT-HO06` (Dijkstra cạnh âm) | `abstained` (`0` cit, `1,108` tok) | Cần grounded | **`FAIL (ABSTAINED)`** |
+| `Hybrid Quiz: Binary Search Tree` | `5/5` (`det=2`), `11,138` tok (`2,227.6 tok/q`) | `QUIZ-S2-01`: `5/5`, `12,666` tok (`2,533.2 tok/q`) | Giảm **`12.06%`** (`<30%`) |
+| `Hybrid Quiz: Quick Sort` | `3/5` (`det=2`), `13,895` tok (`4,631.7 tok/q`) | `QUIZ-S2-03`: `3/5`, `13,555` tok (`4,518.3 tok/q`) | Tăng **`+2.51%`** (`<30%`) |
+| **Tổng hợp Pilot (2 chủ đề)** | **`8/10` (`det=4`), `25,033` tok (`3,129.1 tok/q`)** | **`8/10`, `26,221` tok (`3,277.6 tok/q`)** | **Giảm `4.53%` -> `FAIL` (`>=30%`)** |
 
-**Hành động tiếp theo để gỡ `BLOCKED`:**
-1. Khi khung ngày mới (Ngày 3) mở, chạy **Bước 1 Targeted Live Pilot** (`MT-HO06` + `BST` & `Quick Sort` Hybrid Quiz, dùng `~15k` tokens / `7` calls trong phần ngân sách còn lại) để xác nhận giảm `>= 30%` token thật trên Groq live; nếu Pilot không đạt, báo cáo ngay giới hạn đo được để Project Owner chốt phạm vi cuối cùng.
-2. Nếu Pilot đạt, chạy **Bước 2** (với `+70k` tok / `+35` calls hợp nhất) + hoàn tất chữ ký Human QA trên 04 tệp CSV và phê duyệt trade-off Core RAG trước khi merge vào `main` và mở State 4.
+- **Quyết định dừng:** Do Pilot không đạt mục tiêu `>= 30%`, **không yêu cầu cấp phép bổ sung** và dừng toàn bộ tối ưu thêm để trình Project Owner quyết định phạm vi cuối cùng.
+
+---
+
+## 6. Kiểm Thử Hồi Quy & Tổng Hợp Human QA Chính Thức (`151` dòng — Xác nhận 2026-12-06)
+
+- **Hồi quy toàn hệ thống:** **`562/562` pytest PASS**, **`16/16`** live-runner tests PASS, **`10/10`** Windows reliability PASS, `pip check` & `git diff --check` sạch.
+- **Kết quả Human QA đã xác nhận ngày 2026-12-06 (`Project Owner / QA Reviewer`, lưu cục bộ tại 04 CSV gốc + `STATE_3_HUMAN_QA_SUPPLEMENTAL.csv`; KHÔNG tuyên bố đã đối chiếu tài liệu gốc PDF/DOCX):**
+
+| Nhóm đánh giá State 3 | Tổng | PASS | FAIL | PENDING | Ghi chú ranh giới (Lịch sử / Đối chứng / Pilot) |
+|---|---:|---:|---:|---:|---|
+| Study Topics (`STUDY_TOPICS_HUMAN_QA_SHEET.csv`) | 65 | 37 | 8 | 20 | `8` FAIL phân loại (`2-3 Tree`, `Algorithm Design`, `Greedy`, `splay tree`, `Floyd Warshall`, `Big Omega`, `Big Theta`, `Fenwick Tree`); `20` PENDING cần exact chunk ID. |
+| Missed Concepts (`STUDY_TOPICS_MISSED_CONCEPT_CANDIDATES.csv`) | 17 | 5 | 7 | 5 | `7` FAIL bỏ sót thực sự (`DSU`, `Adjacency Matrix`, `Adjacency List`, `Memoization`, `Knapsack`, `KMP`, `SCC`); `5` PENDING cần kiểm tra hit mâu thuẫn/alias. |
+| Chat Live (`33` CSV + `3` Pilot bổ sung) | 36 | 11 | 11 | 14 | Gồm `11/11` Neg Controls PASS, `MT-HO06` (lịch sử & pilot 06/12 đều FAIL — cùng 1 ca, không tính 2 query độc lập), `ROB_PARA_01/02`, `MT-HO07`, `Q001/Q005/Q015` FAIL nội dung; `14` PENDING do thiếu mảng `citations[]` hoặc thiếu response pilot. |
+| RAGChecker Entailment (`STATE_3_HUMAN_QA_SUPPLEMENTAL.csv`) | 6 | 0 | 0 | 6 | Thiếu claim-level payload & evidence từng claim. |
+| HTTP Edge Status (`STATE_3_HUMAN_QA_SUPPLEMENTAL.csv`) | 9 | 9 | 0 | 0 | Chỉ xác nhận mã HTTP, chưa kiểm tra semantics/payload. |
+| Quiz (`18` dòng: `2` Pilot + `4` Pre-Hybrid + `4` S2 + `8` chưa chạy) | 18 | 0 | 5 | 13 | `5` FAIL thiếu câu (`PILOT-HYBRID-QUICKSORT 3/5`, `QUIZ-S3/S2-02 4/5`, `QUIZ-S3/S2-03 3/5`); `13` PENDING (thiếu payload 4 phương án/đáp án/giải thích/evidence hoặc chưa chạy). |
+| **Tổng cộng** | **151** | **62** | **31** | **58** | **Tách bạch hoàn toàn lịch sử, đối chứng và pilot mới nhất.** |
+
+- **Đính chính kiểm toán Citation Validity:** Giữ nguyên số lịch sử `26/33` cờ `citation_valid=True` trong CSV (kiểm tra theo `len(citations)`) và `33/33` trong `s3_live_ab_summary.json` (dùng fallback `passages_packed or 10`), nhưng đánh dấu chính thức chỉ số Citation Validity là **CHƯA XÁC MINH (`PENDING`)** do thiếu mảng `citations[]` và label map trong JSONL; không thay `100%` bằng `78.79%` như ground truth.
+
+---
+
+## 7. Ma Trận Nghiệm Thu Cuối Cùng & Danh Mục Chuyển Giao State 4 (Approved Scope Transfer)
+
+| # | Tiêu chí | Mục tiêu gốc | Trạng thái cuối cùng (2026-12-06) |
+|---|---|---|---|
+| 1 | Core RAG (`E5-small`, `0.00%` trunc, `CompEv@15=75%`) | `nDCG@5>=0.70`, `Packed>=70%` | **`NOT MET ON 2 METRICS` (`nDCG@5=0.6780`, `Packed=65%`; chuyển đánh giá độc lập sang State 4)** |
+| 2 | Chat, Multi-turn, Paraphrase & Citation Validity | `100%` | **`FAIL / PENDING` (`MT-HO06` unresolved; `Q001/Q005/Q015/ROB_PARA_01/02/MT-HO07` FAIL; Citation Validity unverified)** |
+| 3 | Study Topics & Missed Concepts (`0` LLM calls) | `P>=85%`, `R>=75%`, `TOC=0` | **`PARTIAL / FAIL` (Human QA: `37/8/20` Study Topics; `5/7/5` Missed Concepts; chưa đủ căn cứ công bố P/R chính thức)** |
+| 4 | Hybrid Quiz Live (`>=30%` tok reduction, Full 8-topic A/B) | Giảm `>=30%`, `8/8` A/B | **`NOT MET` (`4.53%` Pilot; chuyển thành *experimental research objective*; thiếu payload từng câu; Full 8-topic A/B chuyển State 4)** |
+| 5 | Regression (`562`), Runner (`16`), Windows (`10/10`) | `100%` | **`PASS`** |
+| 6 | **Kết luận kỹ thuật / Trạng thái phạm vi** | `GO` | **Kỹ thuật: `NO-GO` \| Phạm vi: `CLOSED WITH KNOWN LIMITATIONS — PENDING STATE 4 RE-EVALUATION`** |
+
+**06 nhóm tồn đọng đã được Project Owner phê duyệt chuyển giao sang State 4 (hiện giữ `ON HOLD`):**
+1. **Citation validity & Tính toàn vẹn bằng chứng Evaluation:** Đo lại bằng tập label thực tế, lưu `packed_passage_ids`, `citations[]` mapping, claim-level RAGChecker payload và full API response; kiểm tra entailment độc lập.
+2. **Study Topics & Missed Concepts:** Xác minh exact `chunk_id`, hiệu đính phân loại `supported/mentioned_only` (`8` ca FAIL + `20` ca PENDING), xử lý `7` khái niệm bị bỏ sót, alias và mâu thuẫn số hit (`MC-08/09/13/14/15`).
+3. **Chat, Multi-turn & Paraphrase:** Khắc phục `Q001`, `Q005`, `Q015`, `ROB_PARA_01/02`, `MT-HO07`, `MT-HO06`; sửa lỗi liên kết reference paraphrase (`Q005/Q016/Q028`); đối chiếu citation/grounding cho các ca `PENDING`.
+4. **Full 8-topic Quiz A/B & Lưu payload đầy đủ:** Lưu đầy đủ `question`, `options`, `correct_index`, `explanation`, `evidence`, trace `deterministic verification` từng câu; chạy đối chứng 8 chủ đề công bằng (tách bạch pre-hybrid và hybrid).
+5. **Core RAG & Đánh đổi kỹ thuật chưa đạt:** Đánh giá độc lập và quyết định chính thức đối với `Graded nDCG@5 = 0.6780` và `Packed-2048 = 65%`.
+6. **Kiểm chứng lại các tồn đọng chuyển giao từ State 2:** Đánh giá lại 05 nhóm tồn đọng từ nhánh State 2 (`23f96be`) trực tiếp trên ứng viên State 3 (không tự mặc định đã giải quyết).

@@ -1,12 +1,12 @@
 # STATE 3 — TÀI LIỆU ĐÓNG BĂNG & BÀN GIAO (SUSPENSION HANDOVER)
 
-**Ngày đóng băng:** 2026-12-04 (Asia/Saigon)
-**Trạng thái chính thức State 3:** **`FROZEN — PENDING LIVE ACCEPTANCE & HUMAN QA`**
-**Trạng thái nghiệm thu nền (bảo lưu trung thực):** **`BLOCKED`** *(Không tuyên bố đã nghiệm thu, không xóa bỏ các tiêu chí chưa đạt hoặc chưa hoàn tất.)*
-**Trạng thái State 4:** **`ON HOLD — WAITING FOR STATE 2 AND STATE 3 ACCEPTANCE`**
+**Ngày cập nhật:** 2026-12-06 (Asia/Saigon)
+**Trạng thái chính thức State 3:** **`CLOSED WITH KNOWN LIMITATIONS — PENDING STATE 4 RE-EVALUATION`**
+**Kết luận kỹ thuật theo tiêu chí ban đầu (bảo lưu trung thực):** **`NO-GO`** *(Không hồi tố, không tuyên bố nghiệm thu vô điều kiện, không merge `main`.)*
+**Trạng thái State 4:** **`ON HOLD — CHƯA KHỞI ĐỘNG (CHỜ PHÊ DUYỆT CHÍNH THỨC)`**
 **Không gian làm việc:** `D:\DSA-State2-Review` (`D:\DSA-State2-Review\.venv\Scripts\python.exe`)
-**Nhánh State 3 đóng băng:** `feat/state-3-rag-optimization` (mã nguồn xác minh tại `b744f481b224d59840177f4407ef9dfc7af0b7e1`)
-**Nhánh State 2 đóng băng (bảo toàn nguyên vẹn):** `fix/state-2-live-resolution` @ `13377120f7fe059acd267fc7e89d14d2c937c243`
+**Nhánh State 3:** `feat/state-3-rag-optimization` (mã nguồn bảo toàn tại `58ee069e35382efc26edaf1f773bad3ba2990bb6`)
+**Nhánh State 2 (đã đóng phạm vi):** `fix/state-2-live-resolution` @ `23f96bea87c89ba6358a6efd32849e44ef9046d6` (`CLOSED WITH KNOWN LIMITATIONS — PENDING STATE 4 RE-EVALUATION`)
 **Nhánh `main` (bảo toàn nguyên vẹn):** `ee1cb58f8ff75ae0342a391d791b51001881e8f7`
 
 ---
@@ -49,9 +49,10 @@
 
 ---
 
-## 4. Trạng Thái Sổ Ngân Sách State 3 Độc Lập (Bảo Toàn Nguyên Vẹn)
+## 4. Trạng Thái Sổ Ngân Sách & Quyết Định Đóng Phạm Vi State 3 (Cập nhật 2026-12-06)
 
-- **Đường dẫn cục bộ:** `.local-qa/state3/state3_live_budget_ledger.json` (SHA-256 prefix: `fe974b731ffd6faa`).
-- **Đã tiêu thụ lũy kế:** **`172,783 / 240,000` tokens** (`74,376` Ngày 1 + `98,407` Ngày 2) | **`145 / 165` provider calls** | **`0` lỗi local `429`**.
-- **Còn lại đã được cấp phép:** **`67,217` tokens** và **`20` provider calls** (đủ chạy toàn bộ Targeted Live Pilot `~13.2k–16.2k` tokens / `7` calls khi tái khởi động State 3 mà không cần mở rộng ngân sách ngay).
-- Toàn bộ script pilot (`s3_targeted_live_pilot.py`, `s3_live_ab_runner.py`), chỉ mục E5/MiniLM/token_aware, báo cáo JSON và 04 bảng CSV được liệt kê đầy đủ tại [STATE_3_ARTIFACT_MANIFEST.md](STATE_3_ARTIFACT_MANIFEST.md).
+- **Đường dẫn cục bộ:** `.local-qa/state3/state3_live_budget_ledger.json` (bảo toàn nguyên vẹn, không reset).
+- **Đã tiêu thụ lũy kế cuối cùng:** **`198,997 / 240,000` tokens** (`74,376` Ngày 1 + `98,407` Ngày 2 + `26,214` Pilot Ngày 3 `2026-12-06`) | **`161 / 165` provider calls** | **`0` lỗi HTTP `429`**.
+- **Còn lại không sử dụng thêm:** `41,003` tokens và `4` provider calls (không mở thêm vòng live State 3).
+- **Human QA đã xác nhận ngày 2026-12-06:** `151` dòng đánh giá (**`62 PASS`, `31 FAIL`, `58 PENDING`**; không tuyên bố đã đối chiếu tài liệu gốc PDF/DOCX).
+- **Quyết định đóng phạm vi:** Project Owner chính thức đóng State 3 với trạng thái **`CLOSED WITH KNOWN LIMITATIONS — PENDING STATE 4 RE-EVALUATION`**, giữ nguyên kết luận kỹ thuật **`NO-GO`** và chuyển giao toàn bộ 06 nhóm tồn đọng sang **State 4** (xem [STATE_3_FINAL_REPORT.md](STATE_3_FINAL_REPORT.md) và [STATE_4_HANDOVER.md](STATE_4_HANDOVER.md)).
