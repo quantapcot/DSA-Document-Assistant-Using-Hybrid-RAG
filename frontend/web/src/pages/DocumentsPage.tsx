@@ -1,0 +1,638 @@
+import {
+  AlertTriangle,
+  CheckCircle2,
+  FileText,
+  Loader2,
+  RefreshCw,
+  Search,
+  Trash2,
+  UploadCloud,
+  X,
+} from "lucide-react";
+import { useRef, useState, type DragEvent } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { apiClient, type UploadStage } from "@/api/client";
+import { ApiClientError, isAbortError } from "@/api/errors";
+import { MAX_UPLOAD_FILES, validateUploadFile } from "@/api/validation";
+import { EmptyState, ErrorBanner } from "@/components/shared/EmptyAndError";
+import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { Input } from "@/components/ui/Input";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { cn } from "@/lib/utils";
+import { useSession } from "@/session/SessionContext";
+import { useToast } from "@/session/ToastContext";
+import type { DocumentRecord, UploadResponse } from "@/types/api";
+
+interface QueuedFile {
+  id: string;
+  file: File;
+  validationError?: string;
+}
+
+interface UploadBatchItemResult {
+  filename: string;
+  status: "success" | "failed" | "skipped";
+  response?: UploadResponse;
+  error?: string;
+}
+
+function formatDate(iso: string | null): string {
+  if (!iso) return "—";
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return "—";
+  return parsed.toLocaleString("vi-VN", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+export function DocumentsPage() {
+  const { session, status, sessionEpoch, isEpochCurrent } = useSession();
+  const { pushToast } = useToast();
+  const queryClient = useQueryClient();
+
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const uploadAbortRef = useRef<AbortController | null>(null);
+
+  const [isDragging, setIsDragging] = useState(false);
+  const [selectedQueue, setSelectedQueue] = useState<QueuedFile[]>([]);
+  const [isUploading, setIsUploading] = useState(false);
+  const [activeFileName, setActiveFileName] = useState<string | null>(null);
+  const [activeStage, setActiveStage] = useState<UploadStage | null>(null);
+  const [uploadTransferPct, setUploadTransferPct] = useState<number | null>(null);
+  const [batchIndex, setBatchIndex] = useState<{ current: number; total: number } | null>(null);
+  const [batchResults, setBatchResults] = useState<UploadBatchItemResult[] | null>(null);
+
+  const [searchQuery, setSearchQuery] = useState("");
+  const [docToDelete, setDocToDelete] = useState<DocumentRecord | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  const docsQuery = useQuery({
+    queryKey: ["documents", session?.workspace_id],
+    queryFn: ({ signal }) => apiClient.listDocuments(session!.token, signal),
+    enabled: Boolean(session?.token && status === "active"),
+  });
+
+  const loadedDocuments = docsQuery.data?.documents ?? [];
+  const existingFilenames = new Set(loadedDocuments.map((d) => d.filename));
+
+  const addFilesToQueue = (files: FileList | File[]) => {
+    const incoming = Array.from(files).map((file) => {
+      const check = validateUploadFile(file);
+      return {
+        id: `${file.name}-${file.size}-${file.lastModified}-${Math.random().toString(36).slice(2, 6)}`,
+        file,
+        validationError: check.valid ? undefined : check.error,
+      };
+    });
+    setSelectedQueue((prev) => [...prev, ...incoming]);
+  };
+
+  const handleDrop = (event: DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    setIsDragging(false);
+    if (event.dataTransfer.files && event.dataTransfer.files.length > 0) {
+      addFilesToQueue(event.dataTransfer.files);
+    }
+  };
+
+  const removeQueuedFile = (id: string) => {
+    setSelectedQueue((prev) => prev.filter((item) => item.id !== id));
+  };
+
+  const invalidateAfterMutation = async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["documents"] }),
+      queryClient.invalidateQueries({ queryKey: ["study-topics"] }),
+      queryClient.invalidateQueries({ queryKey: ["roadmap"] }),
+    ]);
+  };
+
+  const tooManyFiles = selectedQueue.length > MAX_UPLOAD_FILES;
+  const duplicateNamesInExisting = Array.from(
+    new Set(selectedQueue.filter((q) => !q.validationError && existingFilenames.has(q.file.name)).map((q) => q.file.name)),
+  );
+  const hasDuplicateInBatch =
+    new Set(selectedQueue.map((q) => q.file.name)).size < selectedQueue.length;
+
+  const handleUploadAll = async () => {
+    if (!session || selectedQueue.length === 0 || tooManyFiles || isUploading) return;
+
+    const capturedEpoch = sessionEpoch;
+    const capturedWorkspace = session.workspace_id;
+    const token = session.token;
+    const controller = new AbortController();
+    uploadAbortRef.current = controller;
+
+    setIsUploading(true);
+    setBatchResults(null);
+    const results: UploadBatchItemResult[] = [];
+
+    for (let i = 0; i < selectedQueue.length; i += 1) {
+      if (!isEpochCurrent(capturedEpoch, capturedWorkspace)) {
+        break;
+      }
+      if (controller.signal.aborted) {
+        break;
+      }
+
+      const item = selectedQueue[i];
+      setBatchIndex({ current: i + 1, total: selectedQueue.length });
+      setActiveFileName(item.file.name);
+
+      if (item.validationError) {
+        results.push({
+          filename: item.file.name,
+          status: "skipped",
+          error: item.validationError,
+        });
+        continue;
+      }
+
+      setActiveStage("uploading");
+      setUploadTransferPct(0);
+
+      try {
+        const res = await apiClient.uploadDocument({
+          token,
+          file: item.file,
+          signal: controller.signal,
+          onProgress: ({ stage, percent }) => {
+            if (!isEpochCurrent(capturedEpoch, capturedWorkspace)) return;
+            setActiveStage(stage);
+            setUploadTransferPct(percent);
+          },
+        });
+        if (!isEpochCurrent(capturedEpoch, capturedWorkspace)) {
+          return;
+        }
+        results.push({ filename: item.file.name, status: "success", response: res });
+      } catch (err) {
+        if (!isEpochCurrent(capturedEpoch, capturedWorkspace)) {
+          return;
+        }
+        if (isAbortError(err)) {
+          results.push({
+            filename: item.file.name,
+            status: "failed",
+            error: "Đã dừng chờ tải lên từ giao diện.",
+          });
+          break;
+        }
+        const message =
+          err instanceof ApiClientError ? err.message : "Tải lên thất bại do lỗi không xác định.";
+        results.push({ filename: item.file.name, status: "failed", error: message });
+      }
+    }
+
+    if (!isEpochCurrent(capturedEpoch, capturedWorkspace)) {
+      return;
+    }
+
+    setIsUploading(false);
+    setActiveFileName(null);
+    setActiveStage(null);
+    setUploadTransferPct(null);
+    setBatchIndex(null);
+    uploadAbortRef.current = null;
+    setBatchResults(results);
+    setSelectedQueue([]);
+
+    const okCount = results.filter((r) => r.status === "success").length;
+    const failCount = results.filter((r) => r.status === "failed").length;
+
+    if (okCount > 0) {
+      await invalidateAfterMutation();
+      pushToast({
+        variant: failCount > 0 ? "warning" : "success",
+        title: `Đã nạp ${okCount}/${results.length} tài liệu`,
+        description:
+          failCount > 0
+            ? `${failCount} tệp thất bại. Danh sách tài liệu và Chủ đề học tập đã được cập nhật.`
+            : "Kho tài liệu và danh sách Chủ đề học tập đã được làm mới.",
+      });
+    } else if (failCount > 0) {
+      pushToast({
+        variant: "error",
+        title: "Tải lên tài liệu thất bại",
+        description: results.find((r) => r.status === "failed")?.error,
+      });
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!session || !docToDelete) return;
+    const capturedEpoch = sessionEpoch;
+    const capturedWorkspace = session.workspace_id;
+    const target = docToDelete;
+
+    setIsDeleting(true);
+    try {
+      const res = await apiClient.deleteDocument(session.token, target.document_id);
+      if (!isEpochCurrent(capturedEpoch, capturedWorkspace)) return;
+      await invalidateAfterMutation();
+      pushToast({
+        variant: "success",
+        title: "Đã xóa tài liệu",
+        description: `${res.filename} (${res.deleted_chunks} chunks) đã được xóa khỏi phiên.`,
+      });
+      setDocToDelete(null);
+    } catch (err) {
+      if (!isEpochCurrent(capturedEpoch, capturedWorkspace)) return;
+      const msg = err instanceof ApiClientError ? err.message : "Không thể xóa tài liệu.";
+      pushToast({
+        variant: "error",
+        title: "Xóa tài liệu thất bại",
+        description: msg,
+      });
+    } finally {
+      if (isEpochCurrent(capturedEpoch, capturedWorkspace)) {
+        setIsDeleting(false);
+      }
+    }
+  };
+
+  const filteredDocuments = loadedDocuments.filter((doc) =>
+    doc.filename.toLowerCase().includes(searchQuery.trim().toLowerCase()),
+  );
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight">Tài liệu học tập</h1>
+        <p className="mt-1 text-sm text-[var(--text-muted)]">
+          Tải lên tệp PDF hoặc DOCX môn Cấu trúc Dữ liệu & Giải thuật (tối đa 10 tệp/lượt, 15 MB/tệp).
+        </p>
+      </div>
+
+      {/* Upload Dropzone */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Tải lên tài liệu mới</CardTitle>
+          <CardDescription>
+            Kéo-thả hoặc chọn tệp từ máy. Backend sẽ trích xuất văn bản, chia chunk và lập chỉ mục Qdrant trong phạm vi phiên hiện tại.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div
+            role="button"
+            tabIndex={0}
+            aria-label="Khu vực chọn hoặc kéo thả tệp PDF và DOCX"
+            onClick={() => fileInputRef.current?.click()}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                fileInputRef.current?.click();
+              }
+            }}
+            onDragOver={(e) => {
+              e.preventDefault();
+              setIsDragging(true);
+            }}
+            onDragLeave={() => setIsDragging(false)}
+            onDrop={handleDrop}
+            className={cn(
+              "flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed px-6 py-8 text-center transition-colors",
+              isDragging
+                ? "border-[var(--primary)] bg-[var(--accent-soft)]"
+                : "border-[var(--border-strong)] bg-[var(--surface-muted)]/40 hover:border-[var(--primary)]",
+            )}
+          >
+            <UploadCloud className="h-8 w-8 text-[var(--primary)]" aria-hidden="true" />
+            <p className="mt-2.5 text-sm font-medium">
+              Kéo thả tệp PDF hoặc DOCX vào đây, hoặc <span className="text-[var(--primary)] underline">chọn từ máy</span>
+            </p>
+            <p className="mt-1 text-xs text-[var(--text-muted)]">
+              Định dạng hỗ trợ: <code>.pdf</code>, <code>.docx</code> · Tối đa 15 MB mỗi tệp · Tối đa 10 tệp/lượt
+            </p>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+              multiple
+              className="sr-only"
+              data-testid="document-file-input"
+              onChange={(e) => {
+                if (e.target.files && e.target.files.length > 0) {
+                  addFilesToQueue(e.target.files);
+                  e.target.value = "";
+                }
+              }}
+            />
+          </div>
+
+          {selectedQueue.length > 0 && (
+            <div className="space-y-3 rounded-xl border border-[var(--border)] bg-[var(--surface-muted)]/40 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-sm font-medium">Đã chọn {selectedQueue.length} tệp</p>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={isUploading}
+                  onClick={() => setSelectedQueue([])}
+                >
+                  Xóa danh sách chọn
+                </Button>
+              </div>
+
+              {tooManyFiles && (
+                <div
+                  role="alert"
+                  className="flex items-center gap-2 rounded-lg border border-[var(--warning-border)] bg-[var(--warning-bg)] px-3 py-2 text-xs text-[var(--warning-text)]"
+                >
+                  <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>Chỉ được chọn tối đa {MAX_UPLOAD_FILES} tệp mỗi lượt. Hãy bỏ bớt tệp.</span>
+                </div>
+              )}
+
+              {duplicateNamesInExisting.length > 0 && (
+                <div
+                  role="status"
+                  className="flex items-center gap-2 rounded-lg border border-[var(--warning-border)] bg-[var(--warning-bg)] px-3 py-2 text-xs text-[var(--warning-text)]"
+                >
+                  <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>
+                    Tài liệu trùng tên sẽ thay thế bản hiện có trong phiên: {duplicateNamesInExisting.join(", ")}
+                  </span>
+                </div>
+              )}
+
+              {hasDuplicateInBatch && (
+                <div
+                  role="status"
+                  className="flex items-center gap-2 rounded-lg border border-[var(--warning-border)] bg-[var(--warning-bg)] px-3 py-2 text-xs text-[var(--warning-text)]"
+                >
+                  <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>Có tệp trùng tên trong lượt chọn; hệ thống sẽ xử lý tuần tự và giữ bản thành công sau cùng.</span>
+                </div>
+              )}
+
+              <ul className="divide-y divide-[var(--border)] rounded-lg border border-[var(--border)] bg-[var(--surface)]">
+                {selectedQueue.map((item) => (
+                  <li key={item.id} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-medium">{item.file.name}</p>
+                      <p className="text-xs text-[var(--text-muted)]">{formatBytes(item.file.size)}</p>
+                      {item.validationError && (
+                        <p className="mt-0.5 text-xs text-[var(--danger-text)]">{item.validationError}</p>
+                      )}
+                    </div>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      disabled={isUploading}
+                      aria-label={`Bỏ tệp ${item.file.name}`}
+                      onClick={() => removeQueuedFile(item.id)}
+                    >
+                      <X className="h-4 w-4" aria-hidden="true" />
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  loading={isUploading}
+                  disabled={!session || tooManyFiles || isUploading}
+                  onClick={() => void handleUploadAll()}
+                >
+                  <UploadCloud className="h-4 w-4" aria-hidden="true" />
+                  <span>Nạp vào hệ thống</span>
+                </Button>
+                {isUploading && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => uploadAbortRef.current?.abort()}
+                  >
+                    Dừng chờ trên trình duyệt
+                  </Button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Upload transfer progress vs server-side indexing indicator */}
+          {isUploading && activeFileName && (
+            <div
+              role="status"
+              className="space-y-2 rounded-xl border border-blue-200 bg-[var(--accent-soft)] p-4 text-sm text-[var(--accent-text)] dark:border-blue-800"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-medium">
+                  {batchIndex ? `(${batchIndex.current}/${batchIndex.total}) ` : ""}
+                  {activeFileName}
+                </span>
+                {activeStage === "uploading" && uploadTransferPct !== null ? (
+                  <span className="font-mono text-xs">{uploadTransferPct}% đã gửi</span>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 text-xs font-medium">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                    Đang xử lý trên server
+                  </span>
+                )}
+              </div>
+              {activeStage === "uploading" && uploadTransferPct !== null ? (
+                <div className="h-2 w-full overflow-hidden rounded-full bg-white/60 dark:bg-black/30">
+                  <div
+                    className="h-full bg-[var(--primary)] transition-all"
+                    style={{ width: `${uploadTransferPct}%` }}
+                  />
+                </div>
+              ) : (
+                <p className="text-xs opacity-90">
+                  Đã tải tệp lên server xong. Backend đang trích xuất văn bản, tạo embedding và lập chỉ mục vào Qdrant (tệp lớn có thể mất tối đa 5 phút; không có % tiến trình chi tiết từ server).
+                </p>
+              )}
+            </div>
+          )}
+
+          {/* Batch upload summary */}
+          {batchResults && batchResults.length > 0 && (
+            <div className="space-y-2 rounded-xl border border-[var(--border)] bg-[var(--surface-muted)]/30 p-4">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-semibold">Kết quả lượt tải lên gần nhất</h2>
+                <button
+                  type="button"
+                  onClick={() => setBatchResults(null)}
+                  aria-label="Ẩn kết quả tải lên"
+                  className="text-xs text-[var(--text-muted)] hover:text-[var(--text)] cursor-pointer"
+                >
+                  Đóng
+                </button>
+              </div>
+              <ul className="space-y-2">
+                {batchResults.map((res, idx) => (
+                  <li
+                    key={`${res.filename}-${idx}`}
+                    className={cn(
+                      "flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs",
+                      res.status === "success" && "border-[var(--success-border)] bg-[var(--success-bg)] text-[var(--success-text)]",
+                      res.status === "failed" && "border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger-text)]",
+                      res.status === "skipped" && "border-[var(--warning-border)] bg-[var(--warning-bg)] text-[var(--warning-text)]",
+                    )}
+                  >
+                    <span className="inline-flex items-center gap-1.5 font-medium">
+                      {res.status === "success" ? (
+                        <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      ) : (
+                        <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      )}
+                      <span>{res.filename}</span>
+                    </span>
+                    <span>
+                      {res.status === "success" && res.response
+                        ? `Thành công · ${res.response.indexed_chunks} chunks${res.response.replaced ? " · Đã thay thế bản trước" : ""}`
+                        : res.status === "skipped"
+                          ? `Bỏ qua · ${res.error}`
+                          : `Thất bại · ${res.error}`}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Loaded Documents List */}
+      <Card>
+        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <CardTitle>Kho tài liệu đã nạp ({loadedDocuments.length})</CardTitle>
+            <CardDescription>
+              Tài liệu được cô lập theo phiên học hiện tại. Thêm hoặc xóa tài liệu sẽ tự động làm mới danh mục Chủ đề học tập.
+            </CardDescription>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => void docsQuery.refetch()}
+            loading={docsQuery.isFetching}
+          >
+            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Làm mới danh sách</span>
+          </Button>
+        </CardHeader>
+
+        <CardContent className="space-y-4">
+          {docsQuery.isError && (
+            <ErrorBanner
+              title="Không thể tải danh sách tài liệu"
+              message={docsQuery.error instanceof Error ? docsQuery.error.message : "Lỗi kết nối Backend."}
+              onRetry={() => void docsQuery.refetch()}
+            />
+          )}
+
+          {docsQuery.isLoading ? (
+            <div className="space-y-3">
+              <Skeleton className="h-16 w-full" />
+              <Skeleton className="h-16 w-full" />
+            </div>
+          ) : loadedDocuments.length === 0 ? (
+            <EmptyState
+              icon={<FileText className="h-5 w-5" aria-hidden="true" />}
+              title="Chưa có tài liệu nào trong phiên"
+              description="Hãy kéo thả hoặc chọn tệp PDF/DOCX ở khung tải lên phía trên để nạp kiến thức DSA vào phiên học."
+            />
+          ) : (
+            <>
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-[var(--text-muted)]" aria-hidden="true" />
+                <Input
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Tìm kiếm tài liệu theo tên tệp…"
+                  aria-label="Tìm kiếm tài liệu theo tên tệp"
+                  className="pl-9"
+                />
+              </div>
+
+              {filteredDocuments.length === 0 ? (
+                <p className="py-6 text-center text-sm text-[var(--text-muted)]">
+                  Không tìm thấy tài liệu nào khớp với “{searchQuery}”.
+                </p>
+              ) : (
+                <div className="space-y-3">
+                  {filteredDocuments.map((doc) => (
+                    <div
+                      key={doc.document_id}
+                      data-testid={`document-row-${doc.document_id}`}
+                      className="flex flex-col gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <FileText className="h-4 w-4 shrink-0 text-[var(--primary)]" aria-hidden="true" />
+                          <span className="truncate font-semibold text-sm">{doc.filename}</span>
+                          <Badge variant="outline">{doc.file_type.toUpperCase()}</Badge>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--text-muted)]">
+                          <span>{doc.page_count} trang</span>
+                          <span>·</span>
+                          <span>{doc.chunk_count} chunks</span>
+                          <span>·</span>
+                          <span>{doc.size_kb !== null ? `${doc.size_kb} KB` : "—"}</span>
+                          <span>·</span>
+                          <span>Tải lúc: {formatDate(doc.uploaded_at)}</span>
+                        </div>
+                        <p className="truncate font-mono text-[11px] text-[var(--text-muted)]">
+                          ID: {doc.document_id}
+                        </p>
+                      </div>
+
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setDocToDelete(doc)}
+                        aria-label={`Xóa tài liệu ${doc.filename}`}
+                        className="shrink-0 text-red-600 hover:border-red-300 hover:bg-red-50 hover:text-red-700 dark:text-red-400 dark:hover:bg-red-950/50"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Xóa</span>
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+        </CardContent>
+      </Card>
+
+      <ConfirmDialog
+        open={Boolean(docToDelete)}
+        onOpenChange={(open) => {
+          if (!open && !isDeleting) setDocToDelete(null);
+        }}
+        title="Xóa tài liệu khỏi phiên?"
+        description={
+          docToDelete
+            ? `Tài liệu "${docToDelete.filename}" cùng ${docToDelete.chunk_count} chunks đã lập chỉ mục sẽ bị xóa khỏi Qdrant và làm mới danh sách Chủ đề học tập.`
+            : ""
+        }
+        confirmLabel="Xác nhận xóa tài liệu"
+        variant="danger"
+        loading={isDeleting}
+        onConfirm={handleConfirmDelete}
+      />
+    </div>
+  );
+}
