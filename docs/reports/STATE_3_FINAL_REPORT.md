@@ -1,24 +1,25 @@
 # STATE 3 — BÁO CÁO NGHIỆM THU CUỐI CÙNG & BÀN GIAO (FINAL REPORT)
 
 **Ngày cập nhật:** 2026-12-06 (Asia/Saigon)
-**Trạng thái chính thức State 3:** **`NO-GO`** *(Targeted Live Pilot đã hoàn tất ngày 2026-12-06; dừng tối ưu thêm theo chỉ đạo Project Owner và trình kết quả đo thực tế cho quyết định phạm vi cuối cùng)*
-**Trạng thái State 4:** **`ON HOLD — WAITING FOR STATE 2 AND STATE 3 ACCEPTANCE`**
+**Trạng thái chính thức State 3:** **`SCOPE BOUNDED — PENDING HUMAN QA & STATE 4 TRANSFER`** *(Dừng toàn bộ tối ưu kiến trúc & Quiz token-efficiency theo Quyết định Phạm vi Cuối cùng của Project Owner; KHÔNG tuyên bố nghiệm thu vô điều kiện; KHÔNG tiêu thụ thêm ngân sách State 3)*
+**Trạng thái State 4:** **`ON HOLD — WAITING FOR EXPLICIT AUTHORIZATION`**
 **Không gian làm việc:** `D:\DSA-State2-Review` (`D:\DSA-State2-Review\.venv\Scripts\python.exe`)
-**Nhánh làm việc:** `feat/state-3-rag-optimization`
+**Nhánh làm việc:** `feat/state-3-rag-optimization` (mã nguồn bảo toàn nguyên vẹn từ checkpoint `58ee069e35382efc26edaf1f773bad3ba2990bb6`)
 **Nhánh State 2 (bảo toàn tách biệt):** `fix/state-2-live-resolution`
 **Nhánh `main` (bảo toàn nguyên vẹn):** `ee1cb58f8ff75ae0342a391d791b51001881e8f7`
 
-> **PHÁN QUYẾT HỢP NHẤT CUỐI CÙNG (FINAL CONSOLIDATED VERDICT): `NO-GO`**
+> **QUYẾT ĐỊNH PHẠM VI CUỐI CÙNG CỦA PROJECT OWNER (FINAL SCOPE DECISION — 2026-12-06):**
 >
-> **Targeted Live Pilot ngày 2026-12-06** (`.local-qa/state3/s3_targeted_pilot_report.json`, mô hình `openai/gpt-oss-120b`, `1` worker, `0` lỗi `429`) đã hoàn tất trong phạm vi ngân sách cấp phép còn lại và cho kết quả đo thực tế như sau:
-> 1. **Hybrid Deterministic + LLM Quiz Pilot (`2` chủ đề đối chứng với State 2 hoàn chỉnh):**
->    - **Kích hoạt bộ giải tất định thực tế (live):** Đạt `deterministic_verified = 2/5` trên cả `Binary Search Tree` và `Quick Sort` (`4/8` câu đã xác minh trong Pilot được sinh & giải tất định bằng Python không tốn LLM draft/checker).
->    - **Hiệu quả token thực tế (KHÔNG ĐẠT ngưỡng `>= 30%`):**
->      - `Binary Search Tree`: Hybrid `5/5` verified (`det=2`), `11,138` tokens (`2,227.6 tok/q`) vs State 2 `QUIZ-S2-01` (`5/5`, `12,666` tokens = `2,533.2 tok/q`) -> **giảm `12.06%`**.
->      - `Quick Sort`: Hybrid `3/5` verified (`det=2`), `13,895` tokens (`4,631.7 tok/q`) vs State 2 `QUIZ-S2-03` (`3/5`, `13,555` tokens = `4,518.3 tok/q`) -> **tăng `+2.51%`** (`-2.51%` reduction) do các slot lý thuyết LLM còn lại vẫn phải refill nhiều pass (`missing_question_context`, `repeated_question`, `answer_not_unique`, `answer_mismatch`, `unsupported_explanation`).
->      - **Tổng hợp Pilot (2 chủ đề đối chứng):** Hybrid `8/10` verified (`25,033` tokens = `3,129.1 tok/q`) vs State 2 `8/10` verified (`26,221` tokens = `3,277.6 tok/q`) -> **chỉ giảm `4.53%`** (`pilot_meets_30pct_target = false`, chưa đạt ngưỡng bắt buộc `>= 30%`).
-> 2. **`MT-HO06` (Live Revalidation):** Dù đã bổ sung hướng dẫn suy luận điều kiện tiền đề tổng quát trong `rag_engine.py`, mô hình live `openai/gpt-oss-120b` vẫn chọn `abstained` (`citations=0`, `1,108` tokens). Hai negative control kiểm tra chéo (`PILOT-NEG-01`, `PILOT-NEG-04`) vẫn đạt `100%` (`abstained`, `0` tokens).
-> 3. **Hành động theo đúng chỉ đạo Project Owner:** Dừng ngay tối ưu thêm và **không mở rộng** chạy Full 8-Topic Matched A/B (bảo toàn phần ngân sách còn lại `41,003` tokens / `4` calls), không merge vào `main`, không mở State 4, trình kết quả đo thực tế cho **quyết định phạm vi cuối cùng của Project Owner** (chấp nhận trade-off Quiz hiệu suất `4.53%` + Core RAG trade-off `0.6780`/`65%` + hoàn tất Human QA, hoặc giữ nguyên kiến trúc Quiz State 2).
+> - **Dừng toàn bộ tối ưu hóa kiến trúc & hiệu quả token Quiz** và **bảo toàn nguyên vẹn mã nguồn hiện tại** tại `58ee069e35382efc26edaf1f773bad3ba2990bb6` (`E5-small`, `Recursive 512–100`, Hybrid Retrieval, Conversational Chat, Hybrid Deterministic + LLM Quiz, Study Topics). Không thực hiện thêm lượt chạy live hay tiêu thụ thêm ngân sách State 3.
+> - **Mục tiêu giảm `>= 30%` token Quiz gốc được ghi nhận chính thức là `NOT MET`** (giữ nguyên số đo live thực tế **`4.53%`** trên Pilot đối chứng 2 chủ đề; không sửa số liệu lịch sử và không hồi tố đánh dấu thí nghiệm thất bại thành đạt). Project Owner phê duyệt xem mục tiêu `30%` là **mục tiêu nghiên cứu thực nghiệm (experimental research objective)** thay vì cổng phát hành bắt buộc (mandatory release gate), phụ thuộc kết quả **Human QA thực sự**.
+> - **Giữ Hybrid Quiz làm ứng viên ưu tiên (preferred candidate)** chờ xác minh độ đúng và grounding.
+> - **Các tồn đọng được bảo lưu nguyên trạng & chuyển giao có phê duyệt sang State 4 (Approved Scope Transfer):**
+>   - `MT-HO06`: vẫn chưa được giải quyết live (`abstained`).
+>   - Core RAG: `Graded nDCG@5 = 0.6780` (vs `0.70`), `Packed Complete Evidence (2048) = 65%` (vs `70%`).
+>   - Full 8-Topic Quiz A/B: chưa hoàn tất (`2/8` Pilot Hybrid đã chạy đối chứng).
+>   - Human QA: vẫn **`PENDING`** trên 04 tệp CSV (không giả mạo đánh giá hay phê duyệt).
+>   - Đánh giá toàn diện còn lại được chuyển giao chính thức sang **State 4** (hiện vẫn **`ON HOLD`** cho đến khi có phê duyệt mở khóa rõ ràng).
+> - **Tuyên bố trạng thái:** **KHÔNG tuyên bố nghiệm thu vô điều kiện (`NO UNCONDITIONAL ACCEPTANCE`)**; không merge vào `main`.
 
 ---
 
@@ -114,14 +115,14 @@
 
 ## 7. Ma Trận Nghiệm Thu Hiện Tại & Quyết Định Phạm Vi (Scope Decision)
 
-| # | Tiêu chí | Mục tiêu | Trạng thái hiện tại (2026-12-06) |
+| # | Tiêu chí | Mục tiêu gốc | Trạng thái & Quyết định Phạm vi (2026-12-06) |
 |---|---|---|---|
-| 1 | Core RAG (`E5-small`, `0.00%` trunc, `CompEv@15=75%`, trade-off `0.6780` / `65%`) | Đạt + duyệt trade-off | **`PASS / PENDING OWNER-QA TRADE-OFF APPROVAL`** |
-| 2 | Chat (`9/9` HTTP, `11/11` + `2/2` neg, `100%` citations, `3/3` paraphrases, `MT-HO06`) | `100%` | **`PARTIAL FAIL (MT-HO06 STILL ABSTAINED LIVE)`** |
+| 1 | Core RAG (`E5-small`, `0.00%` trunc, `CompEv@15=75%`) | `nDCG@5>=0.70`, `Packed>=70%` | **`RETAINED WITH KNOWN TRADE-OFF` (`nDCG@5=0.6780`, `Packed=65%`; chuyển đánh giá toàn diện sang State 4)** |
+| 2 | Chat (`9/9` HTTP, `11/11`+`2/2` neg, `100%` cit, `3/3` para, `MT-HO06`) | `100%` | **`PARTIAL — MT-HO06 UNRESOLVED LIVE` (bảo lưu hạn chế, chuyển theo dõi sang State 4)** |
 | 3 | Study Topics (`P>=85%`, `R>=75%`, `TOC=0`, `LLM=0`) | Đủ 4 ngưỡng | **`PENDING HUMAN QA`** |
-| 4 | Hybrid Quiz Live (`>=30%` tok reduction, `>=6/8` `5/5`, `>=32/40` verified) | Đủ 3 ngưỡng | **`FAIL (PILOT 4.53% < 30%; STOPPED PER OWNER DIRECTIVE)`** |
+| 4 | Hybrid Quiz Live (`>=30%` tok reduction, Full 8-topic A/B) | Giảm `>=30%`, `8/8` A/B | **`NOT MET (4.53% Pilot)` — Chuyển thành *experimental research objective* theo quyết định Owner; giữ Hybrid Quiz làm ứng viên ưu tiên; Full 8-topic A/B chuyển sang State 4; chờ Human QA** |
 | 5 | Regression (`562`), Runner (`16`), Windows (`10/10`) | `100%` | **`PASS`** |
 
-**Hành động tiếp theo để gỡ `BLOCKED`:**
-1. Khi khung ngày mới (Ngày 3) mở, chạy **Bước 1 Targeted Live Pilot** (`MT-HO06` + `BST` & `Quick Sort` Hybrid Quiz, dùng `~15k` tokens / `7` calls trong phần ngân sách còn lại) để xác nhận giảm `>= 30%` token thật trên Groq live; nếu Pilot không đạt, báo cáo ngay giới hạn đo được để Project Owner chốt phạm vi cuối cùng.
-2. Nếu Pilot đạt, chạy **Bước 2** (với `+70k` tok / `+35` calls hợp nhất) + hoàn tất chữ ký Human QA trên 04 tệp CSV và phê duyệt trade-off Core RAG trước khi merge vào `main` và mở State 4.
+**Kết luận chuyển giao State 3:**
+- Đóng băng phạm vi tối ưu State 3 tại checkpoint mã nguồn `58ee069e35382efc26edaf1f773bad3ba2990bb6` (không tiêu thụ thêm ngân sách State 3: giữ nguyên `198,997 / 240,000` tokens và `161 / 165` calls).
+- **KHÔNG tuyên bố nghiệm thu vô điều kiện**; toàn bộ đánh giá mở rộng còn lại (Full 8-topic Quiz A/B, theo dõi `MT-HO06`, đánh giá tổng thể sau Human QA) được chuyển giao có phê duyệt sang **State 4** (hiện giữ nguyên **`ON HOLD`** cho đến khi Project Owner mở khóa).
