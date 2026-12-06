@@ -83,6 +83,7 @@ class AccessTokens:
         claims = decoded["payload"]
         if (
             decoded["header"].get("typ") != _ACCESS_TYPE
+            or claims["iss"] != self.issuer
             or any(type(claims[claim]) is not int for claim in ("iat", "nbf", "exp"))
             or claims["iat"] != claims["nbf"]
             or not 0 < claims["exp"] - claims["iat"] <= ACCESS_TTL.total_seconds()

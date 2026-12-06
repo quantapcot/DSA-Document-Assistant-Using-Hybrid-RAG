@@ -23,7 +23,7 @@ class SMTPMailer:
         self.settings = settings
         self.sender = normalize_email(settings.AUTH_SMTP_FROM)
 
-    def deliver(self, email: AuthEmail) -> None:
+    def deliver(self, email: AuthEmail) -> bool:
         verify = email.purpose == Purpose.VERIFY
         path = "/verify-email" if verify else "/reset-password"
         link = f"{self.settings.AUTH_APP_URL}{path}#token={email.token}"
@@ -42,8 +42,9 @@ class SMTPMailer:
         except (OSError, smtplib.SMTPException) as error:
             # SMTP exception messages can include recipient addresses or server response bodies.
             logger.error("auth_email_delivery_failed purpose=%s error=%s", email.purpose, type(error).__name__)
-        else:
-            logger.info("auth_email_accepted_by_smtp purpose=%s", email.purpose)
+            return False
+        logger.info("auth_email_accepted_by_smtp purpose=%s", email.purpose)
+        return True
 
     def _send(self, message: EmailMessage) -> None:
         settings = self.settings

@@ -11,8 +11,6 @@
 #   docker compose down -v
 # ============================================================
 
-version: "3.9"
-
 x-backend-image: &backend-image
   image: dsa-backend:local
   build:
@@ -31,7 +29,7 @@ services:
     volumes:
       - auth_postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      test: ["CMD-SHELL", 'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
       interval: 5s
       timeout: 4s
       retries: 12
@@ -94,7 +92,7 @@ services:
       QDRANT_URL: http://qdrant:6333
       RETRIEVAL_CONFIG_PATH: /app/configs/retrieval.mvp.yaml
       SESSION_RUNTIME_DIR: /app/data/runtime
-      ENV: ${ENV:-production}
+      ENV: ${DSA_BACKEND_ENV:-production}
     env_file:
       - ./backend/.env
     volumes:

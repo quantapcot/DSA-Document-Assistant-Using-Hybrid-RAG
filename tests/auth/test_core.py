@@ -46,7 +46,8 @@ def test_access_jwt_verifies_all_claims(auth_settings):
     assert tokens.decode(raw) == identity
     decoded = jwt.decode(raw, tokens.key, algorithms=["HS256"], audience=tokens.audience)
     mutations = [
-        {"iss": "other"}, {"aud": "other"}, {"aud": [tokens.audience]}, {"exp": 1}, {"sid": "wrong"},
+        {"iss": "other"}, {"iss": tokens.issuer[:3]}, {"aud": "other"}, {"aud": [tokens.audience]},
+        {"exp": 1}, {"sid": "wrong"},
         {"nbf": decoded["nbf"] + 3600}, {"iat": str(decoded["iat"])},
     ]
     for mutation in mutations:

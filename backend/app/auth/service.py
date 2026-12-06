@@ -2,7 +2,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import Engine, delete, select, update
+from sqlalchemy import Engine, delete, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -11,6 +11,7 @@ from .config import AuthSettings
 from .errors import auth_error, invalid_access, invalid_email_token
 from .mail import AuthEmail, SMTPMailer
 from .models import AccountSession, AccountStatus, EmailToken, Purpose, RefreshToken, Role, User
+from .rate_limit import RateLimiter
 from .schemas import TokenResponse, UserResponse
 from .security import (
     SESSION_TTL, TOKEN_PATTERN, AccessIdentity, AccessTokens, hash_password, opaque_token,
@@ -55,21 +56,36 @@ class AuthService:
         self.settings = settings
         self.sessions = sessionmaker(engine, expire_on_commit=False)
         self.access = AccessTokens(settings)
+        self.limiter = RateLimiter(self.sessions, self.access.key)
         self.mailer = SMTPMailer(settings)
         self._dummy_hash = hash_password(opaque_token())
 
+    def check_connection(self) -> None:
+        with self.sessions() as db:
+            db.execute(text("SELECT 1"))
+
     def register(self, email: str, password: str) -> AuthEmail | None:
+        mail = self._create_account(email, password, Role.USER)
+        audit("registration_requested")
+        return mail
+
+    def bootstrap_admin(self, email: str, password: str) -> AuthEmail | None:
+        mail = self._create_account(email, password, Role.ADMIN)
+        if mail is not None:
+            audit("admin_bootstrap_created")
+        return mail
+
+    def _create_account(self, email: str, password: str, role: Role) -> AuthEmail | None:
         # Duplicate and new submissions both pay the password hashing cost.
         password_hash = hash_password(password)
         with self.sessions.begin() as db:
             user_id = db.scalar(
                 insert(User)
-                .values(email=email, password_hash=password_hash, role=Role.USER)
+                .values(email=email, password_hash=password_hash, role=role)
                 .on_conflict_do_nothing(index_elements=[User.email])
                 .returning(User.id)
             )
             mail = self._issue_email(db, user_id, email, Purpose.VERIFY) if user_id else None
-        audit("registration_requested")
         return mail
 
     def request_email(self, email: str, purpose: Purpose) -> AuthEmail | None:

@@ -1,5 +1,7 @@
 import os
+from queue import Queue
 import secrets
+import socket
 from uuid import uuid4
 
 import pytest
@@ -65,3 +67,40 @@ def auth_service(auth_settings, postgres_database, migrate):
         yield AuthService(auth_settings, engine)
     finally:
         engine.dispose()
+
+
+@pytest.fixture
+def smtp_capture():
+    from aiosmtpd.controller import Controller
+
+    messages = Queue()
+
+    class Capture:
+        async def handle_DATA(self, server, session, envelope):
+            messages.put((envelope.rcpt_tos, envelope.content))
+            return "250 Captured"
+
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        port = listener.getsockname()[1]
+    controller = Controller(Capture(), hostname="127.0.0.1", port=port)
+    controller.start()
+    try:
+        yield port, messages
+    finally:
+        controller.stop()
+
+
+@pytest.fixture
+def api_settings(postgres_database, migrate, auth_settings, smtp_capture):
+    from pydantic import SecretStr
+
+    engine = auth_engine(postgres_database)
+    try:
+        migrate(engine)
+    finally:
+        engine.dispose()
+    return auth_settings.model_copy(update={
+        "AUTH_DATABASE_URL": SecretStr(postgres_database),
+        "AUTH_SMTP_PORT": smtp_capture[0],
+    })
