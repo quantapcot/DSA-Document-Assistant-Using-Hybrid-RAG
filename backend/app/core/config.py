@@ -40,6 +40,9 @@ class Settings(BaseSettings):
     SESSION_CLEANUP_SECONDS: int = Field(300, gt=0)
     SESSION_RUNTIME_DIR: Path = _BACKEND_DIR.parent / "data" / "runtime"
     EXPORT_DEBUG_CHUNKS: bool = False
+    CHUNKING_STRATEGY: str = "recursive"  # "recursive" | "token_aware"
+    CHUNK_MAX_TOKENS: int = Field(112, ge=32, le=512)
+    CHUNK_OVERLAP_TOKENS: int = Field(20, ge=0, le=128)
 
     @property
     def upload_dir(self) -> Path:

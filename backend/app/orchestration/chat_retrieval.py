@@ -81,17 +81,40 @@ def _matches_body(text, target):
     return target.name == "Graph" and bool(re.search(r"\bdothi\w*\b", text))
 
 
+_SEMANTIC_SYNONYMS: dict[str, tuple[str, ...]] = {
+    "Dynamic Array": ("table doubling", "amortized", "resizing", "shrink", "doubling", "capacity", "realloc"),
+    "Hash Table": ("hash function", "collision", "bucket", "load factor", "chaining", "probing"),
+    "AVL": ("balance factor", "rotation", "self balancing", "he so can bang", "phep xoay"),
+    "Amortized Analysis": ("aggregate method", "accounting method", "potential method", "table doubling"),
+}
+
+
 def _anchors(item: dict, target: SearchTarget, plan: ChatQueryPlan) -> bool:
     raw = item.get("text", "")
     body = match_text(raw)
-    if len(body.split()) < 7 or not _matches_body(body, target):
+    if len(body.split()) < 7:
         return False
+    # A contents page can name algorithms without teaching either one.
+    if _TOC.match(body) and not _FACT.search(body):
+        return False
+    lexical_ok = _matches_body(body, target)
+    if not lexical_ok:
+        # Conditional semantic evidence for paraphrased queries on known concepts ONLY:
+        # requires high reranker confidence + substantive domain synonyms, and NEVER bypasses
+        # Binary Search vs BST guard or unregistered specific entities (e.g. Ukkonen / Suffix Tree).
+        score = evidence_score(item)
+        syns = _SEMANTIC_SYNONYMS.get(target.name, ())
+        if not (
+            target.alternate
+            and syns
+            and score is not None
+            and score >= 0.70
+            and sum(1 for s in syns if f" {s} " in f" {body} ") >= 2
+        ):
+            return False
     if target.name == "Graph" and not _GRAPH_CONTEXT.search(body):
         return False
     if plan.complexity and not (_COMPLEXITY.search(body) or _COMPLEXITY.search(raw) or _FACT.search(body)):
-        return False
-    # A contents page can name both algorithms without teaching either one.
-    if _TOC.match(body) and not _FACT.search(body):
         return False
     return True
 
@@ -142,20 +165,44 @@ def _key(item):
     return item.get("chunk_id") or (item["filename"], item.get("page"), match_text(item["text"]))
 
 
-def _pack(groups):
-    selected, seen_ids, seen_text = [], set(), set()
+def _near_duplicate(norm_text: str, seen_word_sets: list[set[str]], threshold: float = 0.80) -> bool:
+    words = set(norm_text.split())
+    if len(words) < 6:
+        return False
+    for prev in seen_word_sets:
+        if not prev:
+            continue
+        inter = len(words & prev)
+        smaller = min(len(words), len(prev))
+        if smaller > 0 and (inter / smaller) >= threshold:
+            return True
+    return False
+
+
+def _pack(groups, *, max_context_tokens: int | None = None, max_passages: int = MAX_EVIDENCES):
+    """Pack multi-concept evidence with duplicate/overlap removal and optional token-budget awareness."""
+    from app.generation.provider_budget import _count_text_tokens
+
+    selected, seen_ids, seen_text, seen_word_sets = [], set(), set(), []
+    tokens_used = 0
+    limit_passages = max(max_passages, 10) if max_context_tokens is not None else max_passages
     for rank in range(max(map(len, groups.values()), default=0)):
         for candidates in groups.values():
             if rank >= len(candidates):
                 continue
             item = candidates[rank]
             identifier, text = _key(item), match_text(item["text"])
-            if identifier in seen_ids or text in seen_text:
+            if identifier in seen_ids or text in seen_text or _near_duplicate(text, seen_word_sets):
+                continue
+            item_tokens = _count_text_tokens(str(item.get("text") or "")) + 24
+            if max_context_tokens is not None and selected and (tokens_used + item_tokens > max_context_tokens):
                 continue
             selected.append(item)
             seen_ids.add(identifier)
             seen_text.add(text)
-            if len(selected) == MAX_EVIDENCES:
+            seen_word_sets.append(set(text.split()))
+            tokens_used += item_tokens
+            if len(selected) >= limit_passages:
                 return selected
     return selected
 
@@ -175,6 +222,7 @@ async def retrieve_chat_evidence(plan: ChatQueryPlan, retrieve, workspace, corpu
         hits, method = await retrieve(query)
         trace["initial_hits"] += len(hits)
         accepted = []
+        semantic_supplements = []
         for hit in hits:
             if hit.get("workspace_id", workspace) != workspace or hit.get("corpus_id", corpus) != corpus:
                 trace["scope_rejected"] += 1
@@ -188,12 +236,27 @@ async def retrieve_chat_evidence(plan: ChatQueryPlan, retrieve, workspace, corpu
                 continue
             if not _anchors(hit, target, plan):
                 trace["anchor_rejected"] += 1
+                # Retain high-confidence cross-encoder semantic hits for paraphrases/follow-ups
+                # ONLY when the target already has at least one anchored hit and the candidate
+                # is a non-TOC DSA passage (never admits irrelevant noise or absent/off-topic targets).
+                if (
+                    plan.intent != "comparison"
+                    and method == "hybrid_rerank"
+                    and len(match_text(plan.query).split()) >= 10
+                    and (score := evidence_score(hit)) is not None
+                    and score >= 0.70
+                    and not _TOC.search(match_text(hit["text"]))
+                    and bool(concept_targets(hit["text"]))
+                ):
+                    semantic_supplements.append({**hit, "retrieval_method": method})
                 continue
             had_anchors = True
             if _confirmed(hit, target, plan, method):
                 accepted.append({**hit, "retrieval_method": method})
             else:
                 trace["score_rejected"] += 1
+        if accepted and len(accepted) < 3 and semantic_supplements:
+            accepted.extend(semantic_supplements[: 3 - len(accepted)])
         return accepted
 
     for target in plan.targets:

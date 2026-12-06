@@ -233,6 +233,9 @@ def concept_targets(text: str) -> tuple[SearchTarget, ...]:
     for st in specific_unregistered:
         targets.setdefault(st.name, st)
     for _, _, alias in sorted(selected):
+        # Guard against Vietnamese diacritic collision: "đó thì" != "đồ thị" (Graph)
+        if alias == "do thi" and re.search(r"\bđó\s+thì\b", text, re.I) and not re.search(r"\bđồ\s*thị\b|\bgraphs?\b", text, re.I):
+            continue
         canonical = _ALIAS_BY_TERM[alias][0]
         if canonical in shadowed_generics:
             continue

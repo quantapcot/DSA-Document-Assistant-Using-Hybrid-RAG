@@ -19,7 +19,9 @@ from app.retrieval.hybrid_search import RetrievalEngine
 from app.retrieval.vector_store import scope_filter
 from app.schemas.contracts import Citation
 from .chat_retrieval import ChatEvidence, retrieve_chat_evidence
+from .concept_inventory import build_study_topics
 from .intent_router import plan_chat_query
+from .query_rewriter import resolve_conversational_query
 from .study_evidence import curriculum_inventory, diverse_evidence, quiz_topic_filter
 from .study_sessions import resolve_scope
 
@@ -72,7 +74,12 @@ async def retrieve_for_study(body, request):
     if not query:
         raise HTTPException(400, "Câu hỏi hoặc chủ đề không được để trống.")
     engine, workspace, corpus = _study_scope(body, request)
-    plan = plan_chat_query(query)
+    history = getattr(body, "history", None) or []
+    rewrite = resolve_conversational_query(query, history)
+    plan = plan_chat_query(rewrite.retrieval_query)
+    if rewrite.triggered:
+        # Keep the student's original question for generation while using resolved targets for retrieval
+        plan = replace(plan, query=rewrite.retrieval_query)
 
     async def retrieve(search):
         return await execute_retrieval(engine, search, workspace_id=workspace, corpus_id=corpus)
@@ -115,6 +122,19 @@ async def retrieve_for_quiz(body, request):
     except Exception:
         logger.exception("Study evidence gathering failed")
         raise HTTPException(500, "Lỗi truy xuất tài liệu.") from None
+
+
+async def resolve_quiz_concepts(body, request) -> list[str]:
+    """Read supported concept names from the shared Concept Inventory for quiz blueprinting."""
+    try:
+        engine, workspace, corpus = _study_scope(body, request)
+        resp = await run_in_threadpool(
+            build_study_topics, engine, workspace, corpus, topic_filter=body.topic,
+        )
+        return [r.name for r in resp.topics if r.evidence_status == "supported"]
+    except Exception:
+        logger.debug("Shared concept inventory unavailable for quiz topic=%r; falling back to evidence extraction", body.topic)
+        return []
 
 
 async def inventory_for_roadmap(body, request):

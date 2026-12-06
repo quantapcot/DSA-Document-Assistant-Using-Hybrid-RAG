@@ -7,6 +7,22 @@ import requests
 BACKEND_URL = os.getenv("BACKEND_URL", "http://127.0.0.1:8000").rstrip("/")
 _STUDY_TIMEOUTS = {"chat": 90, "quiz": 240, "revision": 240}
 _HTTP_TIMEOUT_MARGIN = 10
+MAX_HISTORY_MESSAGES = 6
+
+
+def build_bounded_history(messages: list[dict[str, Any]] | None, max_messages: int = MAX_HISTORY_MESSAGES) -> list[dict[str, str]]:
+    """Return bounded, sanitized chat history turns for POST /api/chat."""
+    if not messages:
+        return []
+    cleaned: list[dict[str, str]] = []
+    for item in messages:
+        if not isinstance(item, dict) or item.get("error"):
+            continue
+        role = item.get("role")
+        content = str(item.get("content") or "").strip()
+        if role in ("user", "assistant") and content:
+            cleaned.append({"role": role, "content": content[:500]})
+    return cleaned[-max_messages:]
 _GENERATION_MESSAGES = {
     "timeout": "LLM vượt thời gian xử lý cho phép.",
     "quota_exceeded": "LLM đã hết hạn mức sử dụng.",
@@ -87,9 +103,14 @@ def ask_question(
     query: str,
     workspace_id: str | None = None,
     corpus_id: str | None = None,
-    *, token=None,
+    *,
+    history: list[dict[str, str]] | None = None,
+    token=None,
 ) -> tuple[bool, dict[str, Any]]:
-    return _study_request("chat", {"query": query}, workspace_id, corpus_id, token)
+    payload: dict[str, Any] = {"query": query}
+    if history:
+        payload["history"] = build_bounded_history(history)
+    return _study_request("chat", payload, workspace_id, corpus_id, token)
 
 
 def create_quiz(topic, num_questions=5, workspace_id=None, corpus_id=None, *, token=None):
@@ -100,9 +121,16 @@ def create_roadmap(topic, workspace_id=None, corpus_id=None, *, token=None):
     return _study_request("roadmap", {"topic": topic}, workspace_id, corpus_id, token)
 
 
+def get_study_topics(topic: str | None = None, workspace_id=None, corpus_id=None, *, token=None):
+    payload: dict[str, Any] = {}
+    if topic and topic.strip():
+        payload["topic"] = topic.strip()
+    return _study_request("study-topics", payload, workspace_id, corpus_id, token)
+
+
 def _study_request(endpoint, payload, workspace_id, corpus_id, token):
     try:
-        task = "revision" if endpoint == "roadmap" else endpoint
+        task = "revision" if endpoint in ("roadmap", "study-topics") else endpoint
         response = requests.post(
             f"{BACKEND_URL}/api/{endpoint}",
             json={**payload, **_scope(workspace_id, corpus_id, token)},

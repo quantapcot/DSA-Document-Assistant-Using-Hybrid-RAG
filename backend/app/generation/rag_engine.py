@@ -106,10 +106,19 @@ def build_chat_response(query, evidences, intent="qa", *, method_used="hybrid_re
         note = _coverage_note(coverage) if intent == "comparison" and not coverage.workspace_empty else ""
         return RAGResponse(query=query, answer="\n\n".join(filter(None, (reason, note))),
                            confidence_score=0.0, generation_mode="abstained")
-    evidence = evidences[:MAX_EVIDENCES]
+    evidence = evidences[:max(MAX_EVIDENCES, 10)] if coverage is not None else evidences[:MAX_EVIDENCES]
     context = format_evidence_for_prompt(evidence)
     instructions = get_system_prompt(intent) + f" Nếu ngữ cảnh hoàn toàn thiếu, chỉ trả lời: {NO_EVIDENCE_MESSAGE}"
     instructions += " " + _CHAT_GUIDANCE.get(intent, "")
+    # Noise-aware critical grounding instruction inspired by RAGChecker Fig. 9 (Ru et al., NeurIPS 2024)
+    instructions += (
+        " Đánh giá phản biện từng đoạn ngữ cảnh: chỉ sử dụng thông tin trực tiếp trả lời câu hỏi, "
+        "bỏ qua chi tiết nhiễu hoặc lạc đề ngay cả khi nằm trong đoạn liên quan. "
+        "Khi tài liệu nêu rõ điều kiện áp dụng của một thuật toán (ví dụ: điều kiện về đầu vào, "
+        "trọng số hoặc thứ tự dữ liệu) và câu hỏi hỏi về trường hợp vi phạm điều kiện đó, "
+        "hãy trích dẫn chính xác điều kiện trong tài liệu và giải thích rõ rằng tài liệu không đảm bảo "
+        "tính đúng đắn khi vi phạm điều kiện (phân biệt rõ giữa 'không có đảm bảo đúng' với khẳng định 'luôn sai trong mọi trường hợp')."
+    )
     if coverage:
         context += "\n\nNhãn nguồn theo đối tượng đã xác định: " + json.dumps(coverage.covered, ensure_ascii=False)
         instructions += (
@@ -126,8 +135,11 @@ def build_chat_response(query, evidences, intent="qa", *, method_used="hybrid_re
         answer, error_code = "", error.code
     model_abstained = answer.strip("* _\n").casefold() == NO_EVIDENCE_MESSAGE.casefold()
     partial = coverage and bool(coverage.missing or coverage.unsearched or coverage.missing_facets)
-    if model_abstained and not partial:
-        return RAGResponse(query=query, answer=ABSTENTION_RESPONSE,
+    missing_primary_subject = bool(coverage and coverage.missing and intent != "comparison")
+    if model_abstained and (not partial or missing_primary_subject):
+        note = _coverage_note(coverage) if missing_primary_subject else ""
+        abstain_text = "\n\n".join(filter(None, (ABSTENTION_RESPONSE, note)))
+        return RAGResponse(query=query, answer=abstain_text,
                            confidence_score=0.0, generation_mode="abstained")
     labels = cited_labels(answer, len(evidence))
     invalid_citations = has_invalid_citations(answer, len(evidence))

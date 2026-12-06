@@ -11,6 +11,7 @@ from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 
 from app.core.config import settings
+from app.orchestration.concept_inventory import invalidate_concept_cache
 from app.orchestration.ingestion_flow import InvalidDocumentError, process_and_index_document, upload_document_id
 from app.orchestration.study_sessions import SESSION_CORPUS, resolve_scope
 from app.retrieval.indexing import scope_mutation_lock
@@ -136,6 +137,7 @@ def _save_and_index(content, filename, suffix, client, config, corpus_id, worksp
                     old_path.unlink(missing_ok=True)
                 except OSError:
                     logger.exception("Could not remove previous upload %s", old_path.name)
+        invalidate_concept_cache(workspace_id, corpus_id)
     return {**result, "status": "success", "stored_as": path.name,
             "size_kb": round(len(content) / 1024, 2), "replaced": bool(previous)}
 
