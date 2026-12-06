@@ -142,3 +142,91 @@ def chunk_text(
 
     return result
 
+
+def _default_word_subword_count(text: str) -> int:
+    """Fast deterministic subword-aligned counter when HF tokenizer is not injected."""
+    from app.generation.provider_budget import _count_text_tokens
+    return _count_text_tokens(text)
+
+
+def chunk_text_token_aware(
+    clean_text: str,
+    *,
+    max_tokens: int = 112,
+    overlap_tokens: int = 20,
+    min_tokens: int = 12,
+    token_counter=None,
+) -> list[dict[str, str | None]]:
+    """Token-aware chunker bounded to embedding max_length (e.g., MiniLM 128 tokens).
+
+    Preserves paragraph/sentence/word boundaries and nearest section headings while
+    keeping embedding truncation rate <= 10% (target: ~0%) without excessive overlap.
+    """
+    if not clean_text or not clean_text.strip():
+        return []
+    count_fn = token_counter or _default_word_subword_count
+    # Split into paragraphs -> sentences -> words so we never cut mid-word
+    units: list[str] = []
+    for para in re.split(r"\n{2,}", clean_text.strip()):
+        para = para.strip()
+        if not para:
+            continue
+        if count_fn(para) <= max_tokens:
+            units.append(para)
+            continue
+        for sent in re.split(r"(?<=[.!?])\s+|\n+", para):
+            sent = sent.strip()
+            if not sent:
+                continue
+            if count_fn(sent) <= max_tokens:
+                units.append(sent)
+            else:
+                words = sent.split()
+                buf: list[str] = []
+                for w in words:
+                    cand = " ".join((*buf, w))
+                    if buf and count_fn(cand) > max_tokens:
+                        units.append(" ".join(buf))
+                        buf = [w]
+                    else:
+                        buf.append(w)
+                if buf:
+                    units.append(" ".join(buf))
+
+    raw_chunks: list[str] = []
+    current: list[str] = []
+    for unit in units:
+        cand = "\n".join((*current, unit)) if current else unit
+        if current and count_fn(cand) > max_tokens:
+            raw_chunks.append("\n".join(current).strip())
+            # Build bounded token overlap from trailing words of previous chunk
+            if overlap_tokens > 0:
+                prev_words = raw_chunks[-1].split()
+                tail: list[str] = []
+                for w in reversed(prev_words):
+                    if count_fn(" ".join(reversed((*tail, w)))) > overlap_tokens:
+                        break
+                    tail.append(w)
+                tail_str = " ".join(reversed(tail))
+                if tail_str and count_fn(f"{tail_str}\n{unit}") <= max_tokens:
+                    current = [tail_str, unit]
+                else:
+                    current = [unit]
+            else:
+                current = [unit]
+        else:
+            current.append(unit)
+    if current:
+        raw_chunks.append("\n".join(current).strip())
+
+    result: list[dict[str, str | None]] = []
+    last_section: str | None = None
+    for item in raw_chunks:
+        detected = _extract_section_from_heading(item)
+        if detected:
+            last_section = detected
+        if count_fn(item) < min_tokens and len(raw_chunks) > 1:
+            continue
+        result.append({"text": item, "section": last_section})
+    return result
+

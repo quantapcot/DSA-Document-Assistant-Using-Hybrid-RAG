@@ -215,17 +215,59 @@ def _is_git_ancestor(root: Path, ancestor: str, descendant: str = "HEAD") -> boo
     return res.returncode == 0
 
 
-def verify_inputs_and_integrity(root: Path) -> dict[str, Any]:
-    """Verify Git baseline (Stage 04 checkpoint or descendant), frozen inputs, 59 Stage 04 artifacts, and backups."""
-    from evaluation.path_resolver import resolve_path, resolve_stage04_file, verify_relocation_manifest
+def _resolve_main_ref(root: Path) -> tuple[str | None, str | None]:
+    """Resolve local main branch or fall back to origin/main on downstream checkouts."""
+    for ref in ("main", "origin/main"):
+        res = subprocess.run(
+            ["git", "rev-parse", ref],
+            cwd=str(root),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if res.returncode == 0:
+            return ref, res.stdout.strip()
+    return None, None
 
+
+def verify_inputs_and_integrity(
+    root: Path,
+    *,
+    mode: str | None = None,
+) -> dict[str, Any]:
+    """Verify Git baseline (Stage 04 checkpoint or descendant), frozen inputs, 59 Stage 04 artifacts, and backups.
+
+    Supports two explicit modes:
+    - historical_snapshot: strict original checks (exact branch, exact main, raw SHA-256, 59 local files, 5 local backups).
+    - downstream_checkout: Git ancestry provenance (Stage 04 & Stage 05 baseline ancestors),
+      CRLF-safe verification for supported text files only, strict binary hashes,
+      and documented versioned exceptions for the 7 untracked historical files & 5 local backups.
+    """
+    from evaluation.path_resolver import (
+        DOWNSTREAM_UNAVAILABLE_HISTORICAL_ARTIFACTS,
+        resolve_path,
+        resolve_stage04_file,
+        resolve_validation_mode,
+        verify_file_sha256,
+        verify_relocation_manifest,
+    )
+
+    active_mode = resolve_validation_mode(root, mode)  # type: ignore[arg-type]
     branch = _run_git(root, "branch", "--show-current")
     head = _run_git(root, "rev-parse", "HEAD")
-    main_sha = _run_git(root, "rev-parse", "main")
+    main_ref, main_sha = _resolve_main_ref(root)
     stage04_ancestor_ok = _is_git_ancestor(root, EXPECTED_HEAD, "HEAD")
+    main_baseline_ancestor_ok = (
+        main_sha is not None and _is_git_ancestor(root, EXPECTED_MAIN, main_sha)
+    )
+
+    unavailable_stage04_rels = {
+        info["stage04_rel"] for info in DOWNSTREAM_UNAVAILABLE_HISTORICAL_ARTIFACTS.values()
+    }
 
     stage04_dir = root / "evaluation" / "artifacts" / "stage04"
     reloc_manifest_path = root / "evaluation" / "manifests" / "relocation_manifest.json"
+    unavailable_stage04_documented: list[str] = []
     if stage04_dir.exists() and any(stage04_dir.rglob("*")):
         all_stage04_files = sorted(
             p.relative_to(stage04_dir).as_posix()
@@ -241,13 +283,24 @@ def verify_inputs_and_integrity(root: Path) -> dict[str, Any]:
             if e["old_path"].startswith("evaluation/artifacts/stage04/")
             and (root / e["new_path"]).is_file()
         )
-        reloc_ok = verify_relocation_manifest(root)["ok"]
+        if active_mode == "downstream_checkout":
+            unavailable_stage04_documented = sorted(
+                e["old_path"].removeprefix("evaluation/artifacts/stage04/")
+                for e in rdata.get("relocated_files", [])
+                if e["old_path"].startswith("evaluation/artifacts/stage04/")
+                and not (root / e["new_path"]).is_file()
+                and e["new_path"] in DOWNSTREAM_UNAVAILABLE_HISTORICAL_ARTIFACTS
+            )
+        reloc_ok = verify_relocation_manifest(root, mode=active_mode)["ok"]
     else:
         all_stage04_files = []
         reloc_ok = False
 
     missing_required = [
-        rel for rel in REQUIRED_STAGE04_FILES if not resolve_stage04_file(root, rel).is_file()
+        rel
+        for rel in REQUIRED_STAGE04_FILES
+        if not resolve_stage04_file(root, rel).is_file()
+        and not (active_mode == "downstream_checkout" and rel in unavailable_stage04_rels)
     ]
 
     # Verify frozen corpus checksums against Stage 04 manifest
@@ -255,13 +308,28 @@ def verify_inputs_and_integrity(root: Path) -> dict[str, Any]:
     frozen_checks: dict[str, dict[str, Any]] = {}
     for rel, expected in EXPECTED_FROZEN_SHA256.items():
         p = root / rel
-        actual = sha256_file(p) if p.is_file() else None
-        frozen_checks[rel] = {
-            "exists": p.is_file(),
-            "sha256": actual,
-            "expected_sha256": expected,
-            "matches": (actual == expected) if expected is not None else p.is_file(),
-        }
+        if p.is_file() and expected is not None:
+            v = verify_file_sha256(
+                p,
+                expected,
+                allow_crlf_text_fallback=(active_mode == "downstream_checkout"),
+            )
+            frozen_checks[rel] = {
+                "exists": True,
+                "sha256": v["actual_sha256"],
+                "expected_sha256": expected,
+                "eol_normalized": v["eol_normalized"],
+                "matches": v["matches"],
+            }
+        else:
+            actual = sha256_file(p) if p.is_file() else None
+            frozen_checks[rel] = {
+                "exists": p.is_file(),
+                "sha256": actual,
+                "expected_sha256": expected,
+                "eol_normalized": False,
+                "matches": (actual == expected) if expected is not None else p.is_file(),
+            }
 
     # Verify Stage 02/03 manifests exist
     ref_manifests = [
@@ -272,7 +340,8 @@ def verify_inputs_and_integrity(root: Path) -> dict[str, Any]:
     ]
     ref_manifest_status = {m: (root / m).is_file() for m in ref_manifests}
 
-    # Verify Stage 04 local backups
+    # Verify Stage 04 local backups (required in historical_snapshot; transparently documented as
+    # not_tracked_in_git in downstream_checkout)
     backup_manifest_path = root / "data" / "runtime" / "eval_stage04_backups" / "backup_checksums.json"
     backup_checks: dict[str, Any] = {}
     if backup_manifest_path.is_file():
@@ -290,40 +359,62 @@ def verify_inputs_and_integrity(root: Path) -> dict[str, Any]:
                 "original_matches": o_sha == info["sha256"],
             }
 
+    if active_mode == "historical_snapshot":
+        git_ok = (
+            branch == EXPECTED_BRANCH
+            and stage04_ancestor_ok
+            and main_ref == "main"
+            and main_sha == EXPECTED_MAIN
+        )
+        stage04_count_ok = len(all_stage04_files) == 59
+        backups_ok = (
+            len(backup_checks) == 5
+            and all(v["backup_matches"] and v["original_matches"] for v in backup_checks.values())
+        )
+        local_backups_status = "verified_present" if backups_ok else "missing_or_mismatch"
+    else:
+        git_ok = stage04_ancestor_ok and main_baseline_ancestor_ok
+        stage04_count_ok = (len(all_stage04_files) + len(unavailable_stage04_documented)) == 59
+        backups_ok = True
+        local_backups_status = (
+            "verified_present"
+            if len(backup_checks) == 5 and all(v["backup_matches"] and v["original_matches"] for v in backup_checks.values())
+            else "not_tracked_in_git_5_backups_unavailable"
+        )
+
     all_ok = (
-        branch == EXPECTED_BRANCH
-        and stage04_ancestor_ok
-        and main_sha == EXPECTED_MAIN
+        git_ok
         and reloc_ok
         and len(missing_required) == 0
-        and len(all_stage04_files) == 59
+        and stage04_count_ok
         and all(v["matches"] for v in frozen_checks.values())
         and all(ref_manifest_status.values())
-        and len(backup_checks) == 5
-        and all(v["backup_matches"] and v["original_matches"] for v in backup_checks.values())
+        and backups_ok
     )
 
     return {
         "all_verified": all_ok,
+        "validation_mode": active_mode,
         "git": {
             "branch": branch,
             "expected_branch": EXPECTED_BRANCH,
             "head": head,
             "expected_stage04_checkpoint": EXPECTED_HEAD,
             "stage04_ancestor_ok": stage04_ancestor_ok,
+            "main_ref": main_ref,
             "main": main_sha,
             "expected_main": EXPECTED_MAIN,
-            "matches_baseline": (
-                branch == EXPECTED_BRANCH
-                and stage04_ancestor_ok
-                and main_sha == EXPECTED_MAIN
-            ),
+            "main_baseline_ancestor_ok": main_baseline_ancestor_ok,
+            "matches_baseline": git_ok,
         },
         "stage04_file_count": len(all_stage04_files),
+        "stage04_accounted_count": len(all_stage04_files) + len(unavailable_stage04_documented),
+        "unavailable_untracked_stage04_files": unavailable_stage04_documented,
         "missing_required_stage04_files": missing_required,
         "frozen_checksums": frozen_checks,
         "reference_manifests": ref_manifest_status,
         "local_backups": backup_checks,
+        "local_backups_status": local_backups_status,
         "stage04_ac_reconciliation": STAGE04_AC_RECONCILIATION,
         "stage04_run_id": manifest.get("run_id"),
     }

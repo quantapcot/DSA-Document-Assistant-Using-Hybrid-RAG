@@ -83,7 +83,7 @@ def _draft_batch(topic, batch, passages):
         )
         return generate_study_json(
             topic, evidence, instructions, task="revision", stage="roadmap.draft",
-            max_tokens=900 + 240 * len(group), row_model=RoadmapDraft, temperature=temperature,
+            max_tokens=min(2000, 600 + 220 * len(group)), row_model=RoadmapDraft, temperature=temperature,
         )
 
     return _request_rows(batch, request, "roadmap.draft", lambda entry: entry.id)
@@ -132,7 +132,7 @@ def _review_drafts(topic, drafts, batch, passages):
         )
         return generate_study_json(
             topic, evidence, instructions, task="revision", stage="roadmap.review",
-            max_tokens=500 + 120 * len(group), row_model=RoadmapReview, temperature=temperature,
+            max_tokens=min(900, 300 + 100 * len(group)), row_model=RoadmapReview, temperature=temperature,
         )
 
     raw_reviews, error_code = _request_rows(list(drafts.values()), request, "roadmap.review", lambda draft: draft.topic_id)

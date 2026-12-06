@@ -62,7 +62,7 @@ def test_d01_d02_missing_complexity_facet_is_reported_on_what_is_query():
     plan = plan_chat_query("What is the time complexity of Quick Sort?")
     ev = asyncio.run(retrieve_chat_evidence(plan, retrieve, "w1", "c1"))
     assert ev.covered == {"Quick Sort": (1,)}
-    assert ev.missing_facets == ("độ phức tạp của Quick Sort",)
+    assert ev.missing_facets == ("độ phức tạp của Quick Sort (thời gian)",)
 
 
 # ── D-03: Generalization beyond initial alias table ──────────────────────────

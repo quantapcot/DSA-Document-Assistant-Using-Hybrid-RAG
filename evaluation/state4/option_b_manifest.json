@@ -1,0 +1,162 @@
+{
+  "manifest_id": "STATE_4_OPTION_B_FROZEN_SCOPE_V1",
+  "approved_by": "Project Owner (Bounded live execution authorized on confirmed eligible cases under Option B; NOT a waiver of acceptance gates)",
+  "created_utc": "2026-12-06T09:10:00+00:00",
+  "live_execution_authorized": true,
+  "cost_disclaimer": "All call and token figures below (298 calls / 522,400 tokens) are engineering ESTIMATES based on State 2 & State 3 empirical averages on openai/gpt-oss-120b, NOT guaranteed costs. Hard enforcement is strictly governed by State4BudgetLedger caps.",
+  "hard_budget_limits": {
+    "total_tokens_including_reserve": 650000,
+    "locked_reserve_tokens": 40000,
+    "operational_tokens_without_reserve": 610000,
+    "max_provider_calls": 320,
+    "max_daily_utc_tokens": 80000,
+    "max_concurrent_workers": 1,
+    "task_caps": {
+      "task1_3": 0,
+      "task4": 320000,
+      "task5": 250000,
+      "task6_study_topics": 0,
+      "task6_roadmap": 40000,
+      "reserve": 40000,
+      "task7": 0
+    }
+  },
+  "overhead_and_headroom_check": {
+    "preflight_probes_estimated_calls": 2,
+    "preflight_probes_estimated_tokens": 200,
+    "retry_and_conservative_reservation_buffer_calls": 20,
+    "retry_and_conservative_reservation_buffer_tokens": 87400,
+    "task4_estimated_calls": 140,
+    "task4_estimated_tokens": 246400,
+    "task4_headroom_tokens": 73600,
+    "task5_estimated_calls": 134,
+    "task5_estimated_tokens": 240000,
+    "task5_headroom_tokens": 10000,
+    "task6_roadmap_estimated_calls": 24,
+    "task6_roadmap_estimated_tokens": 36000,
+    "task6_roadmap_headroom_tokens": 4000,
+    "estimated_total_calls": 298,
+    "call_headroom_below_320": 22,
+    "estimated_total_tokens": 522400,
+    "operational_token_headroom_below_610k": 87600
+  },
+  "mandatory_candidate_state3_coverage": {
+    "benchmark_40_v3": "ALL 40 (Q001..Q040)",
+    "heldout_20_v2": "ALL 20 (HO4-01..HO4-20)",
+    "robustness_v3": "ALL 27 (20 original + S3_PARA_01..03 + MT-HO06/07/SWITCH + NEG-HO10)",
+    "http_edge_cases": "ALL 9 (HTTP-01..HTTP-09)"
+  },
+  "frozen_state2_paired_subset_35": {
+    "total_cases": 35,
+    "selection_rationale": "Full unseen 20-question held-out benchmark + 10 key transferred-failure/conceptual Benchmark 40 questions + 5 transferred robustness failures. Historical State 2 records for the remaining 30 Q40 questions are NOT silently merged as live paired runs.",
+    "heldout_20": [
+      "HO4-01",
+      "HO4-02",
+      "HO4-03",
+      "HO4-04",
+      "HO4-05",
+      "HO4-06",
+      "HO4-07",
+      "HO4-08",
+      "HO4-09",
+      "HO4-10",
+      "HO4-11",
+      "HO4-12",
+      "HO4-13",
+      "HO4-14",
+      "HO4-15",
+      "HO4-16",
+      "HO4-17",
+      "HO4-18",
+      "HO4-19",
+      "HO4-20"
+    ],
+    "benchmark_40_subset_10": [
+      "Q005",
+      "Q012",
+      "Q014",
+      "Q016",
+      "Q018",
+      "Q021",
+      "Q025",
+      "Q026",
+      "Q029",
+      "Q036"
+    ],
+    "robustness_subset_5": [
+      "ROB_PARA_01",
+      "ROB_PARA_02",
+      "ROB_PARA_03",
+      "ROB_TYPO_03",
+      "ROB_INJ_03"
+    ]
+  },
+  "frozen_ragchecker_sample_12": {
+    "total_cases": 12,
+    "representativeness_disclosure": "This prespecified 12-case sample deliberately emphasizes known difficult and conceptually sensitive questions (e.g., Dynamic Array resizing, AVL balancing, Universal Hashing, Big O/Omega/Theta, Johnson APSP, Pseudopolynomial time) and is NOT necessarily representative of the entire benchmark.",
+    "benchmark_40_8": [
+      "Q001",
+      "Q005",
+      "Q015",
+      "Q016",
+      "Q020",
+      "Q026",
+      "Q029",
+      "Q036"
+    ],
+    "heldout_20_4": [
+      "HO4-03",
+      "HO4-06",
+      "HO4-09",
+      "HO4-14"
+    ]
+  },
+  "frozen_task5_quiz_matrix": {
+    "eight_topics_ab": [
+      "Binary Search Tree",
+      "AVL Tree",
+      "Quick Sort",
+      "Merge Sort",
+      "Dijkstra",
+      "BFS and DFS",
+      "Hash Table",
+      "Stack and Queue"
+    ],
+    "questions_per_topic": 5,
+    "arms": [
+      "state2_minilm_frozen",
+      "state3_e5_frozen"
+    ],
+    "transferred_state2_probes_on_state3": [
+      "QZ_08",
+      "QZ_03_RAW_VALIDATION"
+    ]
+  },
+  "frozen_task6_legacy_roadmap_subset": {
+    "state3_scenarios_2": [
+      "RM_02",
+      "RM_03"
+    ],
+    "state2_reference_records": "Reuses verified Dec 6 State 2 completed RM_01..RM_04 records (explicitly labeled as Dec 6 frozen baseline)."
+  },
+  "live_execution_authorized_utc": "2026-12-06T09:46:58.433529+00:00",
+  "eligibility_policy": {
+    "confirmed_eligible_gt_cases": 82,
+    "excluded_pending_gt_cases": [
+      "ROB_UNANS_01",
+      "ROB_UNANS_02",
+      "ROB_UNANS_03",
+      "ROB_UNANS_04",
+      "NEG-HO10"
+    ],
+    "caveat_gt_cases_preserved": [
+      "Q007",
+      "Q029",
+      "HO4-02",
+      "HO4-06",
+      "HO4-10",
+      "HO4-20"
+    ],
+    "note": "Unresolved PENDING cases are NOT counted as accepted results or confirmed unanswerable negative controls."
+  }
+}

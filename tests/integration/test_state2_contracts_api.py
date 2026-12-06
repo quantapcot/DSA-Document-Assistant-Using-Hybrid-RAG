@@ -25,7 +25,7 @@ def length_sdk(monkeypatch):
     )
     monkeypatch.setitem(sys.modules, "openai", SimpleNamespace(OpenAI=sdk))
     monkeypatch.setattr(llm_client, "settings", Settings(
-        _env_file=None, GROQ_API_KEY="mock-key", GROQ_REQUESTS_PER_MINUTE=60,
+        _env_file=None, GROQ_API_KEY="mock-key", GROQ_REQUESTS_PER_MINUTE=60, GROQ_TOKENS_PER_MINUTE=8000,
     ))
     return sdk
 
