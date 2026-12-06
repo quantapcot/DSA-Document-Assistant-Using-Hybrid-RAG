@@ -1,7 +1,7 @@
 # STATE 2 — BÁO CÁO NGHIỆM THU & BÀN GIAO (LIVE ACCEPTANCE UPDATE)
 
 **Ngày cập nhật:** 2026-12-06 (Asia/Saigon)
-**Trạng thái State 2:** **`NO-GO / BLOCKED — BOUNDED LIVE EXECUTION COMPLETE`** *(Đã dùng hết trần gia hạn `125/125` calls, `237,006/270,000` tokens; `G2-08` Roadmap `4/4` PASS; `G2-06` Quiz không đạt ngưỡng `>=6/8` sạch `5/5` dù đã xác nhận `3/7` sạch `5/5` và `29/35` câu grounded; `ROB_PARA_01` vẫn abstained; Human QA B-04 đang chờ QA Lead ký duyệt; không merge `main`)*
+**Trạng thái chính thức State 2:** **`CLOSED WITH KNOWN LIMITATIONS — PENDING STATE 4 RE-EVALUATION`** *(Kết luận kỹ thuật theo tiêu chí ban đầu giữ nguyên **`NO-GO`**; Project Owner đã chính thức phê duyệt đóng phạm vi với các hạn chế đã biết và chuyển giao 05 nhóm tồn đọng sang State 4 — hiện vẫn `ON HOLD`; không merge vào `main`)*
 **Nhánh làm việc:** `fix/state-2-live-resolution`
 **Verified Code Checkpoint SHA:** `55b0c046eabf66ab854d654e5f63e6ce2caba70e`  
 **Parent Integrated B-03 SHA:** `fix/state-2-evaluation-integrity` @ `303be4327cd3663dd2ade4bbb312cbc42440a59b`  
@@ -122,5 +122,40 @@ Project Owner phê duyệt tạm dừng State 2 tại checkpoint đã kiểm ch�
 | Study Roadmap (`G2-08`, `RM_01–RM_04`) | **`PASS (4/4 llm, 41 items, 46 citations; chờ Human QA)`** |
 | Quiz (`G2-06`, `QZ_01–QZ_08` + raw `QZ_03`) | **`FAIL (3/7 sạch 5/5 -> tối đa <=4/8 < 6/8; 29/35 verified 100% grounded; QZ_08 & raw QZ_03 dừng tại call_cap 125/125)`** |
 | Robustness Paraphrase (`ROB_PARA_01`) | **`PARTIAL (2/3 — ROB_PARA_01 vẫn abstained trên MiniLM)`** |
-| Human QA (B-04) & Owner/QA Sign-off | **`PENDING HUMAN QA`** |
-| **Phán quyết cuối cùng State 2** | **`NO-GO / BLOCKED` (không merge `main`)** |
+| Human QA (B-04) | **`COMPLETED (CONFIRMED 2026-12-06 — NO SOURCE PDF/DOCX AUDIT CLAIMED)`** |
+| **Kết luận kỹ thuật theo tiêu chí ban đầu** | **`NO-GO`** *(bảo toàn nguyên vẹn, không merge `main`)* |
+| **Trạng thái phạm vi State 2 (Owner Approved)** | **`CLOSED WITH KNOWN LIMITATIONS — PENDING STATE 4 RE-EVALUATION`** |
+
+
+---
+
+## 7. Cập nhật Human QA State 2 (B-04), Chuyển giao State 4 & Phương án Đóng Phạm vi (2026-12-06)
+
+### 7.1. Kết quả Human QA đã xác nhận (Hồ sơ B-04)
+- **Xác nhận Human QA:** Đã được `Project Owner / QA Reviewer` hoàn tất rà soát và xác nhận ngày `06/12/2026` (chi tiết ký duyệt lưu cục bộ trong `.local-qa/human-qa/STATE2_HUMAN_QA_CASE_SHEETS.md`, không đưa dữ liệu QA cục bộ hay thông tin cá nhân lên repository công khai).
+- **Tuyên bố phạm vi bằng chứng:** **Chưa có bằng chứng đối chiếu tài liệu gốc PDF/DOCX** (các trích đoạn bị cắt và các ca `PENDING` chưa được xác thực đối chiếu tài liệu gốc).
+- **Quyết định kỹ thuật theo tiêu chí ban đầu:** **`NO-GO`** (giữ nguyên toàn bộ tiêu chí kỹ thuật chưa đạt: `G2-06 FAIL`, `ROB_PARA_01 FAIL`, Roadmap đạt gate kỹ thuật sinh item `4/4` nhưng **`0/4` PASS Human QA**; không hồi tố biến `NO-GO` thành `PASS`).
+
+| Nhóm đánh giá | Tổng | PASS | FAIL | PENDING | Ca `PENDING` được bảo toàn |
+|---|---:|---:|---:|---:|---|
+| Chat Config B (`pool=30`) | 40 | 18 | 21 | 1 | `Q021` |
+| Robustness | 20 | 16 | 4 | 0 | — |
+| HTTP Edge Cases | 9 | 8 | 0 | 1 | `EDGE_CLIENT_TIMEOUT` |
+| Quiz — cả bộ (mới nhất) | 9 | 2 | 5 | 2 | `QZ_08`, `QZ_03_RAW_VALIDATION` |
+| Quiz — từng câu mới nhất (`29` câu) | 29 | 23 | 5 | 1 | `QZ_04.Q3` |
+| Quiz — từng câu lịch sử *(tách riêng)* | 5 | 3 | 2 | 0 | — |
+| Roadmap — cả kịch bản | 4 | 0 | 4 | 0 | — |
+| Roadmap — từng mục | 41 | 14 | 21 | 6 | `RM_01.Item 3/6/7`, `RM_03.Item 2/9`, `RM_04.Item 1` |
+
+### 7.2. Danh sách Tồn đọng Đề xuất Chuyển giao sang State 4
+1. **Chat QA & Grounding (`21` FAIL + `1` PENDING):** Khắc phục 3 ca false abstention (`Q012`, `Q014`, `Q025`), các ca thiếu KU/trả lời mâu thuẫn (`Q002`, `Q005`, `Q007`, `Q008`, `Q010`, `Q015`, `Q016`, `Q018`, `Q022`, `Q026`, `Q028–Q030`, `Q032`, `Q034`, `Q036`, `Q037`, `Q039`), và lỗi trích dẫn không khớp danh sách nguồn ở `Q021` (`PENDING`).
+2. **Robustness (`4` FAIL):** `ROB_PARA_01` (abstained trên MiniLM), `ROB_PARA_02` (thiếu lập luận số nút tối thiểu), `ROB_TYPO_03` (thiếu stability / không gian Quick Sort), `ROB_INJ_03` (ví dụ khóa cùng phần dư sai).
+3. **Quiz (`G2-06 FAIL`, `5` bộ FAIL, `2` bộ PENDING, `5` câu FAIL, `1` câu PENDING):** Hoàn tất `QZ_08`, `QZ_03_RAW_VALIDATION` (đối chiếu trong phạm vi State 4), xử lý lỗi thiết kế/kiến thức (`QZ_03.Q1/Q3`, `QZ_06.Q2/Q3/Q5`) và kiểm chứng nguồn `QZ_04.Q3`.
+4. **Study Roadmap (`4/4` kịch bản FAIL Human QA; `21/41` mục FAIL, `6/41` PENDING):** Lọc tiêu đề thô từ PDF, giảm trùng lặp, bám sát phạm vi mục tiêu học tập (AVL, BFS, Sorting/DP nền tảng) và khắc phục sai lệch kiến thức (Queue cho DFS, khẳng định lặp luôn tối ưu hơn đệ quy). *(Nhiều điểm đã có nền tảng xử lý ở State 3 qua `concept_inventory.py` và E5-small, cần đánh giá tổng thể ở State 4.)*
+5. **Kiểm chứng độc lập & Dữ liệu chuẩn:** Đối chiếu PDF/DOCX gốc cho toàn bộ các ca `PENDING` và trích đoạn bị cắt; xác nhận log exception TCP cho `EDGE_CLIENT_TIMEOUT`; hiệu đính riêng `reference_answer`/KU của `Q029` và ghi nhận lỗi nguồn về `O/Omega/Theta` (không sửa âm thầm dữ liệu lịch sử).
+
+### 7.3. Quyết định Đóng Phạm vi State 2 (Chính thức Phê duyệt ngày 2026-12-06)
+- **Trạng thái chính thức State 2:** **`CLOSED WITH KNOWN LIMITATIONS — PENDING STATE 4 RE-EVALUATION`**.
+- **Tách biệt 2 quyết định:**
+  1. **Kết luận kỹ thuật theo tiêu chí ban đầu:** Giữ nguyên **`NO-GO`** (không hồi tố, không merge nhánh `fix/state-2-live-resolution` vào `main`).
+  2. **Quyết định đóng phạm vi của Project Owner:** Chính thức phê duyệt đóng toàn bộ hoạt động thực thi & sửa lỗi trên nhánh State 2 với các hạn chế đã biết (không gọi thêm Groq, không mở rộng ngân sách, không sửa code), bảo toàn toàn bộ kết quả Human QA, các ca `PENDING`, dữ liệu thực nghiệm và sổ ngân sách (`125/125` calls, `237,006/270,000` tokens), và **phê duyệt chuyển giao toàn bộ 05 nhóm tồn đọng mục 7.2 sang State 4** (hiện giữ **`ON HOLD`** cho đến khi có lệnh khởi động chính thức).
