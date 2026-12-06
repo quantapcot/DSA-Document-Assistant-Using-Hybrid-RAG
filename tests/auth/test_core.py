@@ -8,9 +8,11 @@ from fastapi import HTTPException
 from pydantic import ValidationError
 from sqlalchemy import func, select
 
-from app.auth.models import EmailToken, Purpose, RefreshToken, User
-from app.auth.schemas import RegisterInput
+from app.auth.dependencies import require_role
+from app.auth.models import AccountStatus, EmailToken, Purpose, RefreshToken, Role, User
+from app.auth.schemas import RegisterInput, UserResponse
 from app.auth.security import AccessIdentity, AccessTokens, hash_password, token_hash, verify_password
+from app.auth.service import Principal
 
 PASSWORD = "correct horse battery staple"
 NEW_PASSWORD = "new saltwater horse battery"
@@ -61,6 +63,22 @@ def test_access_jwt_verifies_all_claims(auth_settings):
     ]:
         with pytest.raises(jwt.InvalidTokenError):
             tokens.decode(jwt.encode(claims, key, "HS256", headers={"typ": header_type}))
+
+
+def test_require_role_denies_by_default_and_checks_role():
+    identity = AccessIdentity(uuid4(), uuid4())
+    now = datetime.now(UTC)
+    user = UserResponse(
+        id=identity.user_id, email="student@example.com", role=Role.USER, status=AccountStatus.ACTIVE,
+        verified_at=now, created_at=now, updated_at=now,
+    )
+    principal = Principal(identity, user)
+    assert require_role(Role.USER)(principal) == principal
+    for authorize in (require_role(), require_role(Role.ADMIN)):
+        with pytest.raises(HTTPException) as denied:
+            authorize(principal)
+        assert denied.value.status_code == 403
+        assert denied.value.detail["code"] == "forbidden"
 
 
 def test_concurrent_registration_creates_one_user_and_one_challenge(auth_service):

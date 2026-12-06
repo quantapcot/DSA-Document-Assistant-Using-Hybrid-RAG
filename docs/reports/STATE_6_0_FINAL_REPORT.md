@@ -38,4 +38,5 @@
 | --- | --- |
 | `python -m pytest -q --basetemp=.venv/state6-baseline` | BLOCKED khi collect hai thư mục `data/runtime/pytest_*_tmp` có ACL cũ. |
 | `python -m pytest -q tests --basetemp=.venv/state6-baseline-tests` | PASS, 585 passed, 241 warnings, 27,90 giây. Warnings đến từ fitz và API pathlib deprecated. |
-| Docker/live Groq | BLOCKED. Máy không có Docker CLI, baseline không gọi provider live. |
+| Docker baseline | BLOCKED tại bước audit. Docker CLI chưa có trong PATH và engine đang dừng. Kết quả xác minh Docker sau triển khai nằm trong [báo cáo State 6.1](STATE_6_1_FINAL_REPORT.md). |
+| Groq live | Ngoài baseline offline. Suite dùng luồng offline hoặc mock provider ở các test hiện có. |

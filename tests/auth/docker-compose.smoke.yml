@@ -1,0 +1,25 @@
+services:
+  auth-smoke:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    command:
+      - sh
+      - -ec
+      - alembic upgrade head && exec uvicorn app.auth.application:create_auth_app --factory --host 0.0.0.0
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+    environment:
+      ENV: test
+      AUTH_DATABASE_URL: postgresql+psycopg://dsa_auth:${AUTH_POSTGRES_PASSWORD:?Set a smoke password}@postgres:5432/dsa_auth
+      AUTH_SECRET_KEY: ${AUTH_SMOKE_SECRET_KEY:?Set a smoke JWT key}
+      AUTH_COOKIE_SECURE: "false"
+      AUTH_SMTP_HOST: mailpit
+      AUTH_SMTP_PORT: "1025"
+      AUTH_SMTP_MODE: plain
+      AUTH_SMTP_FROM: dsa@example.com
+    ports:
+      - "127.0.0.1:${AUTH_SMOKE_API_PORT:?Set an API smoke port}:8000"

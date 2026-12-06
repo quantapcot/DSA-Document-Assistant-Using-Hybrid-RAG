@@ -29,6 +29,8 @@ Set-Location frontend
 
 Streamlit mở tại [localhost:8501](http://localhost:8501). Tài liệu API ở [localhost:8000/docs](http://localhost:8000/docs). Dùng chung `backend/.env` nếu chạy `docker compose up --build`. Volume `data/runtime` giữ registry phiên và file tạm qua restart backend.
 
+Trước khi chạy Compose với State 6, cấu hình PostgreSQL, khóa ký JWT và SMTP theo [hướng dẫn vận hành Authentication](docs/STATE_6_1_AUTH_SETUP.md). Tài liệu bàn giao cho React/Vite nằm trong [hướng dẫn tích hợp Authentication](docs/STATE_6_1_FRONTEND_AUTH_INTEGRATION.md).
+
 ## Demo
 
 1. Mở Streamlit. Backend tự tạo một phiên rỗng.

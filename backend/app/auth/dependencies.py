@@ -55,7 +55,7 @@ def require_cookie_origin(
     origin: Annotated[str | None, Header(description="Exact trusted browser origin.")] = None,
     csrf: Annotated[str | None, Header(alias="X-CSRF-Protection", description="Send the value 1.")] = None,
 ) -> None:
-    # Non-simple header forces a browser cross-origin preflight; Origin validation also covers same-site requests.
+    # This header forces a browser cross-origin preflight. Origin validation also covers same-site requests.
     if (
         origin not in service.settings.origins
         or csrf != "1"
