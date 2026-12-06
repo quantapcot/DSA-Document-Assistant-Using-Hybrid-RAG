@@ -1,0 +1,10 @@
+{
+  "max_provider_calls": 1,
+  "max_completion_tokens": 128,
+  "timeout_seconds": 15,
+  "model": "openai/gpt-oss-120b",
+  "status": "BLOCKED",
+  "provider_calls": 1,
+  "reason": "provider",
+  "http_status": null
+}

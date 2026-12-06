@@ -1,0 +1,17 @@
+.venv/state2/Scripts/python.exe : Could not save font_manager cache [Errno 13] Permission denied:
+'C:\\Users\\USER\\AppData\\Local\\matplotlib\\fontlist-v3.11.0.json.matplotlib-lock'
+At line:2 char:302
++ ... probe.json; .venv/state2/Scripts/python.exe evaluation/scripts/run_ac ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Could not save ...atplotlib-lock':String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+
+usage: run_ac04_completion.py [-h]
+                              --mode {smoke,http_smoke,http_a,http_b,no_rag,study_robust,aggregate,figures,validate,all_live}
+
+CLI entrypoint for Supplementary Stage 04 AC-04 Completion (Live Groq & HTTP
+E2E).
+
+options:
+  -h, --help            show this help message and exit
+  --mode {smoke,http_smoke,http_a,http_b,no_rag,study_robust,aggregate,figures,validate,all_live}

@@ -8,7 +8,7 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
-from app.api.routes import health, chat, quiz, revision, upload, documents, sessions
+from app.api.routes import health, chat, quiz, revision, study_topics, upload, documents, sessions
 from app.api.middleware.observability import ObservabilityMiddleware
 from app.retrieval.config import RetrievalConfig
 from app.retrieval.hybrid_search import RetrievalEngine
@@ -137,6 +137,7 @@ app.include_router(health.router)
 app.include_router(chat.router)
 app.include_router(quiz.router)
 app.include_router(revision.router)
+app.include_router(study_topics.router)
 app.include_router(upload.router)
 app.include_router(documents.router)
 app.include_router(sessions.router)

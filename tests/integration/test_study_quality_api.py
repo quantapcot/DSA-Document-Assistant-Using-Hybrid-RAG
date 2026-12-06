@@ -25,6 +25,92 @@ BENCH = "The benchmark corpus contains a reference chapter about depth-first sea
 TREE = "A tree is a hierarchical structure of nodes with a root and edges that connect parents and children."
 BINARY_TREE = "A binary tree is a tree where each node has at most two children called the left and right child."
 
+STATE2_GOALS = [json.loads(line)["goal"] for line in (
+    Path(__file__).resolve().parents[2] / "evaluation/results/study_features/live_http/http_roadmap.jsonl"
+).read_text(encoding="utf-8").splitlines() if line.strip()]
+
+
+@pytest.mark.parametrize("goal,contents,expected", [
+    (STATE2_GOALS[0], ["An array stores elements contiguously in memory.", "A linked list stores nodes connected by pointers.",
+                      "A stack uses LIFO ordering for push and pop operations.", "A queue uses FIFO ordering for enqueue and dequeue."],
+     {"Mảng", "Danh sách liên kết", "Ngăn xếp", "Hàng đợi"}),
+    (STATE2_GOALS[1], [BINARY_TREE, "A binary search tree stores smaller keys in the left subtree.",
+                      "An AVL tree is a balanced binary search tree with height balancing rotations.",
+                      "A heap is a complete binary tree storing keys according to heap order."],
+     {"Binary Tree", "Binary Search Tree", "AVL Tree", "Heap"}),
+    (STATE2_GOALS[2], ["A graph represents vertices and edges using an adjacency list or matrix.", BFS,
+                      "DFS uses a stack to visit graph vertices and backtracks after exploring a branch.",
+                      "Dijkstra finds shortest paths in a graph with nonnegative edge weights."],
+     {"Đồ thị", "BFS", "DFS", "Dijkstra"}),
+    (STATE2_GOALS[3], [SORT, "Time complexity measures running time as a function of input size.",
+                      "Dynamic programming stores solutions to overlapping subproblems in a table."],
+     {"Merge sort", "Độ phức tạp", "Quy hoạch động"}),
+])
+def test_state2_original_roadmap_goals_keep_all_supported_topics(study_client, monkeypatch, goal, contents, expected):
+    for index, text in enumerate(contents):
+        _upload(study_client, f"Lesson-{index}.pdf", text, "alice")
+    _upload(study_client, "Private.pdf", contents[0], "bob")
+    _upload(study_client, "Unrelated.pdf", "A hash table maps keys into buckets using a hash function.", "alice")
+    def mock(system, prompt, **kwargs):
+        assert "Private.pdf" not in prompt and "Unrelated.pdf" not in prompt and "bench.pdf" not in prompt
+        return _roadmap_items(system, prompt)
+    monkeypatch.setattr(rag_engine, "generate_answer", mock)
+    response = study_client.post("/api/roadmap", json={"topic": goal, "workspace_id": "alice"})
+    assert response.status_code == 200
+    result = response.json()
+    assert result["generation_mode"] == "llm" and result["generation_error"] is None
+    assert expected <= {item["title"] for item in result["items"]}
+    seen = set()
+    for item in result["items"]:
+        assert set(item["prerequisites"]) <= seen
+        seen.add(item["id"])
+        assert item["support_quote"] and item["sources"]
+
+
+@pytest.mark.parametrize("topic,text", [
+    ("Array & Linked List", "A dynamic array stores elements contiguously and grows capacity when full."),
+    ("Stack & Queue", "A queue uses FIFO ordering and supports enqueue and dequeue operations."),
+    ("Tree and BST & AVL", "An AVL tree is a binary search tree with height balancing rotations."),
+    ("Graph Algorithms", BFS),
+    ("Searching & Sorting", SORT),
+    ("Time & Space Complexity", "Space complexity measures auxiliary memory used as a function of input size."),
+    ("Hashing", "A hash table maps keys into buckets and resolves collisions using chaining."),
+    ("Algorithm Design Techniques", "Dynamic programming stores overlapping subproblem results for reuse."),
+])
+def test_state2_eight_valid_quiz_groups_complete_all_verified_slots(study_client, monkeypatch, topic, text):
+    """Mocked verification tests workflow/counts, not live pedagogical quality."""
+    _upload(study_client, "Own.pdf", text, "alice")
+    _upload(study_client, "Private.pdf", text, "bob")
+    stems = ["Cấu trúc nào phù hợp với thao tác đã chọn?", "Khi nào bất biến của thuật toán được duy trì?",
+             "Điều kiện nào bảo đảm xử lý dữ liệu hợp lệ?", "Bước khởi tạo cần trạng thái như thế nào?",
+             "Phép biến đổi nào bảo toàn thứ tự phần tử?"]
+    stages = []
+    def mock(system, prompt, **kwargs):
+        assert "Private.pdf" not in prompt and "bench.pdf" not in prompt
+        passages = _passages(prompt)
+        stages.append(system)
+        if "Independently solve" in system:
+            inputs = json.loads(prompt.split("## CÂU HỎI\n\n", 1)[1])
+            assert all("correct_index" not in item and "explanation" not in item for item in inputs)
+            return json.dumps({"checks": [{"slot": item["slot"], "correct_index": 0, "unique_answer": True,
+                "on_topic": True, "self_contained": True, "vietnamese": True,
+                "source": 1, "quote": passages[1]} for item in inputs]})
+        if "Audit every question" in system:
+            inputs = json.loads(prompt.split("## CÂU HỎI\n\n", 1)[1])
+            return json.dumps({"checks": [{"slot": item["slot"], "supported": True, "distinct": True}
+                                          for item in inputs["questions"]]})
+        return json.dumps({"questions": [{"slot": index, "question": stem,
+            "options": ["Phương án đúng", "Lựa chọn thứ hai", "Lựa chọn thứ ba", "Lựa chọn thứ tư"],
+            "correct_index": 0, "explanation": "Đáp án dựa trên nguyên lý trong nguồn đã trích.", "sources": [1]}
+            for index, stem in enumerate(stems, 1)]})
+    monkeypatch.setattr(rag_engine, "generate_answer", mock)
+    response = study_client.post("/api/quiz", json={"topic": topic, "num_questions": 5, "workspace_id": "alice"})
+    assert response.status_code == 200
+    result = response.json()
+    assert result["generated_count"] == len(result["questions"]) == result["requested_count"] == 5
+    assert result["generation_error"] is None and len(stages) == 3
+    assert {citation["filename"] for citation in result["citations"]} == {"Own.pdf"}
+
 
 def pdf(sentence):
     with fitz.open() as document:
@@ -127,7 +213,7 @@ def test_upload_retrieve_quiz_and_answer_key(study_client, monkeypatch):
     assert "difficulty" not in quiz["questions"][0]
 
     monkeypatch.setattr(rag_engine, "generate_answer", lambda *args, **kwargs: pytest.fail("called model"))
-    invalid = study_client.post("/api/quiz", json={"topic": "BFS, graph", "workspace_id": "alice"})
+    invalid = study_client.post("/api/quiz", json={"topic": "BFS, sorting", "workspace_id": "alice"})
     assert invalid.status_code == 422 and "chỉ nhận một chủ đề" in invalid.json()["detail"][0]["msg"]
     missing = study_client.post("/api/quiz", json={"query": "Trie", "workspace_id": "alice"}).json()
     assert missing["generation_mode"] == "abstained" and not missing["questions"]

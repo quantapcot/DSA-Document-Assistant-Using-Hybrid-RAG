@@ -1,0 +1,91 @@
+{
+  "mismatches": [
+    {
+      "path": "evaluation/results/evidence/knowledge_unit_coverage.jsonl",
+      "crlf_count": 320,
+      "working_sha256": "c3acb0426d93d32020d022dbe1ca91850f523d5cbace91577c9b7eec8ce242ca",
+      "expected_sha256": "e7638816b19c675f330d71699321f5e1382efb2086f9150fa5047e07bb776154",
+      "normalized_lf_matches_manifest": true,
+      "head_blob_matches_manifest": true
+    },
+    {
+      "path": "evaluation/results/generation/controlled_agent/answer_judgments.jsonl",
+      "crlf_count": 400,
+      "working_sha256": "10148682382ec5ec807990a1fda573fedb9b6cf727781cf7c8bd0a192f8c8d8e",
+      "expected_sha256": "b8a5d812e57dde51fde7c9a4044c776f4d1241c0e701d44b0c0892ff39afc025",
+      "normalized_lf_matches_manifest": true,
+      "head_blob_matches_manifest": true
+    },
+    {
+      "path": "evaluation/results/generation/controlled_agent/context_budget_answers.jsonl",
+      "crlf_count": 40,
+      "working_sha256": "9b3d112068a06f53c5e38bdcced2ce0c3d0baac80dca0d03ed8d0be3fff2911b",
+      "expected_sha256": "ac8f49bf304aa1c443166f49e574d1a730f762198484e0f8eb3b3447ac3eb9b8",
+      "normalized_lf_matches_manifest": true,
+      "head_blob_matches_manifest": true
+    },
+    {
+      "path": "evaluation/results/generation/controlled_agent/no_rag_baseline_answers.jsonl",
+      "crlf_count": 40,
+      "working_sha256": "2691f01f7506e39f3352b4c3c345a70e9df4f30fca9f29a1e7b498f7cafc1469",
+      "expected_sha256": "af05fe645fa7834daebb037c7ded95d5424b086be52bd58ee18f2334ffbf19a1",
+      "normalized_lf_matches_manifest": true,
+      "head_blob_matches_manifest": true
+    },
+    {
+      "path": "evaluation/results/sensitivity/candidate_pool_rankings.jsonl",
+      "crlf_count": 640,
+      "working_sha256": "598026c51aa24b2d83226603fa3b6a4295657ba07add69442a2314b50b04f45f",
+      "expected_sha256": "d94d82b234e32f88d9178d24d94147622eb27dc43937cb5339791bad550c24a4",
+      "normalized_lf_matches_manifest": true,
+      "head_blob_matches_manifest": true
+    },
+    {
+      "path": "evaluation/artifacts/recursive_512_100/chunks.jsonl",
+      "crlf_count": 6366,
+      "working_sha256": "b5f28a74548e7b1ab98d471cd25972293ce829b03993ca6f226374a90daaf3ce",
+      "expected_sha256": "e39811da17d99201e4ad26f54c4a53614a087e76e3e0cb6d031a733862af0649",
+      "normalized_lf_matches_manifest": true,
+      "head_blob_matches_manifest": true
+    },
+    {
+      "path": "evaluation/artifacts/structure_adaptive/chunks.jsonl",
+      "crlf_count": 13390,
+      "working_sha256": "4e5f90e62f46c2bce27134686fa5b9054e690230ae3aabed7f6d5597acd8fb52",
+      "expected_sha256": "81c568275754e35d7323b1e51fc247b885abc873eef4c5caa5c1ec4daa0b5d63",
+      "normalized_lf_matches_manifest": true,
+      "head_blob_matches_manifest": true
+    }
+  ],
+  "missing": [
+    {
+      "path": "evaluation/results/generation/controlled_agent/generated_answers.jsonl",
+      "present_in_HEAD": false
+    },
+    {
+      "path": "evaluation/results/generation/controlled_agent/packed_contexts_budget.jsonl",
+      "present_in_HEAD": false
+    },
+    {
+      "path": "evaluation/results/generation/controlled_agent/packed_contexts_main.jsonl",
+      "present_in_HEAD": false
+    },
+    {
+      "path": "evaluation/results/performance/latency_raw.jsonl",
+      "present_in_HEAD": false
+    },
+    {
+      "path": "evaluation/results/retrieval/retrieval_rankings.jsonl",
+      "present_in_HEAD": false
+    },
+    {
+      "path": "evaluation/results/robustness/controlled/robustness_prepared.jsonl",
+      "present_in_HEAD": false
+    },
+    {
+      "path": "evaluation/results/study_features/controlled/study_prepared.json",
+      "present_in_HEAD": false
+    }
+  ],
+  "same_relocation_results_as_clean_baseline": true
+}

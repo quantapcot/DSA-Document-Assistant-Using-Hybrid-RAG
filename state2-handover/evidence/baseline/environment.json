@@ -1,0 +1,15 @@
+{
+  "python": "3.13.13 (tags/v3.13.13:01104ce, Apr  7 2026, 19:25:48) [MSC v.1944 64 bit (AMD64)]",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "clock": {
+    "implementation": "QueryPerformanceCounter()",
+    "monotonic": true,
+    "adjustable": false,
+    "resolution": 1e-07
+  },
+  "arithmetic_probe": {
+    "start": 892446.1629055,
+    "delta": 0.8000000000465661,
+    "bound": 0.8
+  }
+}

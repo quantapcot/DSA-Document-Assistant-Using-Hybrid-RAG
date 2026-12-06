@@ -1,0 +1,51 @@
+{
+  "smoke_exit_code": 0,
+  "max_provider_calls": 6,
+  "token_ceiling": 12000,
+  "calls": 6,
+  "token_usage": {
+    "chat": {
+      "reserved_prompt_tokens": 1753,
+      "reserved_completion_tokens": 1024,
+      "prompt_tokens": 482,
+      "completion_tokens": 130,
+      "total_tokens": 612
+    },
+    "quiz.candidate": {
+      "reserved_prompt_tokens": 2170,
+      "reserved_completion_tokens": 1425,
+      "prompt_tokens": 500,
+      "completion_tokens": 238,
+      "total_tokens": 738
+    },
+    "quiz.checker": {
+      "reserved_prompt_tokens": 2590,
+      "reserved_completion_tokens": 1800,
+      "prompt_tokens": 618,
+      "completion_tokens": 209,
+      "total_tokens": 827
+    },
+    "quiz.explanation": {
+      "reserved_prompt_tokens": 2786,
+      "reserved_completion_tokens": 1250,
+      "prompt_tokens": 646,
+      "completion_tokens": 89,
+      "total_tokens": 735
+    },
+    "roadmap.draft": {
+      "reserved_prompt_tokens": 1775,
+      "reserved_completion_tokens": 1140,
+      "prompt_tokens": 445,
+      "completion_tokens": 222,
+      "total_tokens": 667
+    },
+    "roadmap.review": {
+      "reserved_prompt_tokens": 2127,
+      "reserved_completion_tokens": 620,
+      "prompt_tokens": 519,
+      "completion_tokens": 75,
+      "total_tokens": 594
+    }
+  },
+  "qa_decision": "NOT_ASSIGNED"
+}

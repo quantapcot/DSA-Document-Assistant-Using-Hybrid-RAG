@@ -2,6 +2,7 @@
 from collections import defaultdict
 from dataclasses import dataclass
 import re
+import logging
 
 from app.core.config import settings
 from app.orchestration.study_evidence import TOPIC_PATTERNS, normalized_text, roadmap_topic_filter
@@ -12,6 +13,8 @@ _CONCEPTS = {
     "Binary Tree": r"binary trees?|cây nhị phân",
     "Tree Traversal": r"tree traversals?|(?:pre|in|post)\s?order traversals?|duyệt cây",
     "Tree Fundamentals": r"trees? fundamentals|(?:tree|trees|cây|cấu trúc cây)",
+    "Heap": r"heaps?|min heap|max heap|cấu trúc đống",
+    "Độ phức tạp": r"big[ -]?o|(?:time|space) complexity|độ phức tạp",
     "BFS": r"bfs|breadth first search|duyệt theo chiều rộng",
     "DFS": r"dfs|depth first search|duyệt theo chiều sâu",
     "Insertion Sort": r"insertion sort|sắp xếp chèn",
@@ -32,20 +35,41 @@ FOUNDATIONS = {
 }
 _DEPENDENCY = re.compile(
     r"\b(?:prerequisites?|requires?|builds on|extends|(?:is|are) (?:a|an|the)|"
-    r"tiên quyết|dựa trên|cần nắm|là một)[:\s]+([^.!?\n]{1,180})", re.I
+    r"tiên quyết|dựa trên|cần nắm|cần|là một)[:\s]+([^.!?\n]{1,180})", re.I
+)
+_CLAUSE_BREAK = re.compile(r"\b(?:but|however|while|whereas|nhưng|tuy nhiên)\b|[,;]", re.I)
+_NEGATION = re.compile(
+    r"\b(?:not|no|never|without|neither|nor|doesn't|don't|didn't|isn't|aren't|cannot|can't|không|chưa|chẳng)\b", re.I
 )
 _HEADING_PREFIX = re.compile(r"^(?:(?:chapter|section|chương|mục)\s+)?\d+(?:\.\d+)*[.)\s:–-]+", re.I)
-_PLACEHOLDERS = {"overview", "summary", "introduction", "tổng quan", "giới thiệu", "tóm tắt",
-                 "nội dung", "references", "tài liệu tham khảo", "data structures and algorithms"}
+_PLACEHOLDERS = {
+    "overview", "summary", "introduction", "tổng quan", "giới thiệu", "tóm tắt",
+    "nội dung", "references", "tài liệu tham khảo", "data structures and algorithms",
+    "chương trình minh họa", "định nghĩa", "xử lý", "giải thuật", "gải thuật",
+    "giải thuật tầm thường", "phần còn lại", "tổ chức dữ liệu", "các bước giải thuật",
+    "khởi tạo", "khởi tạo giá trị đầu", "ví dụ", "bài toán", "solution", "example",
+    "examples", "exercise", "exercises", "practice", "implementation", "pseudocode",
+    "đổi cơ số", "đếm số lượng bên trái", "liệu", "thuật", "giải",
+}
+_BOILERPLATE_HEADING = re.compile(
+    r"^(?:(?:chapter|section|lecture|lesson|week|unit|part|phase|chương|mục|bài|phần|tuần)\s+\d+\b|"
+    r"phase\s+\d+\s*:|lecture\s+\d+\s*:|memory management\b)", re.I,
+)
+_CODE_OR_FRAGMENT = re.compile(
+    r"(?://|#pragma|->|::|==|!=|<=|>=|[\[\]{}=<>]|"
+    r"\b(?:int|void|char|bool|float|double|vector|def|return|if|for|while|else|import|include)\s*[(\[<]|"
+    r"\b[A-Za-z]\s*\([^)]*\)|,\s*$|[–-]\s*$|\(\s*$)"
+)
 _SENTENCE = re.compile(
     r"[.!?;]|\b(?:this|we|you|is|are|was|were|can|will|has|have|uses?|represents?|"
     r"works?|requires?|allows?|stores?|finds?|returns?|includes?|supports?|visits?|"
-    r"organizes?|contains?|describes?|explains?|là|có thể|được)\b", re.I
+    r"organizes?|contains?|describes?|explains?|là|có thể|được|cần|lưu|với mọi|ta có|xét bài toán)\b", re.I
 )
 _BASIC = re.compile(r"\b(?:fundamentals|basics|introduction|cơ bản|nhập môn)\b", re.I)
 _ADVANCED = re.compile(r"\b(?:advanced|optimization|nâng cao|tối ưu)\b", re.I)
 _SENTENCE_BREAK = re.compile(r"(?<=[.!?])\s+|\n+")
 _PASSAGE_CHARS = 700
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -56,14 +80,22 @@ class Topic:
 
 
 def _heading(raw):
-    title = _HEADING_PREFIX.sub("", raw.strip().lstrip("#").strip()).rstrip(":").strip()
+    cleaned = raw.strip().lstrip("#").strip()
+    title = _HEADING_PREFIX.sub("", cleaned).rstrip(":").strip()
     words = normalized_text(title)
-    if (not words or words in _PLACEHOLDERS or len(title) > 90 or len(words.split()) > 10
-            or _SENTENCE.search(title) or re.fullmatch(r"(?:chapter|section|chương|mục)\s+\d+", title, re.I)):
+    if not words or words in _PLACEHOLDERS or len(title) > 85 or len(words.split()) > 10:
         return None
+    if _SENTENCE.search(title) or _BOILERPLATE_HEADING.match(title) or _CODE_OR_FRAGMENT.search(title):
+        return None
+    # Check canonical concept match before capitalization check (allows lowercase acronyms like "bfs", "avl")
     for name, pattern in _CONCEPTS.items():
         if words == normalized_text(name) or not re.sub(rf"\b(?:{pattern})\b", "", words).strip():
             return name
+    # Reject broken mid-word/mid-sentence PDF cuts starting with lowercase or pure digits / tiny fragments
+    if not title[0].isupper() or len(words) < 4 or words.isdigit():
+        return None
+    if "," in title and not re.search(r"\b(?:and|và|&)\b", title, re.I):
+        return None
     return title
 
 
@@ -85,7 +117,11 @@ def _titles(item, topic, matches):
     first_line, boundary, _ = item["text"].strip().partition("\n")
     for raw in (item.get("section") or "", first_line if boundary else ""):
         title = _heading(raw)
-        if title and (title not in _CONCEPTS or matches(title)):
+        if not title:
+            continue
+        mentioned = list(_concept_mentions(title))
+        # Allow legitimate free-form subtopic headings (no off-topic _CONCEPTS) or on-topic headings
+        if (not mentioned and title not in _CONCEPTS) or matches(title):
             titles.append(title)
             break
     for sentence in _SENTENCE_BREAK.split(item["text"]):
@@ -122,6 +158,7 @@ def build_curriculum(evidence, topic):
                 labels[fingerprint] = len(passages)
             sources.append(labels[fingerprint])
         catalog.append(Topic(f"T{len(catalog) + 1}", titles[key], tuple(sources)))
+    logger.info("roadmap catalog input=%d topics=%d passages=%d", len(evidence), len(catalog), len(passages))
     return catalog, passages
 
 
@@ -158,7 +195,13 @@ def curriculum_dependencies(catalog, passages):
             if subject == topic.title or subject not in by_tag:
                 relevant_sentences.append(sentence)
         cited = _matching_topics(" ".join(relevant_sentences))
-        references = [part for sentence in relevant_sentences for part in _DEPENDENCY.findall(sentence)]
+        references = [
+            match.group(1)
+            for sentence in relevant_sentences
+            for clause in _CLAUSE_BREAK.split(sentence)
+            for match in _DEPENDENCY.finditer(clause)
+            if not _NEGATION.search(clause[max(0, match.start() - 32):match.start()])
+        ]
         explicit = set().union(*(_matching_topics(part) for part in references))
         # Free-form chapter titles can be prerequisites too.
         direct = {other.id for other in catalog if other.id != topic.id and any(
@@ -187,11 +230,13 @@ def order_topics(catalog, graph):
 
 
 def roadmap_batches(ordered, passages):
-    """Use one structured call when the selected sources fit the input budget."""
+    """Batch roadmap topics so each draft/review call fits comfortably inside the TPM quota."""
+    max_batch_topics = 4
+    budget = min(settings.ROADMAP_SOURCE_BUDGET, 4200)
     batch, cost = [], 0
     for topic in ordered[:settings.ROADMAP_MAX_TOPICS]:
         size = sum(len(passages[label - 1]["text"].encode("utf-8")) + 200 for label in topic.sources)
-        if batch and cost + size > settings.ROADMAP_SOURCE_BUDGET:
+        if batch and (len(batch) >= max_batch_topics or cost + size > budget):
             yield batch
             batch, cost = [], 0
         batch.append(topic)

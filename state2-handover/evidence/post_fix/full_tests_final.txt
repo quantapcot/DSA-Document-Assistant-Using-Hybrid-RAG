@@ -1,0 +1,49 @@
+........................................................................ [ 17%]
+..F....................................FF............................... [ 35%]
+........................................................................ [ 53%]
+..............................................................F.F....... [ 71%]
+........................................................................ [ 89%]
+.........................................                                [100%]
+================================== FAILURES ===================================
+____ test_ac04_validation_6_figures_zero_secrets_and_preserved_stage04_05 _____
+tests\unit\test_ac04_completion.py:18: in test_ac04_validation_6_figures_zero_secrets_and_preserved_stage04_05
+    assert res["overall_pass"] is True
+E   assert False is True
+________________ test_relocation_manifest_and_path_resolution _________________
+tests\unit\test_consolidation.py:60: in test_relocation_manifest_and_path_resolution
+    assert reloc["ok"] is True
+E   assert False is True
+____________ test_exact_5_official_reports_and_readonly_validation ____________
+tests\unit\test_consolidation.py:72: in test_exact_5_official_reports_and_readonly_validation
+    assert res["overall_pass"] is True
+E   assert False is True
+_________________ test_stage04_inputs_and_git_baseline_intact _________________
+tests\unit\test_stage05_visualizations.py:23: in test_stage04_inputs_and_git_baseline_intact
+    assert integrity["all_verified"] is True
+E   assert False is True
+___________ test_all_28_logical_figures_png_svg_and_manifests_valid ___________
+tests\unit\test_stage05_visualizations.py:52: in test_all_28_logical_figures_png_svg_and_manifests_valid
+    assert validation["overall_pass"] is True
+E   assert False is True
+============================== warnings summary ===============================
+.venv\state2\Lib\site-packages\fitz\__init__.py:17
+  D:\Project\DSA-Document-Assistant-Using-Hybrid-RAG\.venv\state2\Lib\site-packages\fitz\__init__.py:17: FutureWarning: The `fitz` API is deprecated and will be removed in future. Use `import pymupdf` instead.
+    warnings.warn(
+
+tests/integration/test_debug_chunks_lifecycle.py: 16 warnings
+tests/integration/test_document_lifecycle.py: 52 warnings
+tests/integration/test_phase1_runtime_config.py: 8 warnings
+tests/integration/test_study_quality_api.py: 130 warnings
+tests/integration/test_study_sessions.py: 13 warnings
+tests/unit/test_debug_chunks.py: 21 warnings
+  D:\Project\DSA-Document-Assistant-Using-Hybrid-RAG\backend\app\orchestration\debug_chunks.py:17: DeprecationWarning: pathlib.PurePath.is_reserved() is deprecated and scheduled for removal in Python 3.15. Use os.path.isreserved() to detect reserved paths on Windows.
+    if not value or value.endswith((" ", ".")) or _UNSAFE.search(value) or PureWindowsPath(value).is_reserved():
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED tests/unit/test_ac04_completion.py::test_ac04_validation_6_figures_zero_secrets_and_preserved_stage04_05
+FAILED tests/unit/test_consolidation.py::test_relocation_manifest_and_path_resolution
+FAILED tests/unit/test_consolidation.py::test_exact_5_official_reports_and_readonly_validation
+FAILED tests/unit/test_stage05_visualizations.py::test_stage04_inputs_and_git_baseline_intact
+FAILED tests/unit/test_stage05_visualizations.py::test_all_28_logical_figures_png_svg_and_manifests_valid
+5 failed, 396 passed, 241 warnings in 22.56s

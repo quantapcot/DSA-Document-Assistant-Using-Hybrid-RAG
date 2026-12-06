@@ -1,0 +1,6 @@
+python : C:\Program Files\Python313\python.exe: No module named pytest
+At line:2 char:33
++ ...  pip check; python -m pytest tests/unit/test_llm_reliability.py -vv - ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (C:\Program File...le named pytest:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError

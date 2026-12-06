@@ -1,12 +1,25 @@
-# Prevent secrets and local caches from leaking into the frontend image
+# Secrets and local environment files
 .env
 .env.*
-__pycache__/
-*.py[cod]
+!.env.example
+
+# Python caches and local virtual environments
 .venv/
 venv/
+__pycache__/
+*.py[cod]
 .pytest_cache/
-.git/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# React/Vite frontend artifacts (not used by the Streamlit container)
+web/node_modules/
+web/dist/
+
+# Logs, OS, and VCS metadata
 *.log
 .DS_Store
 Thumbs.db
+.git/

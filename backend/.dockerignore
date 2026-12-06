@@ -1,17 +1,21 @@
-# Prevent secrets and local caches from leaking into the backend image
+# Secrets and local environment files
 .env
 .env.*
 !.env.example
-__pycache__/
-*.py[cod]
+
+# Python caches and local virtual environments
 .venv/
 venv/
+__pycache__/
+*.py[cod]
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
 .coverage
 htmlcov/
-.git/
+
+# Logs, OS, and VCS metadata
 *.log
 .DS_Store
 Thumbs.db
+.git/

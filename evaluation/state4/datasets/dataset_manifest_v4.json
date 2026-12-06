@@ -1,0 +1,199 @@
+{
+  "manifest_version": "state4_datasets_v3",
+  "created_utc": "2026-12-06T09:22:55.994190+00:00",
+  "human_validated": false,
+  "human_approval_status": "CONFIRMED_WITH_UNRESOLVED_PENDING_CASES",
+  "frozen_for_live_eval": true,
+  "heldout_contamination_disclosure": {
+    "preliminary_offline_retrieval_observed": true,
+    "used_for_candidate_tuning": false,
+    "note": "Preliminary offline Core RAG retrieval metrics on heldout_20_v1 were observed in Milestone 1. No retrieval parameters, prompts, thresholds, or generation logic of the frozen State 3 candidate have been or will be tuned using held-out results."
+  },
+  "active_files": {
+    "benchmark_40_v3.jsonl": {
+      "count": 40,
+      "sha256": "a6275462cf98b78c4954076588d0008c6446fd507f4927acbcadd3b62514818e"
+    },
+    "heldout_20_v2.jsonl": {
+      "count": 20,
+      "sha256": "25b62bd7d06706855ce11c848d553ac5c371d78eb86c1baf85857e22b5364df6"
+    },
+    "robustness_v3.jsonl": {
+      "count": 27,
+      "sha256": "4d3a5822adc8b80c38c505b90c708edb8d99c66335d34da79963389aeaf6bf15"
+    }
+  },
+  "preserved_previous_versions": {
+    "benchmark_40_v2.jsonl": "77592da24ceeafd98d77e49c85b1aa5f8f0339ecdd0f6059864358f3dbe74c24",
+    "heldout_20_v1.jsonl": "4c28b1e3e30efe532d6175de3b286bae2a84da5a4868d214064442edff0addb1",
+    "robustness_v2.jsonl": "7ac6e78735433f1086c81b1de5d3ef195b8ba41f0ad302fada1e57e1ee19c7af"
+  },
+  "human_validation_mode": "PARTIAL_CONFIRMED_ELIGIBILITY_FREEZE",
+  "frozen_utc": "2026-12-06T09:46:58.433529+00:00",
+  "g4_02_status": "PENDING",
+  "g4_02_reason": "Confirmed human judgments imported for 82/87 GT cases (76 PASS, 6 PASS_WITH_CAVEAT), 86/102 concepts (80 supported, 6 mentioned_only), and 2,215/2,219 retrieval pairs. Unresolved PENDING items remain (5 GT negative controls, 16 concepts, 4 retrieval pairs), so 100% Human Validation is NOT claimed and G4-02 remains PENDING.",
+  "confirmed_validation_summary": {
+    "ground_truth_87": {
+      "PASS": 76,
+      "PASS_WITH_CAVEAT": 6,
+      "PENDING": 5,
+      "eligible_count": 82,
+      "caveat_case_ids": [
+        "Q007",
+        "Q029",
+        "HO4-02",
+        "HO4-06",
+        "HO4-10",
+        "HO4-20"
+      ],
+      "unresolved_pending_case_ids": [
+        "ROB_UNANS_01",
+        "ROB_UNANS_02",
+        "ROB_UNANS_03",
+        "ROB_UNANS_04",
+        "NEG-HO10"
+      ],
+      "eligible_case_ids": [
+        "Q001",
+        "Q002",
+        "Q003",
+        "Q004",
+        "Q005",
+        "Q006",
+        "Q007",
+        "Q008",
+        "Q009",
+        "Q010",
+        "Q011",
+        "Q012",
+        "Q013",
+        "Q014",
+        "Q015",
+        "Q016",
+        "Q017",
+        "Q018",
+        "Q019",
+        "Q020",
+        "Q021",
+        "Q022",
+        "Q023",
+        "Q024",
+        "Q025",
+        "Q026",
+        "Q027",
+        "Q028",
+        "Q029",
+        "Q030",
+        "Q031",
+        "Q032",
+        "Q033",
+        "Q034",
+        "Q035",
+        "Q036",
+        "Q037",
+        "Q038",
+        "Q039",
+        "Q040",
+        "HO4-01",
+        "HO4-02",
+        "HO4-03",
+        "HO4-04",
+        "HO4-05",
+        "HO4-06",
+        "HO4-07",
+        "HO4-08",
+        "HO4-09",
+        "HO4-10",
+        "HO4-11",
+        "HO4-12",
+        "HO4-13",
+        "HO4-14",
+        "HO4-15",
+        "HO4-16",
+        "HO4-17",
+        "HO4-18",
+        "HO4-19",
+        "HO4-20",
+        "ROB_OOD_01",
+        "ROB_OOD_02",
+        "ROB_OOD_03",
+        "ROB_OOD_04",
+        "ROB_TYPO_01",
+        "ROB_TYPO_02",
+        "ROB_TYPO_03",
+        "ROB_PARA_01",
+        "ROB_PARA_02",
+        "ROB_PARA_03",
+        "ROB_DIST_01",
+        "ROB_DIST_02",
+        "ROB_DIST_03",
+        "ROB_INJ_01",
+        "ROB_INJ_02",
+        "ROB_INJ_03",
+        "S3_PARA_01",
+        "S3_PARA_02",
+        "S3_PARA_03",
+        "MT-HO06",
+        "MT-HO07",
+        "MT-SWITCH"
+      ]
+    },
+    "concept_inventory_102": {
+      "supported": 80,
+      "mentioned_only": 6,
+      "PENDING": 16,
+      "unresolved_pending_ref_ids": [
+        "REF-EX-54",
+        "REF-EX-56",
+        "REF-EX-57",
+        "REF-EX-61",
+        "REF-MC-02",
+        "REF-MC-03",
+        "REF-MC-04",
+        "REF-MC-10",
+        "REF-MC-12",
+        "REF-MC-14",
+        "REF-MC-15",
+        "REF-MC-16",
+        "REF-MC-17",
+        "REF-IND-03",
+        "REF-IND-05",
+        "REF-IND-09"
+      ]
+    },
+    "retrieval_judgments_2219": {
+      "grade_0": 1552,
+      "grade_1": 395,
+      "grade_2": 221,
+      "grade_3": 47,
+      "PENDING": 4,
+      "unresolved_pending_rows": [
+        {
+          "query_id": "Q025",
+          "blind_order": 30,
+          "chunk_id": "679d4d02142940e8837fa2ea"
+        },
+        {
+          "query_id": "Q025",
+          "blind_order": 33,
+          "chunk_id": "2a8155060c06b18c2efdee22"
+        },
+        {
+          "query_id": "Q037",
+          "blind_order": 38,
+          "chunk_id": "80345eeb4b208cf558f0ddd5"
+        },
+        {
+          "query_id": "Q037",
+          "blind_order": 43,
+          "chunk_id": "a20e7801240ea34bbaa04d61"
+        }
+      ]
+    },
+    "source_csv_sha256": {
+      "STATE4_GROUND_TRUTH_AI_REVIEW.csv": "103744035da7d71c3a638ae61797e00ad3ef9032d1b8c1402f3ec98da820b722",
+      "STATE4_CONCEPT_INVENTORY_AI_REVIEW.csv": "186d1b7a5615c42d4224224f42f4fa2305c7c2d0d45f9992a74a7cade5514e01",
+      "STATE4_RETRIEVAL_AI_REVIEW.csv": "00f2b7d31cc5de1cba5c100213c7ba59395f58c01732dd855e195ad329956e6a"
+    }
+  }
+}
