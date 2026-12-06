@@ -227,3 +227,52 @@ def test_e2e_quiz_ragchecker_roadmap_and_daily_cap_halt(tmp_path: Path):
         now_utc=datetime(2026, 12, 9, 12, 0, tzinfo=timezone.utc),
     )
     assert rm_res["completed"] == 1
+
+
+def test_partial_confirmed_eligibility_skips_pending_without_provider_calls(tmp_path: Path):
+    ledger = State4BudgetLedger(tmp_path / "ledger.json")
+    day1 = datetime(2026, 12, 7, 12, 0, tzinfo=timezone.utc)
+    runner = State4EvaluationRunner(
+        run_id="s4_partial_elig",
+        system_arm="state3_e5_frozen",
+        executable_code_sha="58ee069e3538",
+        doc_commit_sha="2f32ff8bdf2d",
+        retrieval_config={"embedding": "e5-small"},
+        output_dir=tmp_path / "out",
+        ledger=ledger,
+        dataset_manifest_path=DATASET_MANIFEST,
+        allow_mock_unvalidated=False,
+        allow_partial_confirmed_eligibility=True,
+    )
+    assert runner.eligible_gt_case_ids is not None
+    assert "Q001" in runner.eligible_gt_case_ids
+    assert "ROB_UNANS_01" not in runner.eligible_gt_case_ids
+
+    called: list[str] = []
+
+    def mock_chat(case: dict) -> dict:
+        called.append(case["case_id"])
+        return {
+            "http_status": 200,
+            "generation_mode": "llm",
+            "full_response": "Mảng động [1].",
+            "citations": [{"label": 1, "filename": "001.pdf", "page": 1, "snippet": "Array.", "chunk_id": "c1"}],
+            "packed_passage_ids": ["c1"],
+            "citation_to_passage_map": {1: "c1"},
+            "provider_token_usage": {"total_tokens": 500},
+        }
+
+    res = runner.run_chat_cases(
+        [
+            {"case_id": "Q001", "query": "Dynamic array?"},
+            {"case_id": "ROB_UNANS_01", "query": "Unresolved negative control?"},
+        ],
+        invoke_chat=mock_chat,
+        now_utc=day1,
+    )
+    assert called == ["Q001"]
+    assert res["completed"] == 1 and res["skipped"] == 1
+    rows = [json.loads(l) for l in Path(res["output_path"]).read_text(encoding="utf-8").splitlines() if l.strip()]
+    pend = next(r for r in rows if r["case_id"] == "ROB_UNANS_01")
+    assert pend["status"] == "pending"
+    assert pend["error"] == "excluded_unresolved_human_validation_pending"

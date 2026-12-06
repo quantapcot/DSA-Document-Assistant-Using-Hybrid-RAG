@@ -47,13 +47,35 @@ def _append_jsonl_atomic(path: Path, record_dict: dict[str, Any]) -> None:
         os.fsync(f.fileno())
 
 
-def verify_human_validation_gate(dataset_manifest_path: Path) -> None:
+def verify_human_validation_gate(
+    dataset_manifest_path: Path,
+    *,
+    allow_partial_confirmed_eligibility: bool = False,
+) -> set[str] | None:
+    """Verify dataset freeze & human validation gate.
+
+    - Default (allow_partial_confirmed_eligibility=False): requires 100% human_validated=true AND frozen_for_live_eval=true.
+    - Auditable partial mode (allow_partial_confirmed_eligibility=True): requires frozen_for_live_eval=true AND
+      human_validation_mode=='PARTIAL_CONFIRMED_ELIGIBILITY_FREEZE' with explicit confirmed eligible_case_ids.
+      Returns the exact set of eligible case_ids; any unresolved PENDING case is excluded and logged as PENDING.
+    """
     meta = json.loads(Path(dataset_manifest_path).read_text(encoding="utf-8"))
-    if not (meta.get("human_validated") is True and meta.get("frozen_for_live_eval") is True):
-        raise HumanValidationGateError(
-            "BLOCKED: Live State 4 benchmarking is prohibited until dataset_manifest_v4.json "
-            "has human_validated=true and frozen_for_live_eval=true."
-        )
+    if meta.get("human_validated") is True and meta.get("frozen_for_live_eval") is True:
+        return None
+    if (
+        allow_partial_confirmed_eligibility
+        and meta.get("frozen_for_live_eval") is True
+        and meta.get("human_validation_mode") == "PARTIAL_CONFIRMED_ELIGIBILITY_FREEZE"
+    ):
+        gt_summary = (meta.get("confirmed_validation_summary") or {}).get("ground_truth_87") or {}
+        eligible = gt_summary.get("eligible_case_ids") or []
+        if eligible:
+            return {str(x) for x in eligible}
+    raise HumanValidationGateError(
+        "BLOCKED: Live State 4 benchmarking is prohibited until dataset_manifest_v4.json "
+        "has human_validated=true and frozen_for_live_eval=true (or an approved "
+        "PARTIAL_CONFIRMED_ELIGIBILITY_FREEZE with explicit eligible_case_ids)."
+    )
 
 
 class State4EvaluationRunner:
@@ -71,9 +93,14 @@ class State4EvaluationRunner:
         ledger: State4BudgetLedger,
         dataset_manifest_path: Path,
         allow_mock_unvalidated: bool = False,
+        allow_partial_confirmed_eligibility: bool = False,
     ) -> None:
+        self.eligible_gt_case_ids: set[str] | None = None
         if not allow_mock_unvalidated:
-            verify_human_validation_gate(dataset_manifest_path)
+            self.eligible_gt_case_ids = verify_human_validation_gate(
+                dataset_manifest_path,
+                allow_partial_confirmed_eligibility=allow_partial_confirmed_eligibility,
+            )
         self.run_id = run_id
         self.system_arm = system_arm
         self.executable_code_sha = executable_code_sha
@@ -107,6 +134,25 @@ class State4EvaluationRunner:
 
         for case in cases:
             cid = f"{self.system_arm}::chat::{case['case_id']}"
+            if self.eligible_gt_case_ids is not None and case["case_id"] not in self.eligible_gt_case_ids:
+                if not self.ledger.is_case_done(cid):
+                    pending_rec = ChatEvaluationRecord(
+                        run_id=self.run_id,
+                        case_id=case["case_id"],
+                        status=RecordStatus.PENDING,
+                        system_arm=self.system_arm,
+                        code_sha=self.executable_code_sha,
+                        config_hash=self.config_hash,
+                        original_query=case["query"],
+                        conversation_history=case.get("conversation_history") or [],
+                        expected_answer=case.get("expected_answer"),
+                        mandatory_knowledge_units=case.get("mandatory_knowledge_units") or [],
+                        retrieval_config=self.retrieval_config,
+                        error="excluded_unresolved_human_validation_pending",
+                    )
+                    _append_jsonl_atomic(out_path, pending_rec.model_dump(mode="json"))
+                skipped += 1
+                continue
             if self.ledger.is_case_done(cid):
                 skipped += 1
                 continue
@@ -171,6 +217,29 @@ class State4EvaluationRunner:
                 http_status=int(raw.get("http_status", 200)),
                 error=raw.get("error"),
             )
+
+            if raw.get("error") in {"quota_exceeded", "authentication"}:
+                blocked_rec = ChatEvaluationRecord(
+                    run_id=self.run_id,
+                    case_id=case["case_id"],
+                    status=RecordStatus.BLOCKED,
+                    system_arm=self.system_arm,
+                    code_sha=self.executable_code_sha,
+                    config_hash=self.config_hash,
+                    original_query=case["query"],
+                    conversation_history=case.get("conversation_history") or [],
+                    expected_answer=case.get("expected_answer"),
+                    mandatory_knowledge_units=case.get("mandatory_knowledge_units") or [],
+                    retrieval_config=self.retrieval_config,
+                    http_status=int(raw.get("http_status", 429)),
+                    error=f"provider_{raw.get('error')}",
+                    provider_token_usage=tok_usage,
+                    latency_ms=elapsed_ms,
+                )
+                _append_jsonl_atomic(out_path, blocked_rec.model_dump(mode="json"))
+                halted = True
+                halt_reason = f"provider_{raw.get('error')}"
+                break
 
             citations = raw.get("citations") or []
             packed_ids = list(raw.get("packed_passage_ids") or [])
@@ -268,6 +337,26 @@ class State4EvaluationRunner:
             tok_usage = raw.get("provider_token_usage") or {"total_tokens": 0}
             total_tok = int(tok_usage.get("total_tokens", 0))
             self.ledger.commit(res_id, actual_tokens=total_tok, http_status=int(raw.get("http_status", 200)), error=raw.get("generation_error"))
+
+            if raw.get("generation_error") in {"quota_exceeded", "authentication"}:
+                blocked_q = QuizEvaluationRecord(
+                    run_id=self.run_id,
+                    case_id=case["case_id"],
+                    status=RecordStatus.BLOCKED,
+                    system_arm=self.system_arm,
+                    code_sha=self.executable_code_sha,
+                    config_hash=self.config_hash,
+                    requested_topic=case["topic"],
+                    requested_question_count=int(case.get("num_questions", 5)),
+                    http_status=int(raw.get("http_status", 429)),
+                    generation_error=f"provider_{raw.get('generation_error')}",
+                    provider_token_usage=tok_usage,
+                    latency_ms=elapsed_ms,
+                )
+                _append_jsonl_atomic(out_path, blocked_q.model_dump(mode="json"))
+                halted = True
+                halt_reason = f"provider_{raw.get('generation_error')}"
+                break
 
             q_models = [QuizQuestionRecord(**q) for q in (raw.get("questions") or [])]
             accepted = len(q_models)

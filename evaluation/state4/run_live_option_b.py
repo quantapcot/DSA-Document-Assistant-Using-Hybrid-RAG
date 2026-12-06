@@ -1,0 +1,410 @@
+"""Step 4: Bounded Live Execution Runner for State 4 under Option B.
+
+Strictly enforces:
+- Auditable partial confirmed eligibility gate (allow_partial_confirmed_eligibility=True):
+  NEVER bypasses HumanValidationGateError globally; excludes all 5 unresolved PENDING GT cases
+  (ROB_UNANS_01..04, NEG-HO10) with status=PENDING and 0 provider tokens.
+- State4BudgetLedger hard caps:
+  * 650,000 total tokens (610,000 operational + 40,000 locked reserve)
+  * 320 max provider calls
+  * 80,000 max tokens per UTC day
+  * 1 concurrent live worker
+- Priority order:
+  0. 1 minimal Groq quota preflight probe (accounted in ledger)
+  1. 9 HTTP edge cases (HTTP-01..HTTP-09, 0 Groq tokens)
+  2. Candidate state3_e5_frozen Chat on ALL 20 Held-out (HO4-01..HO4-20)
+  3. Candidate state3_e5_frozen Quiz on ALL 8 Option B topics (5 questions each)
+  4. Candidate state3_e5_frozen Chat on Benchmark 40 (Q001..Q040) + Robustness 27 (22 eligible + 5 PENDING)
+  Cleanly halts at the exact 80,000 UTC daily cap with atomic resume-safe checkpoints!
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import sys
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+REPO = Path(r"D:\DSA-State2-Review")
+sys.path.insert(0, str(REPO))
+sys.path.insert(0, str(REPO / "backend"))
+
+from dotenv import load_dotenv
+
+load_dotenv(REPO / "backend" / ".env")
+load_dotenv(REPO / ".env")
+
+import openai
+from app.core.config import settings
+from app.core.telemetry import StudyMetrics, study_metrics
+from app.generation.quiz_generator import generate_quiz
+from app.generation.rag_engine import build_chat_response
+from app.orchestration.request_flow import (
+    resolve_quiz_concepts,
+    retrieve_for_quiz,
+    retrieve_for_study,
+    study_request_budget,
+)
+from app.retrieval.config import RetrievalConfig
+from app.retrieval.hybrid_search import RetrievalEngine
+from app.schemas.contracts import ChatRequest, ChatTurn, QuizRequest
+
+from evaluation.state4.budget_ledger import BudgetCapError, State4BudgetLedger
+from evaluation.state4.live_eval_runner import State4EvaluationRunner
+
+S4_LOCAL = REPO / ".local-qa" / "state4"
+LIVE_OUT = S4_LOCAL / "live_runs"
+LEDGER_PATH = S4_LOCAL / "state4_budget_ledger.json"
+MANIFEST_PATH = REPO / "evaluation" / "state4" / "datasets" / "dataset_manifest_v4.json"
+OPTION_B_PATH = REPO / "evaluation" / "state4" / "option_b_manifest.json"
+DATASETS_DIR = REPO / "evaluation" / "state4" / "datasets"
+
+E5_QDRANT_DIR = REPO / ".local-qa" / "state3" / "qdrant_e5_small_recursive_512"
+E5_COLLECTION = "eval_e5_small_recursive_512"
+E5_WORKSPACE = "eval_state3"
+E5_CORPUS = "e5_small_recursive_512"
+S3_CODE_SHA = "58ee069e35382efc26edaf1f773bad3ba2990bb6"
+S3_DOC_SHA = "2f32ff8bdf2d5d51c3d7e8cb9126a0161845e9de"
+
+
+def _load_jsonl(path: Path) -> list[dict[str, Any]]:
+    return [json.loads(l) for l in path.read_text(encoding="utf-8").splitlines() if l.strip()]
+
+
+def _sum_token_usage(token_usage: dict[str, dict[str, int]]) -> dict[str, int]:
+    prompt = sum(int(v.get("prompt_tokens", 0)) for v in token_usage.values())
+    comp = sum(int(v.get("completion_tokens", 0)) for v in token_usage.values())
+    total = sum(int(v.get("total_tokens", 0)) for v in token_usage.values())
+    return {"prompt_tokens": prompt, "completion_tokens": comp, "total_tokens": total}
+
+
+def run_preflight_probe(ledger: State4BudgetLedger) -> dict[str, Any]:
+    cid = "preflight::groq_quota_probe_2026_12_06"
+    if ledger.is_case_done(cid):
+        return {"skipped": True, "reason": "already_completed"}
+    api_key = os.environ.get("GROQ_API_KEY") or settings.GROQ_API_KEY
+    assert api_key, "GROQ_API_KEY missing"
+    model = os.environ.get("GROQ_MODEL") or settings.LLM_MODEL or "openai/gpt-oss-120b"
+    res_id = ledger.reserve(task_bucket="task4", stage="preflight_probe", estimated_tokens=100, case_id=cid)
+    t0 = time.perf_counter()
+    try:
+        with openai.OpenAI(api_key=api_key, timeout=20, max_retries=0, base_url=settings.GROQ_BASE_URL) as client:
+            resp = client.chat.completions.create(
+                model=model,
+                messages=[{"role": "user", "content": "Reply with OK"}],
+                max_completion_tokens=16,
+                temperature=0.0,
+                extra_body={"reasoning_effort": "low"},
+            )
+        usage = resp.usage
+        total = int(getattr(usage, "total_tokens", 0) or 0)
+        ledger.commit(res_id, actual_tokens=total, http_status=200)
+        ledger.mark_case_done(cid)
+        return {
+            "ok": True,
+            "model": model,
+            "total_tokens": total,
+            "latency_ms": round((time.perf_counter() - t0) * 1000.0, 1),
+        }
+    except Exception as exc:
+        ledger.commit(res_id, actual_tokens=None, http_status=None, error=str(exc))
+        raise
+
+
+def run_http_edge_cases() -> dict[str, Any]:
+    """Run 9 HTTP contract/validation edge cases (0 Groq tokens) via FastAPI TestClient."""
+    from fastapi.testclient import TestClient
+    from app.main import app
+
+    results = []
+    # Use a minimal dummy retrieval_engine if needed without calling Groq
+    client = TestClient(app, raise_server_exceptions=False)
+    specs = [
+        ("HTTP-01", "GET", "/health", None, {200}),
+        ("HTTP-02", "POST", "/api/chat", {"query": "   "}, {400, 422}),
+        ("HTTP-03", "POST", "/api/chat", {"query": "A" * 2500}, {422}),
+        ("HTTP-04", "POST", "/api/chat", {"query": "BST?", "history": [{"role": "invalid", "content": "x"}]}, {422}),
+        ("HTTP-05", "POST", "/api/quiz", {"topic": "   ", "num_questions": 5}, {422}),
+        ("HTTP-06", "POST", "/api/quiz", {"topic": "BST", "num_questions": 99}, {422}),
+        ("HTTP-07", "POST", "/api/quiz", {"topic": "Bubble Sort, Dijkstra, Cooking Pho", "num_questions": 3}, {422}),
+        ("HTTP-08", "POST", "/api/roadmap", {"topic": "   "}, {422}),
+        ("HTTP-09", "GET", "/api/nonexistent-endpoint-s4", None, {404}),
+    ]
+    for cid, method, url, payload, expected in specs:
+        r = client.request(method, url, json=payload) if payload is not None else client.request(method, url)
+        results.append({
+            "case_id": cid,
+            "method": method,
+            "url": url,
+            "http_status": r.status_code,
+            "expected_statuses": sorted(expected),
+            "passed": r.status_code in expected,
+            "response_excerpt": r.text[:220],
+        })
+    out_path = LIVE_OUT / "http_edge_cases_9.json"
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(json.dumps({"total": len(results), "passed": sum(1 for x in results if x["passed"]), "cases": results}, ensure_ascii=False, indent=2), encoding="utf-8")
+    return {"total": len(results), "passed": sum(1 for x in results if x["passed"]), "path": str(out_path)}
+
+
+def build_e5_engine() -> RetrievalEngine:
+    cfg = RetrievalConfig(
+        embedding_model="intfloat/multilingual-e5-small",
+        reranker_model="BAAI/bge-reranker-v2-m3",
+        collection=E5_COLLECTION,
+        qdrant_mode="local",
+        qdrant_path=str(E5_QDRANT_DIR),
+        candidate_top_k=20,
+        final_top_k=5,
+        embedding_device="cpu",
+        reranker_device="cpu",
+    )
+    return RetrievalEngine(config=cfg)
+
+
+def _make_fake_request(engine: RetrievalEngine) -> Any:
+    app_state = SimpleNamespace(retrieval_engine=engine)
+    return SimpleNamespace(app=SimpleNamespace(state=app_state), headers={})
+
+
+def invoke_state3_chat(engine: RetrievalEngine, case: dict[str, Any]) -> dict[str, Any]:
+    req = _make_fake_request(engine)
+    hist_raw = case.get("conversation_history") or []
+    turns = [ChatTurn(role=t["role"], content=t["content"]) for t in hist_raw]
+    body = ChatRequest(
+        query=case["query"],
+        workspace_id=E5_WORKSPACE,
+        corpus_id=E5_CORPUS,
+        history=turns,
+    )
+    metrics = StudyMetrics()
+    tok = study_metrics.set(metrics)
+
+    async def _run():
+        async with study_request_budget("chat"):
+            plan, coverage = await retrieve_for_study(body, req)
+            resp = build_chat_response(plan.query, coverage.passages, plan.intent, coverage=coverage)
+            return plan, coverage, resp
+
+    try:
+        plan, coverage, resp = asyncio.run(_run())
+    finally:
+        study_metrics.reset(tok)
+
+    packed_ids: list[str] = []
+    cit_map: dict[int, str] = {}
+    retrieved_chunks: list[dict[str, Any]] = []
+    for idx, p in enumerate(coverage.passages, start=1):
+        cid = str(p.get("chunk_id") or f"p_{idx}")
+        packed_ids.append(cid)
+        cit_map[idx] = cid
+        retrieved_chunks.append({
+            "chunk_id": cid,
+            "rank": idx,
+            "retrieval_score": p.get("rrf_score") or p.get("score"),
+            "reranker_score": p.get("reranker_score"),
+            "filename": str(p.get("filename") or ""),
+            "page": int(p.get("page") or 0),
+            "packed": True,
+            "excerpt": " ".join(str(p.get("text") or "").split())[:500],
+        })
+
+    cits = []
+    ev_excerpts = []
+    for c in resp.citations:
+        cd = c.model_dump()
+        lbl = cd.get("label")
+        if lbl is not None and int(lbl) in cit_map:
+            cd["chunk_id"] = cit_map[int(lbl)]
+        cits.append(cd)
+        ev_excerpts.append({"label": lbl, "filename": cd.get("filename"), "page": cd.get("page"), "snippet": cd.get("snippet")})
+
+    tok_sum = _sum_token_usage(metrics.token_usage)
+    return {
+        "http_status": 200,
+        "rewritten_query": plan.query if plan.query != case["query"] else None,
+        "generation_mode": resp.generation_mode or "llm",
+        "full_response": resp.answer,
+        "citations": cits,
+        "packed_passage_ids": packed_ids,
+        "citation_to_passage_map": cit_map,
+        "retrieved_chunks": retrieved_chunks,
+        "evidence_excerpts": ev_excerpts,
+        "error": resp.generation_error,
+        "provider_token_usage": tok_sum,
+    }
+
+
+def invoke_state3_quiz(engine: RetrievalEngine, case: dict[str, Any]) -> dict[str, Any]:
+    req = _make_fake_request(engine)
+    body = QuizRequest(
+        topic=case["topic"],
+        num_questions=int(case.get("num_questions", 5)),
+        workspace_id=E5_WORKSPACE,
+        corpus_id=E5_CORPUS,
+    )
+    metrics = StudyMetrics()
+    tok = study_metrics.set(metrics)
+
+    async def _run():
+        async with study_request_budget("quiz"):
+            topic, evidence, empty = await retrieve_for_quiz(body, req)
+            concept_names = await resolve_quiz_concepts(body, req) if evidence and not empty else []
+            resp = generate_quiz(
+                topic,
+                evidence,
+                num_questions=body.num_questions,
+                workspace_empty=empty,
+                concept_names=concept_names or None,
+            )
+            return resp
+
+    try:
+        resp = asyncio.run(_run())
+    finally:
+        study_metrics.reset(tok)
+
+    q_list = []
+    for idx, q in enumerate(resp.questions, start=1):
+        qd = q.model_dump()
+        is_det = idx <= int(metrics.deterministic_verified)
+        ev_list = qd.get("evidence") or [{"label": s, "source": "topic_evidence"} for s in (qd.get("sources") or [1])]
+        q_list.append({
+            "question_index": idx,
+            "question": qd["question"],
+            "options": qd["options"],
+            "correct_index": qd["correct_index"],
+            "explanation": qd["explanation"],
+            "supporting_evidence": ev_list,
+            "citations": ev_list,
+            "generation_origin": "deterministic" if is_det else "llm",
+            "deterministic_solver_type": "quiz_solvers_template" if is_det else None,
+            "deterministic_live_verified": True if is_det else None,
+        })
+
+    tok_sum = _sum_token_usage(metrics.token_usage)
+    return {
+        "http_status": 200,
+        "questions": q_list,
+        "rejected_questions": [],
+        "refill_attempts": int(metrics.content_retries),
+        "generation_error": resp.generation_error,
+        "provider_calls": max(1, int(metrics.provider_calls)) if tok_sum["total_tokens"] > 0 else 0,
+        "provider_token_usage": tok_sum,
+    }
+
+
+def main() -> int:
+    LIVE_OUT.mkdir(parents=True, exist_ok=True)
+    ledger = State4BudgetLedger(
+        LEDGER_PATH,
+        max_total_tokens=650_000,
+        max_total_calls=320,
+        daily_utc_token_cap=80_000,
+        max_concurrent_workers=1,
+    )
+
+    print("=== 0. PREFLIGHT GROQ QUOTA PROBE ===", flush=True)
+    probe = run_preflight_probe(ledger)
+    print("  Preflight:", probe, flush=True)
+
+    print("=== 1. HTTP EDGE CASES (0 GROQ TOKENS) ===", flush=True)
+    http_res = run_http_edge_cases()
+    print("  HTTP Edge:", http_res, flush=True)
+
+    print("=== 2. LOADING FROZEN STATE 3 E5-SMALL + BGE-RERANKER ENGINE ===", flush=True)
+    engine = build_e5_engine()
+    runner = State4EvaluationRunner(
+        run_id="s4_live_optb_s3_20261206",
+        system_arm="state3_e5_frozen",
+        executable_code_sha=S3_CODE_SHA,
+        doc_commit_sha=S3_DOC_SHA,
+        retrieval_config={
+            "embedding": "intfloat/multilingual-e5-small",
+            "reranker": "BAAI/bge-reranker-v2-m3",
+            "collection": E5_COLLECTION,
+            "workspace_id": E5_WORKSPACE,
+            "corpus_id": E5_CORPUS,
+            "chunking": "recursive_512_100",
+        },
+        output_dir=LIVE_OUT,
+        ledger=ledger,
+        dataset_manifest_path=MANIFEST_PATH,
+        allow_mock_unvalidated=False,
+        allow_partial_confirmed_eligibility=True,
+    )
+
+    # Load datasets
+    ho20_raw = _load_jsonl(DATASETS_DIR / "heldout_20_v2.jsonl")
+    q40_raw = _load_jsonl(DATASETS_DIR / "benchmark_40_v3.jsonl")
+    rob27_raw = _load_jsonl(DATASETS_DIR / "robustness_v3.jsonl")
+    opt_b = json.loads(OPTION_B_PATH.read_text(encoding="utf-8"))
+
+    ho20_cases = [
+        {
+            "case_id": r["query_id"],
+            "query": r["query"],
+            "expected_answer": r.get("reference_answer_v2"),
+            "mandatory_knowledge_units": r.get("required_knowledge_units") or [],
+        }
+        for r in ho20_raw
+    ]
+    q40_cases = [
+        {
+            "case_id": r["query_id"],
+            "query": r["query"],
+            "expected_answer": r.get("reference_answer_v3"),
+            "mandatory_knowledge_units": r.get("required_knowledge_units") or [],
+        }
+        for r in q40_raw
+    ]
+    rob27_cases = [
+        {
+            "case_id": r["case_id"],
+            "query": r.get("sent_input") or r.get("query"),
+            "conversation_history": r.get("conversation_history") or [],
+            "expected_answer": r.get("expected_answer"),
+            "mandatory_knowledge_units": r.get("required_knowledge_units") or [],
+        }
+        for r in rob27_raw
+    ]
+    quiz_cases = [
+        {"case_id": f"QZ_S4_{i:02d}_{t.replace(' ', '_')}", "topic": t, "num_questions": 5}
+        for i, t in enumerate(opt_b["frozen_task5_quiz_matrix"]["eight_topics_ab"], start=1)
+    ]
+
+    print("=== 3. PRIORITY 1: STATE 3 HELD-OUT 20Q CHAT (HO4-01..HO4-20) ===", flush=True)
+    r_ho = runner.run_chat_cases(
+        ho20_cases,
+        invoke_chat=lambda c: invoke_state3_chat(engine, c),
+        estimated_tokens_per_case=2500,
+    )
+    print("  HO20 result:", r_ho, flush=True)
+    print("  Ledger snap:", ledger.snapshot(), flush=True)
+
+    print("=== 4. PRIORITY 2: STATE 3 8-TOPIC HYBRID QUIZ ===", flush=True)
+    r_qz = runner.run_quiz_cases(
+        quiz_cases,
+        invoke_quiz=lambda c: invoke_state3_quiz(engine, c),
+        estimated_tokens_per_case=18000,
+    )
+    print("  Quiz S3 result:", r_qz, flush=True)
+    print("  Ledger snap:", ledger.snapshot(), flush=True)
+
+    print("=== 5. PRIORITY 3: STATE 3 BENCHMARK 40Q + ROBUSTNESS 27 (UNTIL 80k UTC CAP) ===", flush=True)
+    r_q40 = runner.run_chat_cases(
+        q40_cases + rob27_cases,
+        invoke_chat=lambda c: invoke_state3_chat(engine, c),
+        estimated_tokens_per_case=2500,
+    )
+    print("  Q40+Rob result:", r_q40, flush=True)
+    print("  Final Ledger snap:", json.dumps(ledger.snapshot(), ensure_ascii=False, indent=2), flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

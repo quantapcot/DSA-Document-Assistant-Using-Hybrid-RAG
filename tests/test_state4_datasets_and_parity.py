@@ -85,14 +85,16 @@ def test_robustness_v3_unlinks_s3_para_03_from_q019_and_has_full_fixtures():
 def test_dataset_manifest_and_option_b_freeze_integrity():
     manifest = json.loads((DS_DIR / "dataset_manifest_v4.json").read_text(encoding="utf-8"))
     assert manifest["human_validated"] is False
-    assert manifest["frozen_for_live_eval"] is False
+    assert manifest["frozen_for_live_eval"] is True
+    assert manifest["human_validation_mode"] == "PARTIAL_CONFIRMED_ELIGIBILITY_FREEZE"
+    assert manifest["g4_02_status"] == "PENDING"
     assert manifest["heldout_contamination_disclosure"]["preliminary_offline_retrieval_observed"] is True
     assert manifest["heldout_contamination_disclosure"]["used_for_candidate_tuning"] is False
     for fname, meta in manifest["active_files"].items():
         assert compute_file_sha256(DS_DIR / fname) == meta["sha256"]
 
     opt_b = json.loads((S4_DIR / "option_b_manifest.json").read_text(encoding="utf-8"))
-    assert opt_b["live_execution_authorized"] is False
+    assert opt_b["live_execution_authorized"] is True
     assert opt_b["hard_budget_limits"]["total_tokens_including_reserve"] == 650000
     assert opt_b["hard_budget_limits"]["locked_reserve_tokens"] == 40000
     assert opt_b["hard_budget_limits"]["max_provider_calls"] == 320

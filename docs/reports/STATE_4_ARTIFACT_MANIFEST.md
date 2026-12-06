@@ -33,6 +33,10 @@
 | `evaluation/state4/run_task6_independent_inventory.py` | Script mở rộng danh mục khái niệm tham chiếu độc lập (`102` khái niệm toàn văn bằng chứng; đã sửa B8–B9) |
 | `evaluation/state4/build_ai_review_packages.py` | Script dựng bảng đề xuất rà soát AI sơ bộ cho Ground Truth (`87` dòng), Concept Inventory (`102` dòng) & 10 shard chấm truy xuất mù đôi (`0` Groq tokens) |
 | `evaluation/state4/merge_retrieval_ai_review.py` | Script hợp nhất `87` dòng pilot + `2,132` dòng chấm mù đôi vào `STATE4_RETRIEVAL_AI_REVIEW.csv` (`2,219` dòng, đối soát 1-1) |
+| `evaluation/state4/import_human_validation.py` | Script import 1-1 phán quyết xác nhận của con người (`87` GT, `102` Concepts, `2,219` Retrieval) & đóng băng `PARTIAL_CONFIRMED_ELIGIBILITY_FREEZE` |
+| `evaluation/state4/recalc_task3_and_task6_confirmed.py` | Script tính lại Core RAG (Q40/HO20, sensitivity bounds, 95% CI) & Study Topics provisional trên nhãn xác nhận (`0` Groq tokens) |
+| `evaluation/state4/run_live_option_b.py` | Script điều phối thực thi live State 4 Option B (preflight, 9 HTTP edge, HO20, Quiz, Q40+Rob, dừng sạch tại trần ngày UTC / `quota_exceeded`) |
+| `evaluation/state4/build_task7_and_final_qa.py` | Script tổng hợp Task 7 & xuất gói Human QA hợp nhất cuối cùng |
 | `tests/test_state4_evaluation_infra.py` | `15` regression tests cho Citation 6 lớp, Evidence Persistence, Budget Cap, Index Isolation & Manifest |
 | `tests/test_state4_datasets_and_parity.py` | `4` validation tests cho bộ dữ liệu `v3`/`v2`, Option B & sửa `S3_PARA_03` |
 | `tests/test_state4_runner_integration.py` | `3` integration tests end-to-end với mocked provider (evidence, citation, budget, interruption & resume) |
@@ -45,9 +49,9 @@
 |---|---|
 | `docs/reports/STATE_4_EVALUATION_PLAN.md` | Hoàn tất Milestone 1 (kèm kế hoạch khả thi ngân sách call-by-call & mẫu RAGChecker `n=12`) |
 | `docs/reports/STATE_4_DATASET_VALIDATION.md` | Hoàn tất Milestone 1 (kiểm toán 40Q, sửa Paraphrase, 20Q Held-out, Study Topics exact `chunk_id`) |
-| `docs/reports/STATE_4_ACCEPTANCE_MATRIX.md` | Cập nhật Milestone 1 (`G4-01`..`G4-16` + `R4-01`, kết quả Task 3 offline) |
+| `docs/reports/STATE_4_ACCEPTANCE_MATRIX.md` | Cập nhật Day-1 Bounded Live (`G4-01`..`G4-16` + `R4-01`, Core RAG trên nhãn xác nhận, `G4-02=PENDING`, `G4-15=FAIL provisional`) |
 | `docs/reports/STATE_4_ARTIFACT_MANIFEST.md` | Tệp hiện tại |
-| `docs/reports/STATE_4_FINAL_REPORT.md` | Sẽ lập sau khi hoàn tất Tasks 4–7 & Human QA cuối cùng |
+| `docs/reports/STATE_4_FINAL_REPORT.md` | Báo cáo tổng hợp Day-1 Bounded Live (`NO-GO / INCOMPLETE — CHƯA ĐÓNG STATE 4`) |
 
 ---
 
@@ -62,7 +66,15 @@
 | `.local-qa/state4/STATE4_CONCEPT_INVENTORY_AI_REVIEW.csv` | **Bảng đề xuất AI sơ bộ Concept Inventory (`102` dòng):** Đề xuất phân loại, alias bổ sung & cờ tách khái niệm kép (`REF-IND-03/05/09`), cột con người để trống |
 | `.local-qa/state4/STATE4_RETRIEVAL_JUDGMENTS_VALIDATION.md` | **Gói Xác thực Con người #2 (`2,219` đoạn toàn văn, `1.66 MB`):** Mù đôi hoàn toàn (ẩn tên hệ thống, thứ hạng, nhãn AI Stage 03; seed `20261206`; thang `0/1/2/3/PENDING`) |
 | `.local-qa/state4/STATE4_RETRIEVAL_JUDGMENTS_VALIDATION.csv` | Bảng CSV companion mù đôi (`2,219` dòng) hỗ trợ chấm điểm truy xuất nhanh |
-| `.local-qa/state4/STATE4_RETRIEVAL_AI_REVIEW.csv` | **Bảng đề xuất AI sơ bộ Truy xuất mù đôi (`2,219` dòng):** Bảo toàn `87` dòng pilot + `2,132` dòng chấm ngữ nghĩa toàn văn mù đôi (`0` Groq tokens), cột con người để trống |
+| `.local-qa/state4/STATE4_RETRIEVAL_AI_REVIEW.csv` | **Bảng đề xuất AI sơ bộ Truy xuất mù đôi (`2,219` dòng):** Bảo toàn `87` dòng pilot + `2,132` dòng chấm ngữ nghĩa toàn văn mù đôi (`0` Groq tokens) |
+| `.local-qa/state4/confirmed_ground_truth_judgments.json` | Bản chụp bất biến phán quyết xác nhận của con người cho `87` ca GT (tách riêng AI proposal) |
+| `.local-qa/state4/confirmed_concept_inventory_judgments.json` | Bản chụp bất biến phán quyết xác nhận của con người cho `102` khái niệm |
+| `.local-qa/state4/confirmed_retrieval_judgments.jsonl` | Bản chụp bất biến phán quyết xác nhận của con người cho `2,219` cặp truy vấn–chunk |
+| `.local-qa/state4/task3_and_task6_confirmed_metrics.json` | Báo cáo JSON Core RAG (Q40/HO20 + sensitivity + 95% CI) & Study Topics provisional trên nhãn xác nhận |
+| `.local-qa/state4/state4_budget_ledger.json` | Sổ ngân sách live State 4 (`63,171 / 650,000` tokens, `27 / 320` calls, `reserve_approved=false`) |
+| `.local-qa/state4/live_runs/` | Nhật ký bằng chứng live đầy đủ (`chat_state3_e5_frozen.jsonl`, `quiz_state3_e5_frozen.jsonl`, `http_edge_cases_9.json`, manifests) |
+| `.local-qa/state4/task7_consolidated_summary.json` | Tóm tắt Task 7 hợp nhất toàn bộ thực nghiệm đã chạy và phần còn tồn đọng |
+| `.local-qa/state4/STATE4_FINAL_HUMAN_QA_PACKAGE.md` | **Gói Human QA Hợp nhất (`363` dòng):** Toàn văn `20/20` HO20 Chat, Quiz BST, `9/9` HTTP edge cases, danh sách tồn đọng & khu vực ký để trống |
 | `.local-qa/state4/retrieval_pool_unblinding_key.jsonl` | Khóa giải mù tách riêng (chứa rank 8 cấu hình, cờ packed, cờ known evidence, nhãn AI lịch sử) |
 | `.local-qa/state4/task6_independent_concept_inventory.json` | JSON toàn văn danh mục `102` khái niệm tham chiếu độc lập (`0` Groq tokens) |
 | `.local-qa/state4/task3_core_rag_offline_report.json` | Báo cáo JSON đầy đủ 8 cấu hình Core RAG, paired bootstrap 95% CI, chunking audit & độ trễ CPU |
