@@ -75,6 +75,18 @@ def _load_jsonl(path: Path) -> list[dict[str, Any]]:
     return [json.loads(l) for l in path.read_text(encoding="utf-8").splitlines() if l.strip()]
 
 
+def _format_kus(raw_kus: list[Any] | None) -> list[str]:
+    out: list[str] = []
+    for ku in raw_kus or []:
+        if isinstance(ku, dict):
+            kid = ku.get("ku_id") or ""
+            desc = ku.get("description") or ku.get("text") or ""
+            out.append(f"{kid}: {desc}".strip(": ") if kid else str(desc))
+        else:
+            out.append(str(ku))
+    return out
+
+
 def _sum_token_usage(token_usage: dict[str, dict[str, int]]) -> dict[str, int]:
     prompt = sum(int(v.get("prompt_tokens", 0)) for v in token_usage.values())
     comp = sum(int(v.get("completion_tokens", 0)) for v in token_usage.values())
@@ -230,7 +242,7 @@ def invoke_state3_chat(engine: RetrievalEngine, case: dict[str, Any]) -> dict[st
 
     tok_sum = _sum_token_usage(metrics.token_usage)
     if tok_sum["total_tokens"] > 0:
-        time.sleep(2.5)
+        time.sleep(8.0)
     return {
         "http_status": 200,
         "rewritten_query": plan.query if plan.query != case["query"] else None,
@@ -295,7 +307,7 @@ def invoke_state3_quiz(engine: RetrievalEngine, case: dict[str, Any]) -> dict[st
 
     tok_sum = _sum_token_usage(metrics.token_usage)
     if tok_sum["total_tokens"] > 0:
-        time.sleep(2.5)
+        time.sleep(8.0)
     return {
         "http_status": 200,
         "questions": q_list,
@@ -358,7 +370,7 @@ def main() -> int:
             "case_id": r["query_id"],
             "query": r["query"],
             "expected_answer": r.get("reference_answer_v2"),
-            "mandatory_knowledge_units": r.get("required_knowledge_units_v2") or r.get("required_knowledge_units") or [],
+            "mandatory_knowledge_units": _format_kus(r.get("required_knowledge_units_v2") or r.get("required_knowledge_units")),
         }
         for r in ho20_raw
     ]
@@ -367,7 +379,7 @@ def main() -> int:
             "case_id": r["query_id"],
             "query": r["query"],
             "expected_answer": r.get("reference_answer_v3"),
-            "mandatory_knowledge_units": r.get("required_knowledge_units_v3") or r.get("required_knowledge_units") or [],
+            "mandatory_knowledge_units": _format_kus(r.get("required_knowledge_units_v3") or r.get("required_knowledge_units")),
         }
         for r in q40_raw
     ]

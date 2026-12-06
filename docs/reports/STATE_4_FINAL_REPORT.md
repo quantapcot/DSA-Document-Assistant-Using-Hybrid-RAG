@@ -42,17 +42,17 @@ Toàn bộ phán quyết xác nhận của Project Owner từ 03 tệp CSV đã 
 - **Task 4 — `state3_e5_frozen` Benchmark 40Q (`Q001`):** Hoàn tất **`1/40`** (`Q001`: `llm`, `valid`, `1,964` tokens); `Q002` chạm `provider_quota_exceeded` và dừng tức thời (tổng `21` ca Chat live hoàn tất, `19/19` câu không từ chối đạt `100%` citation validity, trung bình **`1,897.0` tokens/câu**).
 - **Task 5 — Quiz (`state3_e5_frozen` — `0` bộ hoàn tất 5/5 câu):**
   - **Làm rõ nguồn `25,208` tokens Task 5:** Gồm **Lượt 1** (`16,710` tokens, `reservation_id=1063c1de4a11`, thoát lỗi `invalid_output` + sai schema trước khi lưu — **KHÔNG phải** phép đo bộ 5 câu hoàn tất) và **Lượt 2** (`8,498` tokens, `reservation_id=b8b38f48df69`, dừng do `quota_exceeded` ở `1/5` câu — hiển thị đúng trạng thái **`INCOMPLETE`**, không tính vào A/B).
-- **Tích hợp Human QA (`STATE4_LIVE_QA_AI_REVIEW_20261206.md`):**
+- **Tích hợp Human QA (`STATE4_LIVE_QA_AI_REVIEW_20261206.md` & quy tắc chất lượng câu trả lời):**
   - **Đã xác nhận bởi Project Owner:** `9/9` HTTP edge cases PASS *(phạm vi bảng status/expected)*.
-  - **Chưa xác nhận (`PENDING`/`N/A`):** Toàn bộ `21` ca Chat (`19 PENDING`, `2 N/A`) và `Quiz BST` (`PENDING`). Đề xuất học thuật AI tách riêng (`HO20: 7 PASS, 12 FAIL, 1 PENDING; Q001: 1 PASS`) được bảo toàn riêng và **không** được gộp thành phán quyết Human QA; citation-label validity tự động (`19/19`) **không** chứng minh tính đúng học thuật hay entailment.
-- **Trạng thái hạn mức & bảo toàn sổ ngân sách:** Giữ nguyên **`65,215` tokens / `30` calls** (`0` probe lặp lại sau `quota_exceeded` trong cùng ngày UTC `2026-12-06`; chờ làm mới hạn mức UTC trước khi nối tiếp).
+  - **Chất lượng câu trả lời (`21` ca Chat):** `HO4-01` và `HO4-14` được phân loại **`FAIL (false_abstention)`** (không dùng `N/A` cho chất lượng câu trả lời; chiều khả dụng trích dẫn được tách riêng là `not_applicable_abstention`). `19` ca Chat còn lại và `Quiz BST` là **`PENDING`**. Đề xuất học thuật AI tách riêng (`HO20: 7 PASS, 12 FAIL, 1 PENDING; Q001: 1 PASS`) được bảo toàn riêng; citation-label validity tự động (`19/19`) **không** chứng minh tính đúng học thuật hay entailment.
+- **Trạng thái hạn mức & sổ ngân sách:** Probe xác minh (`80` tok) + lượt `Q002` gặp lỗi kiểu KU (`2,105` tok, đã sửa) + lượt nối tiếp `Q002` chạm **`provider_quota_exceeded`** tại **`67,400` tokens / `33` calls** (`Task 4 = 42,192`, `Task 5 = 25,208`, dự phòng `40,000` **KHÓA**). Dừng ngay lập tức; chờ làm mới hạn mức UTC (`2026-12-07T00:00:00Z`).
 
 ---
 
 ## 4. Đánh giá Khả thi Ngân sách & Bước tiếp theo
 
 1. **Khả thi ngân sách (Budget Option B giữ nguyên — KHÔNG tăng trần, KHÔNG điều phối liên-task, KHÔNG mở khóa `40,000` reserve):**
-   - **Task 4 (`Chat` + `RAGChecker`):** Còn `279,993` tokens trong trần `320,000`. Với chi phí thực đo **`1,897.0` tok/câu Chat** (`n=21`), `96` ca Chat còn lại + `12` RAGChecker (`~42k`) ước tính **`~224,112` tokens** → **KHẢ THI** (dư `~55,881` tokens).
+   - **Task 4 (`Chat` + `RAGChecker`):** Còn `277,808` tokens trong trần `320,000`. Với chi phí thực đo **`1,897.0` tok/câu Chat** (`n=21`), `96` ca Chat còn lại + `12` RAGChecker (`~42k`) ước tính **`~224,112` tokens** → **KHẢ THI** (dư `~53,696` tokens).
    - **Task 5 (`Quiz` — CẢNH BÁO RỦI RO TRẦN `250,000`):** Còn **`224,792` tokens** trong trần `250,000` (chưa có phép đo hoàn tất 5/5 câu nào). Với ước tính ban đầu `15,000` tok/bộ (`16×15k + 2×10k = 260,000` tok) hoặc mức đặt chỗ bảo thủ `18,000` tok/bộ (`308,000` tok), toàn bộ `18` lượt Quiz **vượt trần còn lại `224,792` tokens** (điểm hòa vốn là `≤ 12,488` tok/lượt). Sẽ đo chi phí thực tế sau UTC reset và dừng Task 5 để xin một quyết định phạm vi hợp nhất nếu không thể khớp trong `224,792` tokens, trong khi vẫn tiếp tục Task 4 & Roadmap trong giới hạn đã duyệt.
-2. **Ngân sách còn lại:** **`584,785 / 650,000` tokens** (`544,785` khả dụng + `40,000` dự phòng **KHÓA**), **`290 / 320` calls**.
+2. **Ngân sách còn lại:** **`582,600 / 650,000` tokens** (`542,600` khả dụng + `40,000` dự phòng **KHÓA**), **`287 / 320` calls**.
 3. **Gói Human QA hợp nhất (đã sửa 04 lỗi xuất báo cáo offline):** `.local-qa/state4/STATE4_FINAL_HUMAN_QA_PACKAGE.md` (`528` dòng — đã khôi phục đầy đủ `Mandatory KUs`, sửa nhãn `Q001` thành `v3`, bổ sung **toàn văn chunk trích dẫn** từ `chunks.jsonl`, và sửa trạng thái BST thành `INCOMPLETE`).

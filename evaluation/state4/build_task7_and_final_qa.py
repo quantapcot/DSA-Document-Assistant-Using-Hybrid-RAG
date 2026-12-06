@@ -100,7 +100,17 @@ def main() -> int:
     chunks_by_id = {c["chunk_id"]: c for c in _load_jsonl(CHUNKS_PATH)}
 
     # Parse and save imported Human QA (strictly separating confirmed Human verdicts vs unconfirmed AI proposals)
+    # Directive: Treat HO4-01 and HO4-14 as false-abstention FAIL for answer quality (NOT N/A),
+    # while keeping citation applicability strictly separate as `not_applicable_abstention`.
     qa_parsed = _parse_live_qa_md(LIVE_QA_MD)
+    for fa_id in ("HO4-01", "HO4-14"):
+        if fa_id in qa_parsed["chat"]:
+            qa_parsed["chat"][fa_id]["human_verdict"] = "FAIL (false_abstention)"
+            qa_parsed["chat"][fa_id]["citation_applicability"] = "not_applicable_abstention"
+            qa_parsed["chat"][fa_id]["grounding_status"] = "not_applicable_abstention"
+    for cid_k, v in qa_parsed["chat"].items():
+        v.setdefault("citation_applicability", "applicable")
+
     chat_ai_counts = Counter(v["ai_content_proposal"] for v in qa_parsed["chat"].values())
     chat_human_counts = Counter(v["human_verdict"] for v in qa_parsed["chat"].values())
     http_human_confirmed = sum(1 for v in qa_parsed["http"].values() if v["human_verdict"].startswith("PASS"))
@@ -227,10 +237,10 @@ def main() -> int:
         f"**Ngày cập nhật (UTC):** `{task7_summary['generated_utc']}`",
         "**Ứng viên đánh giá:** `state3_e5_frozen` (`58ee069e35382efc26edaf1f773bad3ba2990bb6`)",
         "**Trạng thái tổng thể:** `INCOMPLETE — CHỜ LÀM MỚI HẠN MỨC NGÀY GROQ (UTC RESET); CHƯA ĐÓNG STATE 4`",
-        "**Ngân sách ghi sổ (bảo toàn 0 cuộc gọi mới):** `65,215 / 650,000` tokens (`Task 4 = 40,007`, `Task 5 = 25,208`, dự phòng `40,000` **KHÓA**) | `30 / 320` calls.",
+        f"**Ngân sách ghi sổ:** `{ledger['committed_tokens']:,} / 650,000` tokens (`Task 4 = {ledger['task_committed_tokens']['task4']:,}`, `Task 5 = {ledger['task_committed_tokens']['task5']:,}`, dự phòng `40,000` **KHÓA**) | `{ledger['committed_calls']} / 320` calls.",
         "",
         "> [!IMPORTANT]",
-        "> - **Tách bạch phán quyết:** Chỉ `HTTP-01..HTTP-09` (`9/9`) đã được Project Owner xác nhận PASS ở phạm vi status/expected trong `STATE4_LIVE_QA_AI_REVIEW_20261206.md`. Toàn bộ `21` ca Chat và `Quiz BST` có **Human verdict = PENDING / N/A**; đề xuất học thuật của AI (`HO20: 7 PASS, 12 FAIL, 1 PENDING; Q001: 1 PASS`) được giữ riêng và **không** được coi là phán quyết Human QA hay chứng nhận grounding.",
+        "> - **Tách bạch phán quyết:** `HTTP-01..HTTP-09` (`9/9`) đã được Project Owner xác nhận PASS ở phạm vi status/expected. `HO4-01` và `HO4-14` được ghi nhận là **`FAIL (false_abstention)`** về chất lượng câu trả lời (KHÔNG phải `N/A`), tách biệt hoàn toàn với chiều tính khả dụng trích dẫn (`citation_applicability = not_applicable_abstention`). `19` ca Chat còn lại và `Quiz BST` có **Human verdict = PENDING**; đề xuất học thuật AI (`HO20: 7 PASS, 12 FAIL, 1 PENDING; Q001: 1 PASS`) được giữ riêng.",
         "> - **Đã khắc phục 04 lỗi xuất báo cáo offline (`0` Groq tokens):** (1) Khôi phục đầy đủ `Mandatory KUs` từ `heldout_20_v2.jsonl` / `benchmark_40_v3.jsonl`; (2) Sửa nhãn `Q001` thành `v3`; (3) Gắn **toàn văn chunk nguồn trích dẫn** trực tiếp từ `chunks.jsonl` để đối chiếu grounding độc lập; (4) Hiển thị đúng `QZ_S4_01_Binary_Search_Tree` là **`INCOMPLETE (1/5, quota_exceeded)`** thay vì `completed`.",
         "",
         "---",
@@ -288,8 +298,8 @@ def main() -> int:
                 ])
         lines.extend([
             f"- **Đề xuất AI nội dung (CHƯA xác nhận, tách riêng):** `{qa_info.get('ai_content_proposal', 'N/A')}` — {qa_info.get('ai_reason', '')}",
-            f"- **Trạng thái Grounding hiện tại:** `{qa_info.get('grounding_status', 'PENDING')}` *(citation-label validity tự động KHÔNG chứng minh tính đúng học thuật hay entailment)*",
-            f"- **Human QA Verdict (đã nhập từ biên bản 2026-12-06):** `{qa_info.get('human_verdict', 'PENDING')}` — **Ghi chú mới của người chấm:** `____________________`",
+            f"- **Chiều trích dẫn (tách riêng):** `citation_applicability={qa_info.get('citation_applicability', 'applicable')}` | `grounding_status={qa_info.get('grounding_status', 'PENDING')}` *(citation-label validity tự động KHÔNG chứng minh tính đúng học thuật hay entailment)*",
+            f"- **Answer Quality Human QA Verdict:** `{qa_info.get('human_verdict', 'PENDING')}` — **Ghi chú mới của người chấm:** `____________________`",
             "",
         ])
 
