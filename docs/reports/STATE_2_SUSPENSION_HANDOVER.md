@@ -1,8 +1,8 @@
 # STATE 2 — BÁO CÁO NGHIỆM THU & BÀN GIAO (LIVE ACCEPTANCE UPDATE)
 
-**Ngày cập nhật:** 2026-12-06 (Asia/Saigon)  
-**Trạng thái State 2:** **`BLOCKED`** *(Đã hoàn tất 4/4 Study Roadmap live ngày 2026-12-06; dừng sạch tại trần ngân sách 150,000 tokens ở QZ_02; chưa merge vào `main`)*  
-**Nhánh làm việc:** `fix/state-2-live-resolution`  
+**Ngày cập nhật:** 2026-12-06 (Asia/Saigon)
+**Trạng thái State 2:** **`NO-GO / BLOCKED — BOUNDED LIVE EXECUTION COMPLETE`** *(Đã dùng hết trần gia hạn `125/125` calls, `237,006/270,000` tokens; `G2-08` Roadmap `4/4` PASS; `G2-06` Quiz không đạt ngưỡng `>=6/8` sạch `5/5` dù đã xác nhận `3/7` sạch `5/5` và `29/35` câu grounded; `ROB_PARA_01` vẫn abstained; Human QA B-04 đang chờ QA Lead ký duyệt; không merge `main`)*
+**Nhánh làm việc:** `fix/state-2-live-resolution`
 **Verified Code Checkpoint SHA:** `55b0c046eabf66ab854d654e5f63e6ce2caba70e`  
 **Parent Integrated B-03 SHA:** `fix/state-2-evaluation-integrity` @ `303be4327cd3663dd2ade4bbb312cbc42440a59b`  
 **Verified Backend Round 3 SHA:** `fix/state-2-final-correction` @ `cfbf07bbaf9d42112ecbecca938f20c10ffa3239`  
@@ -86,18 +86,41 @@ Project Owner phê duyệt tạm dừng State 2 tại checkpoint đã kiểm ch�
 | `RM_04` | `200` | `llm` | `9` | `10` | `185.3` | `12` | `17,317` | 100% có nguồn; còn lẫn tiêu đề thô trích xuất từ PDF |
 | **Tổng** | **`4/4`** | **`4/4 llm`** | **`41`** | **`46`** | **`823.9`** | **`47`** | **`72,074`** | **`G2-08`: PASS (cấu trúc/grounding), chờ Human QA** |
 
-### 6.3. Kết quả Quiz & Trạng thái Ma trận Nghiệm thu State 2
-- Do `4` ca Roadmap tiêu thụ `72,074` tokens (`~18,018` tokens/roadmap), phần ngân sách còn lại (`8,247` tokens) chỉ đủ chạy `pass 1` của `QZ_02` (`3` calls, `5,671` tokens -> `2/5` câu xác minh) trước khi chạm trần `token_cap` (`147,424 / 150,000` tokens).
-- **Chưa hoàn tất (9 ca Quiz):** `QZ_02–QZ_08`, `QZ_03_RAW_VALIDATION` (và `QZ_01` đã có `4/5` ở đợt 2026-12-03). Không tự ý mở rộng ngân sách.
-- **Tồn đọng Paraphrase:** `ROB_PARA_01` (`2/3` Paraphrase) giữ nguyên trạng thái lịch sử trên nhánh State 2 (không backport mã State 3 sang nhánh đóng băng).
-- **Human QA (B-04):** Chưa có chữ ký QA Lead thực sự trên `.local-qa/human-qa/STATE2_HUMAN_QA_CASE_SHEETS.md`.
+### 6.3. Kết quả Gia hạn Có Giới Hạn (`125` calls / `270,000` tokens) — Quiz & Paraphrase (`2026-12-06`)
+- **Điều kiện chạy:** Áp dụng đúng phê duyệt gia hạn của Project Owner (`max_calls: 90 -> 125`, `max_tokens: 150,000 -> 270,000`, giữ nguyên `74` calls / `147,424` tokens đã tiêu thụ), chỉ mục MiniLM (`19,756` points), `1` worker, **`0` lỗi Groq HTTP `429`**. Không lặp lại `4/4` Roadmap, `4/4` Unanswerable hay `QZ_01` (`4/5` sạch từ 2026-12-03).
+- **Sổ ngân sách State 2 cuối cùng:** **`125 / 125` calls** (`0` còn lại), **`237,006 / 270,000` tokens** (`32,994` còn lại), dừng sạch tại `halt_reason = "call_cap"` ở giữa `QZ_08` (bằng chứng: `.local-qa/live/results/state2_targeted_reval_resume_20261206/http_quiz.jsonl`, `http_paraphrase_check.jsonl`, `live_run_summary_ext.json`).
 
-| Hạng mục State 2 | Trạng thái (2026-12-06) |
+| Case ID | Topic / Nội dung | HTTP | Verified | 4-Opt / Grounded | Error | Calls / Tokens |
+|---|---|---:|---:|---|---|---|
+| `ROB_PARA_01` | Dynamic Array shrink paraphrase | `200` | `abstained` (`0` cit) | — | — | `1` call / `852` tok |
+| `QZ_01` *(Dec 3 sạch)* | `Array & Linked List` | `200` | `4/5` | `4/4` (`100%`) | `invalid_output` | *(đợt Dec 3)* |
+| `QZ_02` | `Stack & Queue` | `200` | `3/5` | `3/3` (`100%`) | `invalid_output` | `9` calls / `15,634` tok |
+| `QZ_03` | `Tree and BST & AVL` | `200` | `4/5` | `4/4` (`100%`) | `invalid_output` | `7` calls / `14,470` tok |
+| `QZ_04` | `Graph Algorithms` | `200` | `3/5` | `3/3` (`100%`) | `invalid_output` | `8` calls / `13,198` tok |
+| `QZ_05` | `Searching & Sorting` | `200` | **`5/5`** | `5/5` (`100%`) | `None` | `9` calls / `16,780` tok |
+| `QZ_06` | `Time & Space Complexity` | `200` | **`5/5`** | `5/5` (`100%`) | `None` | `6` calls / `10,814` tok |
+| `QZ_07` | `Hashing` | `200` | **`5/5`** | `5/5` (`100%`) | `None` | `9` calls / `14,182` tok |
+| `QZ_08` | `Algorithm Design Techniques` | — | `INCOMPLETE` | — | `call_cap` (`125/125`) | `2` calls / `3,652` tok |
+| `QZ_03_RAW_VALIDATION` | `Tree, BST & AVL` (raw probe) | — | `INCOMPLETE` | — | `call_cap` (`125/125`) | `0` calls |
+| **Tổng `QZ_01–QZ_07` (`7/8`)** | — | **`7/7`** | **`29/35` (`3/7` sạch `5/5`)** | **`29/29` (`100%`)** | — | **`125/125` calls \| `237,006/270,000` tok** |
+
+### 6.4. Lỗi chức năng được xác nhận & Đề xuất xử lý (Không mở vòng sửa không giới hạn)
+1. **`G2-06` Quiz (`FAIL` — tối đa toán học `<= 4/8 < 6/8` sạch `5/5`):**
+   - **Nguyên nhân xác nhận:** Trên `QZ_01–QZ_04`, bộ kiểm định `quiz_generator.py` của State 2 từ chối `1–2` câu mỗi pass do `non_vietnamese_question`, `schema` (`quote string_too_short`), và `unsupported_excerpt` trên slide song ngữ Anh–Việt, làm cạn `max_passes` trước khi đạt `5/5` và tiêu tốn `6–9` calls/bài (dẫn tới chạm trần `125` calls tại `QZ_08`). Dù vậy, **100% (`29/29`) câu hỏi đã phát hành đều có 4 phương án hợp lệ và nguồn trích dẫn được xác minh**.
+   - **Đề xuất xử lý:** Chấp nhận kế thừa sang nhánh State 3 (`feat/state-3-rag-optimization` — nơi Hybrid Deterministic + LLM Quiz và E5-small đã giảm lỗi ngôn ngữ/trích xuất) hoặc đưa vào đánh giá tổng thể ở State 4 thay vì mở thêm vòng sửa không giới hạn trên nhánh State 2.
+2. **`ROB_PARA_01` Paraphrase (`PARTIAL 2/3`):**
+   - **Nguyên nhân xác nhận:** Trên chỉ mục MiniLM (`19,756` points), truy vấn paraphrase dài tiếng Anh về Dynamic Array chỉ giữ được `2` đoạn đạt ngưỡng (`best_score=0.2382`, `score_rejected=2`, `anchor_rejected=1`) khiến LLM chọn `abstained`.
+   - **Đề xuất xử lý:** Đã được khắc phục triệt để trên nhánh State 3 (`3/3` Paraphrases grounded trên `intfloat/multilingual-e5-small`).
+3. **Human QA (B-04):** Đã cập nhật đầy đủ toàn bộ kết quả live ngày 2026-12-06 vào `.local-qa/human-qa/STATE2_HUMAN_QA_CASE_SHEETS.md`; phần chữ ký và phán quyết của QA Lead được giữ trống trung thực.
+
+### 6.5. Ma trận Nghiệm thu Cuối cùng State 2 (`2026-12-06`)
+| Hạng mục State 2 | Trạng thái cuối cùng (2026-12-06) |
 |---|---|
 | Offline Regression (`520`), Live Runner (`16`), Windows (`10/10`) | **`PASS`** |
 | Negative Controls (`8/8`) & HTTP Edge (`9/9`) | **`PASS`** |
+| Chat Config A (`34/40`, `4/40` abs) & Config B (`37/40`, `3/40` abs) & `Q018` | **`PASS`** |
 | Study Roadmap (`G2-08`, `RM_01–RM_04`) | **`PASS (4/4 llm, 41 items, 46 citations; chờ Human QA)`** |
-| Quiz (`G2-06`, `QZ_01–QZ_08` + raw `QZ_03`) | **`BLOCKED (chạm trần 150,000 tokens ở QZ_02; cần phê duyệt thêm ~95,000–115,000 tokens / ~45 calls nếu muốn chạy nốt 8+1 ca Quiz)`** |
-| Robustness Paraphrase (`ROB_PARA_01`) | **`PARTIAL (2/3)`** |
+| Quiz (`G2-06`, `QZ_01–QZ_08` + raw `QZ_03`) | **`FAIL (3/7 sạch 5/5 -> tối đa <=4/8 < 6/8; 29/35 verified 100% grounded; QZ_08 & raw QZ_03 dừng tại call_cap 125/125)`** |
+| Robustness Paraphrase (`ROB_PARA_01`) | **`PARTIAL (2/3 — ROB_PARA_01 vẫn abstained trên MiniLM)`** |
 | Human QA (B-04) & Owner/QA Sign-off | **`PENDING HUMAN QA`** |
-| **Phán quyết State 2** | **`BLOCKED` (không merge `main`)** |
+| **Phán quyết cuối cùng State 2** | **`NO-GO / BLOCKED` (không merge `main`)** |
