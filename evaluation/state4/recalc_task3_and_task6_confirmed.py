@@ -91,48 +91,71 @@ def _mrr_and_recall(ranked_cids: list[str], grade_map: dict[str, int], rel_thres
     return {"mrr@15": mrr, "recall@5": r5, "recall@15": r15, "has_relevant": 1.0}
 
 
-def _extract_retrievable_ku_groups(q_obj: dict[str, Any]) -> dict[str, set[str]]:
-    """Return {ku_id: set_of_supporting_chunk_ids} for all retrievable KUs in evidence_to_ku_map.
+def _extract_retrievable_ku_requirements(q_obj: dict[str, Any]) -> tuple[dict[str, list[set[str]]], bool]:
+    """Return (ku_requirements, has_beyond_source_ku).
 
-    - Excludes items with supports_ku=False or source_document_error=True (e.g., Q029 erroneous DOCX,
-      HO4-02/HO4-20 academic_correction_beyond_source).
-    - Supports both benchmark_40_v3 schema (matched_chunks list inside evidence_to_ku_map) and
-      heldout_20_v2 schema (direct chunk_id inside evidence_to_ku_map).
-    - Complete Evidence requires EVERY retrievable ku_id in this dict to be covered (AND across KUs,
-      OR across alternative chunks supporting the same KU).
+    ku_requirements maps each retrievable ku_id -> list of REQUIRED chunk-sets (AND across list items,
+    OR within each set):
+    - `single`: adds one required set containing all matched_chunks (or chunk_id) of that evidence item.
+    - `jointly_necessary`: adds ONE separate required set per jointly_necessary evidence item (so EVERY
+      jointly_necessary item for that KU must be satisfied -> strict AND!).
+    - `alternative`: unions all alternative items in the same (ku_id, alternative_group_id) into a SINGLE
+      required set (so ANY alternative satisfies that group -> OR!).
+    - Excludes items with supports_ku=False or source_document_error=True from retrievable requirements,
+      and sets has_beyond_source_ku=True whenever an `academic_correction_beyond_source` KU exists.
     """
-    ku_to_chunks: dict[str, set[str]] = defaultdict(set)
+    ku_reqs: dict[str, list[set[str]]] = defaultdict(list)
+    alt_groups: dict[tuple[str, str], set[str]] = defaultdict(set)
+    has_beyond_source = False
+
     for ev in q_obj.get("evidence_to_ku_map") or []:
+        rel = str(ev.get("evidence_relation") or "single")
+        if rel == "academic_correction_beyond_source":
+            has_beyond_source = True
         if ev.get("supports_ku") is False or ev.get("source_document_error") is True:
             continue
         kus = [str(ku) for ku in (ev.get("ku_ids") or []) if ku]
         if not kus:
             continue
-        cids: list[str] = []
+        cids: set[str] = set()
         if ev.get("chunk_id"):
-            cids.append(str(ev["chunk_id"]))
+            cids.add(str(ev["chunk_id"]))
         for mc in ev.get("matched_chunks") or []:
             if mc.get("chunk_id"):
-                cids.append(str(mc["chunk_id"]))
+                cids.add(str(mc["chunk_id"]))
+        if not cids:
+            continue
         for ku in kus:
-            for cid in cids:
-                ku_to_chunks[ku].add(cid)
-    return dict(ku_to_chunks)
+            if rel == "alternative":
+                gid = str(ev.get("alternative_group_id") or f"{ku}__alt")
+                alt_groups[(ku, gid)].update(cids)
+            else:
+                # Both `single` and `jointly_necessary` require this evidence item's chunk set (AND!)
+                ku_reqs[ku].append(set(cids))
+
+    for (ku, _gid), cids in alt_groups.items():
+        if cids:
+            ku_reqs[ku].append(cids)
+
+    return dict(ku_reqs), has_beyond_source
 
 
-def _complete_evidence(cids: list[str], ku_to_chunks: dict[str, set[str]]) -> float:
-    if not ku_to_chunks:
+def _complete_evidence(cids: list[str], ku_reqs: dict[str, list[set[str]]]) -> float:
+    if not ku_reqs:
         return 0.0
     cid_set = set(cids)
-    return 1.0 if all(bool(cid_set & req_cids) for req_cids in ku_to_chunks.values()) else 0.0
+    for req_sets in ku_reqs.values():
+        if not all(bool(cid_set & s) for s in req_sets):
+            return 0.0
+    return 1.0
 
 
-def _ku_coverage(cids: list[str], ku_to_chunks: dict[str, set[str]]) -> float:
-    if not ku_to_chunks:
+def _ku_coverage(cids: list[str], ku_reqs: dict[str, list[set[str]]]) -> float:
+    if not ku_reqs:
         return 0.0
     cid_set = set(cids)
-    covered = sum(1 for req_cids in ku_to_chunks.values() if cid_set & req_cids)
-    return covered / len(ku_to_chunks)
+    covered = sum(1 for req_sets in ku_reqs.values() if all(bool(cid_set & s) for s in req_sets))
+    return covered / len(ku_reqs)
 
 
 def main() -> int:
@@ -172,7 +195,9 @@ def main() -> int:
 
     def eval_split(split_name: str, queries: list[dict[str, Any]]) -> dict[str, Any]:
         qids = [q["query_id"] for q in queries]
-        ku_map = {q["query_id"]: _extract_retrievable_ku_groups(q) for q in queries}
+        ku_parsed = {q["query_id"]: _extract_retrievable_ku_requirements(q) for q in queries}
+        ku_map = {qid: ku_parsed[qid][0] for qid in qids}
+        beyond_qids = [qid for qid in qids if ku_parsed[qid][1]]
         resolved_qids = [qid for qid in qids if not pending_by_q.get(qid)]
 
         per_cfg_summary: dict[str, Any] = {}
@@ -183,6 +208,7 @@ def main() -> int:
             mrr15_g2, rec5_g2, rec15_g2 = [], [], []
             mrr15_g1, rec15_g1 = [], []
             cer15, ku_cov15, packed_cer, packed_ku_cov = [], [], [], []
+            cer15_all_ku, packed_cer_all_ku = [], []
             g2_valid_queries = 0
 
             for qid in qids:
@@ -211,10 +237,15 @@ def main() -> int:
                 mrr15_g1.append(mr1["mrr@15"])
                 rec15_g1.append(mr1["recall@15"])
 
-                cer15.append(_complete_evidence(rcids[:15], ku_map[qid]))
+                c15 = _complete_evidence(rcids[:15], ku_map[qid])
+                pcer = _complete_evidence(pcids, ku_map[qid])
+                cer15.append(c15)
                 ku_cov15.append(_ku_coverage(rcids[:15], ku_map[qid]))
-                packed_cer.append(_complete_evidence(pcids, ku_map[qid]))
+                packed_cer.append(pcer)
                 packed_ku_cov.append(_ku_coverage(pcids, ku_map[qid]))
+                # Strict all-KU coverage (queries with academic_correction_beyond_source cannot be 100% corpus-covered)
+                cer15_all_ku.append(0.0 if qid in beyond_qids else c15)
+                packed_cer_all_ku.append(0.0 if qid in beyond_qids else pcer)
 
             per_cfg_vectors[cfg] = {
                 "ndcg5_low": ndcg_low,
@@ -237,8 +268,10 @@ def main() -> int:
                 "mrr@15_grade>=1": round(mean(mrr15_g1), 4),
                 "recall@15_grade>=1": round(mean(rec15_g1), 4),
                 "complete_evidence_recall@15": round(mean(cer15), 4),
+                "complete_evidence_recall@15_all_ku_incl_beyond_source": round(mean(cer15_all_ku), 4),
                 "ku_coverage@15": round(mean(ku_cov15), 4),
                 "packed_complete_evidence": round(mean(packed_cer), 4),
+                "packed_complete_evidence_all_ku_incl_beyond_source": round(mean(packed_cer_all_ku), 4),
                 "packed_ku_coverage": round(mean(packed_ku_cov), 4),
             }
 
@@ -257,6 +290,7 @@ def main() -> int:
             "split": split_name,
             "total_queries": len(qids),
             "fully_resolved_queries": len(resolved_qids),
+            "queries_with_beyond_source_ku": beyond_qids,
             "queries_with_pending_judgments": {qid: pending_by_q[qid] for qid in qids if pending_by_q.get(qid)},
             "configurations": per_cfg_summary,
             "paired_bootstrap_95ci": paired,

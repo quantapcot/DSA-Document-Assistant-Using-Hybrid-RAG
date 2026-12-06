@@ -358,7 +358,7 @@ def main() -> int:
             "case_id": r["query_id"],
             "query": r["query"],
             "expected_answer": r.get("reference_answer_v2"),
-            "mandatory_knowledge_units": r.get("required_knowledge_units") or [],
+            "mandatory_knowledge_units": r.get("required_knowledge_units_v2") or r.get("required_knowledge_units") or [],
         }
         for r in ho20_raw
     ]
@@ -367,7 +367,7 @@ def main() -> int:
             "case_id": r["query_id"],
             "query": r["query"],
             "expected_answer": r.get("reference_answer_v3"),
-            "mandatory_knowledge_units": r.get("required_knowledge_units") or [],
+            "mandatory_knowledge_units": r.get("required_knowledge_units_v3") or r.get("required_knowledge_units") or [],
         }
         for r in q40_raw
     ]

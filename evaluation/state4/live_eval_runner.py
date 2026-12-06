@@ -365,10 +365,18 @@ class State4EvaluationRunner:
             det_ver = sum(1 for q in q_models if q.generation_origin == "deterministic" and q.deterministic_live_verified is True)
             llm_gen = sum(1 for q in q_models if q.generation_origin == "llm")
 
+            req_count = int(case.get("num_questions", 5))
+            if accepted == req_count and not raw.get("generation_error"):
+                q_status = RecordStatus.COMPLETED
+            elif accepted > 0:
+                q_status = RecordStatus.INCOMPLETE
+            else:
+                q_status = RecordStatus.FAILED
+
             rec = QuizEvaluationRecord(
                 run_id=self.run_id,
                 case_id=case["case_id"],
-                status=RecordStatus.COMPLETED if accepted > 0 else RecordStatus.FAILED,
+                status=q_status,
                 system_arm=self.system_arm,
                 code_sha=self.executable_code_sha,
                 config_hash=self.config_hash,
