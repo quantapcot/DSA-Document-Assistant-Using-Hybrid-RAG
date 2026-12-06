@@ -1,11 +1,13 @@
 """Lazy, normalized sentence embeddings with configurable device."""
 from functools import lru_cache
 import logging
+import threading
 import numpy as np
 from .config import RetrievalConfig
 
 logger = logging.getLogger(__name__)
 DEFAULT_MODEL = RetrievalConfig.embedding_model
+_MODEL_LOAD_LOCK = threading.Lock()
 
 
 def resolve_device(device: str) -> str:
@@ -31,24 +33,34 @@ def resolve_device(device: str) -> str:
 
 
 @lru_cache(maxsize=4)
-def _get_model(model_name: str, device: str = "cpu"):
-    """Load and cache a SentenceTransformer, keyed by (model_name, device)."""
-    resolved = resolve_device(device)
+def _load_model_cached(model_name: str, resolved_device: str):
+    """Load and cache a SentenceTransformer, keyed by (model_name, resolved_device)."""
     try:
         from sentence_transformers import SentenceTransformer
     except ImportError as exc:
         raise RuntimeError("Install sentence-transformers to use dense retrieval") from exc
-    logger.info("Loading embedding model %s on %s", model_name, resolved)
-    model = SentenceTransformer(model_name, device=resolved)
+    logger.info("Loading embedding model %s on %s", model_name, resolved_device)
+    model = SentenceTransformer(model_name, device=resolved_device)
     try:
         actual_device = str(model.device)
     except Exception:
-        actual_device = resolved
+        actual_device = resolved_device
     logger.info(
         "Embedding model %s initialized successfully on actual device: %s",
         model_name, actual_device,
     )
     return model
+
+
+def _get_model(model_name: str, device: str = "cpu"):
+    """Thread-safe cached access to a SentenceTransformer."""
+    resolved = resolve_device(device)
+    with _MODEL_LOAD_LOCK:
+        return _load_model_cached(model_name, resolved)
+
+
+_get_model.cache_clear = _load_model_cached.cache_clear
+_get_model.cache_info = _load_model_cached.cache_info
 
 
 def embedding_dimension(model_name=DEFAULT_MODEL, *, device: str = "cpu"):

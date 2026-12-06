@@ -1,0 +1,12 @@
+# Prevent secrets and local caches from leaking into the frontend image
+.env
+.env.*
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.git/
+*.log
+.DS_Store
+Thumbs.db

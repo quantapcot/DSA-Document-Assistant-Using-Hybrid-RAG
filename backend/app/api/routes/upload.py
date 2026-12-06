@@ -10,6 +10,7 @@ from uuid import uuid4
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 
+from app.core.config import settings
 from app.orchestration.ingestion_flow import InvalidDocumentError, process_and_index_document, upload_document_id
 from app.orchestration.study_sessions import SESSION_CORPUS, resolve_scope
 from app.retrieval.indexing import scope_mutation_lock
@@ -18,7 +19,7 @@ from app.retrieval.vector_store import scope_filter
 logger = logging.getLogger("app.api.routes.upload")
 
 router = APIRouter()
-UPLOAD_DIR = Path(__file__).resolve().parents[4] / "data" / "runtime" / "uploads"
+UPLOAD_DIR = settings.SESSION_RUNTIME_DIR / "uploads"
 MAX_FILE_SIZE = 15 * 1024 * 1024  # 15 MB
 
 

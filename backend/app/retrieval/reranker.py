@@ -13,8 +13,10 @@ so it is never reloaded unnecessarily.
 from functools import lru_cache
 import logging
 import math
+import threading
 
 logger = logging.getLogger(__name__)
+_MODEL_LOAD_LOCK = threading.Lock()
 
 
 def _resolve_device(device: str) -> str:
@@ -35,7 +37,7 @@ def _resolve_device(device: str) -> str:
 
 
 @lru_cache(maxsize=4)
-def _get_model(name: str, device: str = "cpu", max_length: int = 0):
+def _load_model_cached(name: str, resolved: str, max_length: int = 0):
     """Load and cache a CrossEncoder, keyed by (name, resolved_device, max_length).
 
     ``max_length`` is set at construction time per the ST v5.7 API.
@@ -44,7 +46,6 @@ def _get_model(name: str, device: str = "cpu", max_length: int = 0):
     Raises a clear error on CUDA OOM or model load failure — never
     silently falls back to CPU.
     """
-    resolved = _resolve_device(device)
     try:
         from sentence_transformers import CrossEncoder
     except ImportError as exc:
@@ -79,6 +80,17 @@ def _get_model(name: str, device: str = "cpu", max_length: int = 0):
                 f"Try setting reranker_device to 'cpu' or freeing GPU memory."
             ) from exc
         raise
+
+
+def _get_model(name: str, device: str = "cpu", max_length: int = 0):
+    """Thread-safe cached access to a CrossEncoder."""
+    resolved = _resolve_device(device)
+    with _MODEL_LOAD_LOCK:
+        return _load_model_cached(name, resolved, max_length)
+
+
+_get_model.cache_clear = _load_model_cached.cache_clear
+_get_model.cache_info = _load_model_cached.cache_info
 
 
 def rerank(query, candidates, *, model_name=None, scorer=None, top_k=5,

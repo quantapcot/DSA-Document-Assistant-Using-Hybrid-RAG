@@ -22,7 +22,7 @@ from app.retrieval.indexing import document_filter, delete_document_from_index, 
 logger = logging.getLogger("app.api.routes.documents")
 
 router = APIRouter()
-UPLOAD_DIR = Path(__file__).resolve().parents[4] / "data" / "runtime" / "uploads"
+UPLOAD_DIR = settings.SESSION_RUNTIME_DIR / "uploads"
 
 
 # ---------------------------------------------------------------------------
