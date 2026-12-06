@@ -72,6 +72,7 @@ _ALIASES = (
     ("Chaining", "separate chaining", "nối kết"),
     ("Open Addressing", "địa chỉ mở"),
     ("Amortized Analysis", "phân tích khấu hao"),
+    ("A* Search", "a star search", "a star", "thuật toán a star", "tìm kiếm a star"),
 )
 _COMPARISON = re.compile(
     r"^(?:please\s+|hãy\s+)?(?:so sánh|phân biệt|compare|khác nhau giữa|"
@@ -132,11 +133,70 @@ def _complexity_request(bare: str) -> tuple[bool, str | None]:
 def match_text(text: str) -> str:
     # Match accents and layout variants without changing documents or index terms.
     text = unicodedata.normalize("NFKC", text).casefold().replace("đ", "d").replace("\u00ad", "")
+    text = re.sub(r"\ba\*(?!\w)", "a star", text)
     text = "".join(ch for ch in unicodedata.normalize("NFD", text) if not unicodedata.combining(ch))
     return " ".join(re.findall(r"[^\W_]+", text))
 
 
 _ALIAS_BY_TERM = {match_text(alias): aliases for aliases in _ALIASES for alias in aliases}
+
+
+_COMPOUND_HEADS = ("tree", "trees", "heap", "heaps", "sort", "search", "graph", "trie", "list", "array")
+_COMPOUND_STOP_MODIFIERS = {
+    "a", "an", "the", "of", "in", "on", "for", "to", "and", "or", "with", "using", "about", "what",
+    "is", "are", "how", "does", "do", "why", "this", "that", "one", "two", "any", "all", "new",
+    "data", "structure", "structures", "algorithm", "algorithms", "type", "types", "cua", "va",
+    "trong", "la", "mot", "cac", "nhung", "dung", "xay", "xay dung", "su dung", "cho", "ve",
+    "tuyen tinh", "linear", "time", "space", "fast", "best", "worst", "average",
+}
+_NAMED_ALGO_VI = re.compile(r"\b(?:[Tt]huật toán|[Gg]iải thuật)\s+([A-ZÀ-Ỹ][A-Za-zÀ-ỹ0-9*+-]{2,})(?:\s+([A-ZÀ-Ỹ][A-Za-zÀ-ỹ0-9*+-]{2,}))?")
+_NAMED_ALGO_EN = re.compile(r"\b([A-Z][a-zA-Z0-9*+-]{2,})(?:'s)?\s+algorithm\b")
+_COMPOUND_PHRASE = re.compile(
+    r"\b([A-Za-z][A-Za-z0-9+-]{2,})\s+(tree|trees|heap|heaps|sort|search|graph|trie)\b", re.I
+)
+
+
+def _unregistered_specific_targets(text: str, *, has_specific_known: bool = False) -> tuple[SearchTarget, ...]:
+    """Detect specific named algorithms or compound structures absent from _ALIASES.
+
+    Prevents generic aliases like 'Tree' from swallowing specific unindexed entities
+    such as 'Suffix Tree' or 'Ukkonen', ensuring answerability is verified before generation.
+    """
+    norm_full = match_text(text)
+    found: dict[str, SearchTarget] = {}
+    for m in _COMPOUND_PHRASE.finditer(text):
+        mod, head = m.group(1), m.group(2)
+        mod_norm = match_text(mod)
+        phrase = f"{mod} {head}"
+        phrase_norm = match_text(phrase)
+        if not mod_norm or mod_norm in _COMPOUND_STOP_MODIFIERS:
+            continue
+        if phrase_norm in _ALIAS_BY_TERM or mod_norm in _ALIAS_BY_TERM:
+            continue
+        # Skip if this phrase is part of a longer known alias (e.g., "black tree" inside "red black tree")
+        if any(
+            phrase_norm in known and re.search(rf"\b{re.escape(known)}\b", norm_full)
+            for known in _ALIAS_BY_TERM
+            if len(known) > len(phrase_norm)
+        ):
+            continue
+        # When a specific known concept is already present (e.g., "Trie"), ignore lowercase descriptive phrases
+        if has_specific_known and not mod[0].isupper():
+            continue
+        singular = phrase_norm[:-1] if phrase_norm.endswith("s") else phrase_norm
+        aliases = tuple(dict.fromkeys((phrase_norm, singular)))
+        found.setdefault(singular, SearchTarget(phrase, phrase, aliases))
+
+    for pat in (_NAMED_ALGO_VI, _NAMED_ALGO_EN):
+        for m in pat.finditer(text):
+            name = m.group(1)
+            norm = match_text(name)
+            if not norm or norm in _COMPOUND_STOP_MODIFIERS or norm in _ALIAS_BY_TERM:
+                continue
+            if any(norm in t.aliases or any(norm in a.split() for a in t.aliases) for t in found.values()):
+                continue
+            found.setdefault(norm, SearchTarget(name, name, (norm,)))
+    return tuple(found.values())
 
 
 def concept_targets(text: str) -> tuple[SearchTarget, ...]:
@@ -155,9 +215,28 @@ def concept_targets(text: str) -> tuple[SearchTarget, ...]:
         if any(start < other_end and end > other_start for other_start, other_end, _ in selected):
             continue
         selected.append((start, end, alias))
+
+    has_specific_known = any(_ALIAS_BY_TERM[alias][0] not in generic for _, _, alias in selected)
+    specific_unregistered = _unregistered_specific_targets(text, has_specific_known=has_specific_known)
+    # Track generic heads shadowed by unregistered specific compounds (e.g., "Suffix Tree" shadows "Tree")
+    shadowed_generics = set()
+    head_to_generic = {
+        "tree": "Tree", "trees": "Tree", "heap": "Heap", "heaps": "Heap",
+        "sort": "Sorting", "search": "Searching", "graph": "Graph",
+    }
+    for st in specific_unregistered:
+        parts = match_text(st.name).split()
+        if len(parts) >= 2 and parts[-1] in head_to_generic:
+            shadowed_generics.add(head_to_generic[parts[-1]])
+
     targets = {}
+    for st in specific_unregistered:
+        targets.setdefault(st.name, st)
     for _, _, alias in sorted(selected):
-        target = _target(_ALIAS_BY_TERM[alias][0])
+        canonical = _ALIAS_BY_TERM[alias][0]
+        if canonical in shadowed_generics:
+            continue
+        target = _target(canonical)
         targets.setdefault(target.name, target)
     return tuple(targets.values())
 

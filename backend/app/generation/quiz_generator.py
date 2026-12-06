@@ -145,7 +145,8 @@ def _check_answers(topic, candidates, evidence, calls):
         "For every slot return integers slot, correct_index (zero-based) and source (a cited label), "
         "JSON booleans unique_answer, on_topic, self_contained and vietnamese. Copy a short contiguous "
         "quote in the original source language. Echo all input slots.",
-        task="quiz_verification", max_tokens=1800, row_model=Verification, array_key="checks",
+        task="quiz_verification", max_tokens=min(1600, 350 + 250 * len(candidates)),
+        row_model=Verification, array_key="checks",
     )
     checks = _reports(review, {candidate.slot for candidate in candidates}, Verification, stage,
                       integers=("slot", "correct_index", "source"),
@@ -202,7 +203,8 @@ def _review_explanations(solved, evidence, approved, calls):
         "batch, mark at most one distinct. Different facts about the same topic are allowed. "
         "Check that the explanation is in Vietnamese with English DSA terms allowed. "
         "Return slot and booleans supported and distinct. Echo all input slots.",
-        task="quiz_verification", max_tokens=1250, row_model=ExplanationCheck, array_key="checks",
+        task="quiz_verification", max_tokens=min(1000, 250 + 150 * len(solved)),
+        row_model=ExplanationCheck, array_key="checks",
     )
     reports = _reports(review, {question.slot for question in candidates}, ExplanationCheck, stage,
                        integers=("slot",), booleans=("supported", "distinct"))
@@ -240,7 +242,7 @@ def _draft_batch(topic, evidence, pending, approved, calls, attempt):
         # New draft prompts avoid replaying a cached answer on an identical refill.
         instructions += f" Refill {attempt} ({uuid4().hex[:8]}). Use other facts and questions for these slots."
     payload = _ask(calls, "quiz.candidate", topic, evidence, instructions, task="quiz_generation",
-                   max_tokens=1000 + 425 * len(pending), temperature=0.7 if attempt else 0.0,
+                   max_tokens=700 + 300 * len(pending), temperature=0.7 if attempt else 0.0,
                    row_model=Candidate, array_key="questions")
     return _candidates(payload, pending, len(evidence))
 

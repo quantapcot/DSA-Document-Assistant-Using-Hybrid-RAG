@@ -1,0 +1,303 @@
+{
+  "phase3_complexity_coverage": {
+    "files_referencing_complexity_facet": [
+      "backend\\app\\orchestration\\chat_retrieval.py",
+      "backend\\app\\orchestration\\intent_router.py"
+    ],
+    "space_asked_time_only_evidence": {
+      "plan_facet": "space",
+      "covered": {
+        "Merge Sort": [
+          1
+        ]
+      },
+      "missing_facets": [
+        "độ phức tạp của Merge Sort (không gian)"
+      ],
+      "gap_confirmed": false
+    },
+    "time_asked_space_only_evidence": {
+      "plan_facet": "time",
+      "covered": {
+        "Merge Sort": [
+          1
+        ]
+      },
+      "missing_facets": [
+        "độ phức tạp của Merge Sort (thời gian)"
+      ],
+      "gap_confirmed": false
+    },
+    "both_asked_time_only_evidence": {
+      "plan_facet": "both",
+      "covered": {
+        "Merge Sort": [
+          1
+        ]
+      },
+      "missing_facets": [
+        "độ phức tạp của Merge Sort (không gian)"
+      ],
+      "gap_confirmed": false
+    }
+  },
+  "phase3_partial_quota": {
+    "default_allow_unconfigured_quota": false,
+    "combinations": {
+      "all_zero": {
+        "rpm": 0,
+        "tpm": 0,
+        "rpd": 0,
+        "outcome_on_20k_byte_prompt": "BLOCKED (not_configured, sdk_calls=0)",
+        "tpm_unbounded": false
+      },
+      "rpm_only": {
+        "rpm": 30,
+        "tpm": 0,
+        "rpd": 0,
+        "outcome_on_20k_byte_prompt": "BLOCKED (not_configured, sdk_calls=0)",
+        "tpm_unbounded": false
+      },
+      "tpm_only": {
+        "rpm": 0,
+        "tpm": 8000,
+        "rpd": 0,
+        "outcome_on_20k_byte_prompt": "BLOCKED (rate_limit, sdk_calls=0)",
+        "tpm_unbounded": false
+      },
+      "rpd_only": {
+        "rpm": 0,
+        "tpm": 0,
+        "rpd": 1000,
+        "outcome_on_20k_byte_prompt": "BLOCKED (not_configured, sdk_calls=0)",
+        "tpm_unbounded": false
+      },
+      "all_positive": {
+        "rpm": 30,
+        "tpm": 8000,
+        "rpd": 1000,
+        "outcome_on_20k_byte_prompt": "BLOCKED (rate_limit, sdk_calls=0)",
+        "tpm_unbounded": false
+      }
+    }
+  },
+  "phase3_citations": {
+    "valid_single": {
+      "cited_labels": [
+        1
+      ],
+      "has_invalid": false,
+      "mode": "llm",
+      "error": null,
+      "returned_answer_preview": "Quick Sort partitions around a pivot [1]."
+    },
+    "invalid_zero": {
+      "cited_labels": [
+        1
+      ],
+      "has_invalid": true,
+      "mode": "extractive",
+      "error": "invalid_output",
+      "returned_answer_preview": "**[1]** Quick Sort uses divide and conquer by partitioning around a pivot."
+    },
+    "invalid_high": {
+      "cited_labels": [
+        1
+      ],
+      "has_invalid": true,
+      "mode": "extractive",
+      "error": "invalid_output",
+      "returned_answer_preview": "**[1]** Quick Sort uses divide and conquer by partitioning around a pivot."
+    },
+    "adjacent_invalid": {
+      "cited_labels": [
+        1
+      ],
+      "has_invalid": true,
+      "mode": "extractive",
+      "error": "invalid_output",
+      "returned_answer_preview": "**[1]** Quick Sort uses divide and conquer by partitioning around a pivot."
+    },
+    "malformed_comma_list": {
+      "cited_labels": [
+        1
+      ],
+      "has_invalid": true,
+      "mode": "extractive",
+      "error": "invalid_output",
+      "returned_answer_preview": "**[1]** Quick Sort uses divide and conquer by partitioning around a pivot."
+    },
+    "malformed_negative": {
+      "cited_labels": [
+        1
+      ],
+      "has_invalid": true,
+      "mode": "extractive",
+      "error": "invalid_output",
+      "returned_answer_preview": "**[1]** Quick Sort uses divide and conquer by partitioning around a pivot."
+    },
+    "inline_code_and_valid": {
+      "cited_labels": [
+        1
+      ],
+      "has_invalid": false,
+      "mode": "llm",
+      "error": null,
+      "returned_answer_preview": "Use `arr[0]` and `arr[99]` when partitioning [1]."
+    },
+    "fenced_code_and_valid": {
+      "cited_labels": [
+        1
+      ],
+      "has_invalid": false,
+      "mode": "llm",
+      "error": null,
+      "returned_answer_preview": "Partitioning [1]:\n```python\nval = arr[0] + arr[99]\n```"
+    },
+    "prose_array_index": {
+      "cited_labels": [
+        1
+      ],
+      "has_invalid": false,
+      "mode": "llm",
+      "error": null,
+      "returned_answer_preview": "The first element arr[0] is compared with arr[99] [1]."
+    },
+    "unsupported_claim_with_valid_label": {
+      "cited_labels": [
+        1
+      ],
+      "has_invalid": false,
+      "mode": "llm",
+      "error": null,
+      "returned_answer_preview": "Quick Sort is always O(1) in worst case and never uses recursion [1]."
+    }
+  },
+  "phase3_unseen_generalization": {
+    "unseen_router": [
+      {
+        "query": "Explain how Red-Black Tree maintains balance",
+        "intent": "explanation",
+        "targets": [
+          "red black tree"
+        ],
+        "complexity": false,
+        "facet": null
+      },
+      {
+        "query": "Compare Bellman-Ford and Dijkstra for negative edge weights",
+        "intent": "comparison",
+        "targets": [
+          "Bellman Ford",
+          "Dijkstra"
+        ],
+        "complexity": false,
+        "facet": null
+      },
+      {
+        "query": "What is the space complexity of Radix Sort?",
+        "intent": "explanation",
+        "targets": [
+          "Radix Sort"
+        ],
+        "complexity": true,
+        "facet": "space"
+      },
+      {
+        "query": "How does A* search use heuristics?",
+        "intent": "explanation",
+        "targets": [
+          "A* Search"
+        ],
+        "complexity": false,
+        "facet": null
+      },
+      {
+        "query": "So sánh Tìm kiếm nhị phân và Cây tìm kiếm nhị phân",
+        "intent": "comparison",
+        "targets": [
+          "Binary Search",
+          "Binary Search Tree"
+        ],
+        "complexity": false,
+        "facet": null
+      },
+      {
+        "query": "Bucket Sort hoạt động như thế nào?",
+        "intent": "explanation",
+        "targets": [
+          "Bucket Sort"
+        ],
+        "complexity": false,
+        "facet": null
+      }
+    ],
+    "vi_binary_search_rejects_vi_bst": {
+      "passages_accepted": 0,
+      "reason": "off_topic",
+      "passed": true
+    },
+    "quiz_unicode_and_unseen": [
+      {
+        "topic": "Tree；Graph",
+        "accepted": false,
+        "expected": false,
+        "mismatch": false
+      },
+      {
+        "topic": "Tree ／ Graph",
+        "accepted": false,
+        "expected": false,
+        "mismatch": false
+      },
+      {
+        "topic": "Tree ＋ Sorting",
+        "accepted": false,
+        "expected": false,
+        "mismatch": false
+      },
+      {
+        "topic": "Binary Search / BST",
+        "accepted": false,
+        "expected": false,
+        "mismatch": false
+      },
+      {
+        "topic": "C++ and Python",
+        "accepted": false,
+        "expected": false,
+        "mismatch": false
+      },
+      {
+        "topic": "AVL, Red-Black Tree & Splay Tree",
+        "accepted": true,
+        "expected": true,
+        "mismatch": false
+      },
+      {
+        "topic": "Kruskal, Prim & Minimum Spanning Tree",
+        "accepted": true,
+        "expected": true,
+        "mismatch": false
+      },
+      {
+        "topic": "Đệ quy và Quy hoạch động",
+        "accepted": true,
+        "expected": true,
+        "mismatch": false
+      }
+    ],
+    "roadmap_vi_tree_vs_heap": {
+      "vi_heap_mem_rejected": true,
+      "vi_heap_ds_accepted": true
+    },
+    "roadmap_neither_nor_negation": {
+      "AVL Tree": [
+        "Binary Search Tree"
+      ],
+      "Binary Search Tree": [],
+      "Đồ thị": [],
+      "Tree and Graph and Sorting": []
+    }
+  }
+}
