@@ -1,4 +1,5 @@
 import os
+import secrets
 from uuid import uuid4
 
 import pytest
@@ -38,3 +39,29 @@ def migrate():
             getattr(command, operation)(config, *args)
 
     return run
+
+
+@pytest.fixture
+def auth_settings():
+    from app.auth.config import AuthSettings
+
+    return AuthSettings(
+        _env_file=None,
+        ENV="test",
+        AUTH_SECRET_KEY=secrets.token_hex(32),
+        AUTH_SMTP_HOST="127.0.0.1",
+        AUTH_SMTP_FROM="dsa@example.com",
+        AUTH_SMTP_MODE="plain",
+    )
+
+
+@pytest.fixture
+def auth_service(auth_settings, postgres_database, migrate):
+    from app.auth.service import AuthService
+
+    engine = auth_engine(postgres_database)
+    try:
+        migrate(engine)
+        yield AuthService(auth_settings, engine)
+    finally:
+        engine.dispose()
