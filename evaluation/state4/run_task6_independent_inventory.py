@@ -108,8 +108,8 @@ INDEPENDENT_EXTRA_CONCEPTS: list[dict[str, Any]] = [
     {
         "name": "Fast Exponentiation (Binary Exponentiation)",
         "parent": "Divide and Conquer",
-        "aliases": ["Fast Exponentiation", "Lũy thừa nhanh", "Binary Exponentiation"],
-        "patterns": [r"lũy thừa nhanh", r"\bfast exponentiation\b", r"\bbinary exponentiation\b"],
+        "aliases": ["Fast Exponentiation", "Lũy thừa nhanh", "Binary Exponentiation", "binpow"],
+        "patterns": [r"lũy thừa nhanh", r"\bfast exponentiation\b", r"\bbinary exponentiation\b", r"\bbinpow\b"],
     },
     {
         "name": "Comparison Sorting Lower Bound (Decision Tree)",
@@ -179,9 +179,20 @@ def main() -> int:
     inventory: list[dict[str, Any]] = []
 
     # 1. Existing 65 extracted concepts with COMPLETE (non-truncated) chunk text
+    # B9 fix: enrich Segment Tree (REF-EX-62) with Vietnamese alias 'cây quản lý đoạn' (1f4a77fb635316dd3faa0f34)
+    # and Floyd Warshall (REF-EX-60) with eea9619dbc254af657276e4e
+    extra_aliases_by_name: dict[str, tuple[list[str], list[str]]] = {
+        "Segment Tree": (["Cây quản lý đoạn", "Cây phân đoạn"], ["1f4a77fb635316dd3faa0f34"]),
+        "Floyd Warshall": (["Floyd-Warshall", "APSP"], ["eea9619dbc254af657276e4e"]),
+    }
     for idx, c in enumerate(prior["extracted_concepts"], start=1):
         full_evs = []
-        for cid in c["supporting_chunk_ids"][:3]:
+        extra_al, extra_cids = extra_aliases_by_name.get(c["concept_name"], ([], []))
+        combined_cids = list(c["supporting_chunk_ids"][:3])
+        for ec in extra_cids:
+            if ec in chunk_by_id and ec not in combined_cids:
+                combined_cids.append(ec)
+        for cid in combined_cids:
             ch = chunk_by_id[cid]
             full_evs.append({
                 "chunk_id": cid,
@@ -196,11 +207,15 @@ def main() -> int:
             "canonical_id": c["canonical_id"],
             "concept_name": c["concept_name"],
             "parent_concept": "—",
-            "bilingual_aliases": c.get("aliases") or [],
+            "bilingual_aliases": list(c.get("aliases") or []) + extra_al,
             "system_classification": c["classification_status"],
-            "exact_chunk_hits": len(c["supporting_chunk_ids"]),
+            "exact_chunk_hits": len(c["supporting_chunk_ids"]) + len(extra_cids),
             "exact_doc_hits": len({e["filename"] for e in full_evs}),
-            "absence_scope_note": "Extracted from corpus; requires human verification of exact chunks and classification.",
+            "absence_scope_note": (
+                f"Extracted from corpus; enriched with audit alias/evidence {extra_al} (B9/audit)."
+                if extra_al
+                else "Extracted from corpus; requires human verification of exact chunks and classification."
+            ),
             "full_evidence": full_evs,
             "human_validated": False,
         })

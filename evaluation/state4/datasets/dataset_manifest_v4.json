@@ -1,6 +1,6 @@
 {
   "manifest_version": "state4_datasets_v3",
-  "created_utc": "2026-12-06T09:04:32.514397+00:00",
+  "created_utc": "2026-12-06T09:22:55.994190+00:00",
   "human_validated": false,
   "human_approval_status": "PENDING_HUMAN_VALIDATION",
   "frozen_for_live_eval": false,
@@ -12,11 +12,11 @@
   "active_files": {
     "benchmark_40_v3.jsonl": {
       "count": 40,
-      "sha256": "288a57008af4ad739727266cd15375b9ee919a2e069062991e3f3b13c6ee7c32"
+      "sha256": "a6275462cf98b78c4954076588d0008c6446fd507f4927acbcadd3b62514818e"
     },
     "heldout_20_v2.jsonl": {
       "count": 20,
-      "sha256": "b7b5e6ffa0805a8cf430904987cf0da6bed2171e8bcc1e027d590ca75a263d22"
+      "sha256": "25b62bd7d06706855ce11c848d553ac5c371d78eb86c1baf85857e22b5364df6"
     },
     "robustness_v3.jsonl": {
       "count": 27,

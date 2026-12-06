@@ -39,11 +39,11 @@ Q40_V3_CORRECTIONS: dict[str, dict[str, Any]] = {
         "unsupported_claim_flags": ["Tài liệu sơ cấp thường rút gọn 'xóa trong Linked List là O(1)' nhưng bỏ qua điều kiện tiền đề về con trỏ nút trước."],
         "audit_note": "Đã bổ sung điều kiện tiền đề xóa ở Singly Linked List và phân biệt xóa cuối mảng O(1) vs giữa mảng O(n).",
         "reference_answer_v3": (
-            "Mảng lưu trữ các phần tử tại các ô nhớ liền kề nên truy cập ngẫu nhiên theo chỉ số mất O(1), nhưng chèn/xóa ở đầu hoặc giữa mảng mất O(n) do phải dịch chuyển các phần tử phía sau (lưu ý: xóa phần tử cuối mảng động không cần dịch chuyển nên mất O(1)). "
+            "Mảng lưu trữ các phần tử tại các ô nhớ liền kề nên truy cập ngẫu nhiên theo chỉ số mất O(1), nhưng chèn/xóa ở đầu hoặc giữa mảng mất O(n) do phải dịch chuyển các phần tử phía sau (lưu ý: xóa phần tử cuối mảng động là O(1) khi không cấp phát lại, và đạt amortized O(1) nếu có chính sách resize/shrink phù hợp vì thao tác xóa cuối có thể kích hoạt thu nhỏ mảng). "
             "Ngược lại, danh sách liên kết lưu trữ phân tán bằng con trỏ nên truy cập ngẫu nhiên mất O(n) do phải duyệt tuần tự từ Head; chèn/xóa mất O(1) CHỈ KHI thao tác tại đầu danh sách (Head) hoặc khi ĐÃ CÓ con trỏ tới nút đứng ngay trước nút cần xóa (với Singly Linked List) hoặc trực tiếp tới nút đó (với Doubly Linked List) — còn tìm và xóa theo giá trị hoặc xóa nút cuối Singly Linked List không có con trỏ nút trước vẫn tốn O(n)."
         ),
         "required_knowledge_units_v3": [
-            {"ku_id": "KU1", "description": "Mảng lưu liền kề: truy cập ngẫu nhiên O(1), chèn/xóa đầu hoặc giữa mảng O(n) do dịch chuyển (xóa cuối không phải dịch chuyển).", "evidence_mode": "single"},
+            {"ku_id": "KU1", "description": "Mảng lưu liền kề: truy cập ngẫu nhiên O(1), chèn/xóa đầu hoặc giữa mảng O(n) do dịch chuyển (xóa cuối mảng động là O(1) khi không realloc, amortized O(1) với chính sách resize/shrink phù hợp).", "evidence_mode": "single"},
             {"ku_id": "KU2", "description": "Danh sách liên kết lưu phân tán qua con trỏ: truy cập ngẫu nhiên O(n); chèn/xóa O(1) với điều kiện tiền đề (tại Head hoặc đã có con trỏ tới nút tiền nhiệm đối với Singly Linked List; tìm theo giá trị vẫn O(n)).", "evidence_mode": "jointly_necessary"},
         ],
     },
@@ -54,8 +54,10 @@ Q40_V3_CORRECTIONS: dict[str, dict[str, Any]] = {
     },
     "Q007": {
         "source_document_error_flag": False,
-        "unsupported_claim_flags": ["Mã giả nguồn cần bổ sung rõ nhánh kiểm tra hàng đợi rỗng (underflow) trước khi DEQUEUE để tránh lỗi truy cập con trỏ null."],
-        "audit_note": "Đã bổ sung điều kiện xử lý hàng đợi rỗng (F = Null -> underflow) trong DEQUEUE bên cạnh nhánh 1 phần tử và Dispose(p).",
+        "unsupported_claim_flags": [
+            "LƯU Ý B4 (ĐIỀU KIỆN BỔ SUNG NGOÀI MÃ NGUỒN): Chunk mã giả nguồn hiện tại KHÔNG có nhánh kiểm tra hàng đợi rỗng (F = Null / underflow); nhánh kiểm tra underflow là điều kiện tiền đề học thuật bổ sung ngoài mã giả nguồn, không coi chunk nguồn hiện tại chứng minh nhánh này."
+        ],
+        "audit_note": "Đã đánh dấu tường minh nhánh kiểm tra hàng đợi rỗng (underflow) là điều kiện học thuật bổ sung ngoài mã giả nguồn.",
         "reference_answer_v3": (
             "Trong ENQUEUE(F, R, X), tạo nút mới p với INFO(p):=X và LINK(p):=Null: nếu hàng đợi đang rỗng (F = Null) thì gán F := R := p; ngược lại nối LINK(R) := p và cập nhật R := p. "
             "Trong DEQUEUE(F, R, Y), TRƯỚC TIÊN phải kiểm tra hàng đợi rỗng (F = Null): nếu rỗng thì báo lỗi underflow / không thực hiện lấy phần tử để tránh truy cập con trỏ null. "
@@ -254,8 +256,20 @@ def main() -> int:
         matched_chunk_ids_all: list[str] = []
         for ev in evs:
             matched_chunks = [c for c in chunks if chunk_matches_evidence(c, ev)]
-            ev_ku_ids = list(ev.get("ku_ids") or ([ev["ku_id"]] if ev.get("ku_id") else []))
-            modes = sorted({ku_mode_by_id.get(kid, "single") for kid in ev_ku_ids}) if ev_ku_ids else ["single"]
+            ev_ku_id = ev.get("knowledge_unit_id")
+            ev_ku_ids = [ev_ku_id] if ev_ku_id else list(ev.get("ku_ids") or [])
+            ev_mode_raw = ev.get("evidence_mode")
+            ev_rel = (
+                "jointly_necessary"
+                if ev_mode_raw in {"composite", "jointly_necessary"}
+                else (ev_mode_raw or ku_mode_by_id.get(ev_ku_id or "", "single"))
+            )
+            src_path = str(ev.get("source_path") or "")
+            src_fn = Path(src_path).name if src_path else (ev.get("filename") or ev.get("document_name"))
+            src_pg = ev.get("canonical_page") or ev.get("page") or ev.get("page_number")
+
+            # B2 fix: For Q029, legacy DOCX evidence conflates O/Omega/Theta with worst/best/average -> do NOT mark as supporting KU1!
+            is_q029_bad_docx = (qid == "Q029" and "KU1" in ev_ku_ids and str(src_fn).endswith(".docx"))
             chunk_entries = []
             for mc in matched_chunks:
                 if mc["chunk_id"] not in matched_chunk_ids_all:
@@ -270,12 +284,46 @@ def main() -> int:
             evidence_to_ku_map.append({
                 "evidence_id": ev.get("evidence_id"),
                 "ku_ids": ev_ku_ids,
-                "evidence_relation": modes[0] if len(modes) == 1 else "mixed:" + ",".join(modes),
-                "source_filename": ev.get("filename") or ev.get("document_name"),
-                "source_page": ev.get("page") or ev.get("page_number"),
+                "alternative_group_id": ev.get("alternative_group_id"),
+                "evidence_relation": ev_rel,
+                "supports_ku": not is_q029_bad_docx,
+                "source_document_error": is_q029_bad_docx,
+                "source_filename": src_fn,
+                "source_page": src_pg,
                 "matched_chunks_count": len(chunk_entries),
                 "matched_chunks": chunk_entries,
             })
+
+        # B2 fix: Attach formal mathematical slide chunks from 011_train_file_Vie.pdf as primary KU1 evidence for Q029!
+        if qid == "Q029":
+            for b2_id, b2_cid, b2_note in [
+                ("Q029_V3_BIGO_DEF", "0d3be0db1f2b408b3558492e", "Định nghĩa hình thức Big-O (t(n) <= c*g(n))"),
+                ("Q029_V3_BIGO_UPPER", "16c86aa7826116fe8c7c9284", "Big-O là ký hiệu tiệm cận trên"),
+                ("Q029_V3_OMEGA", "68bacf6e2ca1811067a1a658", "Định nghĩa hình thức Big-Omega (cận dưới)"),
+                ("Q029_V3_THETA", "3662848178c1b76f77de7085", "Định nghĩa hình thức Big-Theta (cận chặt)"),
+            ]:
+                mc = chunk_by_id[b2_cid]
+                if b2_cid not in matched_chunk_ids_all:
+                    matched_chunk_ids_all.append(b2_cid)
+                evidence_to_ku_map.append({
+                    "evidence_id": b2_id,
+                    "ku_ids": ["KU1"],
+                    "alternative_group_id": "Q029_KU1_FORMAL",
+                    "evidence_relation": "jointly_necessary",
+                    "supports_ku": True,
+                    "source_document_error": False,
+                    "source_filename": mc["filename"],
+                    "source_page": int(mc["page"]),
+                    "note": b2_note,
+                    "matched_chunks_count": 1,
+                    "matched_chunks": [{
+                        "chunk_id": b2_cid,
+                        "filename": mc["filename"],
+                        "page": int(mc["page"]),
+                        "section": mc.get("section") or "",
+                        "full_text": mc["text"],
+                    }],
+                })
 
         item = {
             "query_id": qid,
@@ -313,16 +361,28 @@ def main() -> int:
             for k in row["required_knowledge_units"]
         ]
         # Map each supporting chunk with FULL text (zero truncation!) to KUs
+        # B5/B6/B7 fixes: Per-chunk exact KU assignment (never blanket-assigning unsupported KUs!)
+        ho_exact_chunk_ku: dict[str, dict[str, list[str]]] = {
+            "HO4-02": {"ad9ff38869efb7ecfbd8d4fa": ["KU1"]},  # KU2 (maximal) is academic correction beyond source chunk!
+            "HO4-08": {
+                "7878ea0c401d6450c84ad52c": ["KU1"],  # Constant offset failure & vertex shift idea
+                "ddf8692c8addcbc016dc26f0": ["KU2"],  # Potential function h(v) & w'(u,v) definition
+                "7a6407e3b9c0979be37ccf06": ["KU2"],  # Telescoping sum proof
+            },
+            "HO4-20": {"b7fbc7722c065301d23c6332": ["KU1"]},  # KU2 (Splay amortized vs worst-case) is academic correction beyond source chunk!
+        }
         ev_map = []
         rel_type = "jointly_necessary" if row.get("evidence_requirement") == "multi" else "single"
-        # Special case: HO4-15 has bilingual alternative chunks (VI + EN stating same collision distinction)
         if qid == "HO4-15":
             rel_type = "alternative"
         for idx_c, cid in enumerate(cids):
             c = chunk_by_id[cid]
-            assigned_kus = [k["ku_id"] for k in kus]
-            if rel_type == "jointly_necessary" and len(cids) == len(kus):
-                assigned_kus = [kus[idx_c]["ku_id"]]
+            if qid in ho_exact_chunk_ku and cid in ho_exact_chunk_ku[qid]:
+                assigned_kus = ho_exact_chunk_ku[qid][cid]
+            else:
+                assigned_kus = [k["ku_id"] for k in kus]
+                if rel_type == "jointly_necessary" and len(cids) == len(kus):
+                    assigned_kus = [kus[idx_c]["ku_id"]]
             ev_map.append({
                 "chunk_id": cid,
                 "filename": c["filename"],
@@ -330,7 +390,31 @@ def main() -> int:
                 "section": c.get("section") or "",
                 "ku_ids": assigned_kus,
                 "evidence_relation": rel_type,
+                "supports_ku": True,
                 "full_text": c["text"],
+            })
+        # Record explicitly when a KU is an academic correction beyond the source chunk (B5 & B7)
+        if qid == "HO4-02":
+            ev_map.append({
+                "chunk_id": "ACADEMIC_CORRECTION_BEYOND_SOURCE",
+                "filename": "N/A",
+                "page": 0,
+                "section": "",
+                "ku_ids": ["KU2"],
+                "evidence_relation": "academic_correction_beyond_source",
+                "supports_ku": False,
+                "full_text": "KU2 (tính cực đại / maximal của SCC) là hiệu đính học thuật ngoài chunk nguồn ad9ff38869efb7ecfbd8d4fa.",
+            })
+        elif qid == "HO4-20":
+            ev_map.append({
+                "chunk_id": "ACADEMIC_CORRECTION_BEYOND_SOURCE",
+                "filename": "N/A",
+                "page": 0,
+                "section": "",
+                "ku_ids": ["KU2"],
+                "evidence_relation": "academic_correction_beyond_source",
+                "supports_ku": False,
+                "full_text": "KU2 (Splay Tree chỉ đảm bảo O(log n) amortized và có chiều cao xấu nhất O(n)) là hiệu đính học thuật ngoài chunk nguồn b7fbc7722c065301d23c6332.",
             })
 
         item = {
