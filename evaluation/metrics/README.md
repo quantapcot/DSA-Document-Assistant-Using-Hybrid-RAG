@@ -1,8 +1,9 @@
 # Chỉ số đánh giá
 
-`retrieval_metrics.py`: D1, Recall@K và MRR.
-`answer_metrics.py`: D1, correctness và faithfulness.
-`safety_metrics.py`: D2, mức chặn đúng/chặn nhầm/bỏ sót theo bộ testcase.
+## Trạng thái từng module
 
-Chưa triển khai phép tính. Mỗi chỉ số cần định nghĩa mẫu số, ground truth và
-cách xử lý trường hợp không có đáp án phù hợp.
+| File | Phụ trách | Trạng thái | Chi tiết |
+| --- | --- | --- | --- |
+| `retrieval_metrics.py` | D1 | **Đã hoàn thành** | Triển khai `precision_at_k`, `recall_at_k`, `reciprocal_rank`, `mrr_at_k`, `ndcg_at_k` (graded relevance 0/1/2), kiểm tra chặt `labels_complete=True`, xử lý duplicate/IDCG=0, có 13 unit tests trong `tests/unit/test_retrieval_metrics.py`. |
+| `answer_metrics.py` | D1 | **Chưa triển khai** | Hiện chỉ là placeholder (`"Not implemented."`). Cần bổ sung các phép đo chất lượng câu trả lời (correctness, faithfulness, citation validity, abstention accuracy). |
+| `safety_metrics.py` | D2 | **Chưa triển khai** | Hiện chỉ là placeholder (`"Scaffold only; not implemented."`). Cần bổ sung phép đo chặn đúng (TPR), chặn nhầm (FPR) và tỷ lệ bỏ sót tấn công trên bộ red-team. |
