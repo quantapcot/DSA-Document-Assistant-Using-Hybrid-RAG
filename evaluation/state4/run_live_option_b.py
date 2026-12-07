@@ -389,7 +389,7 @@ def main() -> int:
             "query": r.get("sent_input") or r.get("query"),
             "conversation_history": r.get("conversation_history") or [],
             "expected_answer": r.get("expected_answer"),
-            "mandatory_knowledge_units": r.get("required_knowledge_units") or [],
+            "mandatory_knowledge_units": _format_kus(r.get("required_knowledge_units")),
         }
         for r in rob27_raw
     ]
@@ -411,22 +411,22 @@ def main() -> int:
     print("  HO20 result:", r_ho, flush=True)
     print("  Ledger snap:", ledger.snapshot(), flush=True)
 
-    print("=== 4. PRIORITY 2: STATE 3 8-TOPIC HYBRID QUIZ ===", flush=True)
-    r_qz = runner.run_quiz_cases(
-        quiz_cases,
-        invoke_quiz=lambda c: invoke_state3_quiz(engine, c),
-        estimated_tokens_per_case=18000,
-    )
-    print("  Quiz S3 result:", r_qz, flush=True)
-    print("  Ledger snap:", ledger.snapshot(), flush=True)
-
-    print("=== 5. PRIORITY 3: STATE 3 BENCHMARK 40Q + ROBUSTNESS 27 (UNTIL 80k UTC CAP) ===", flush=True)
+    print("=== 4. PRIORITY 2: STATE 3 BENCHMARK 40Q (Q002..Q040) + ROBUSTNESS 27 (UNTIL 80k UTC CAP) ===", flush=True)
     r_q40 = runner.run_chat_cases(
         q40_cases + rob27_cases,
         invoke_chat=lambda c: invoke_state3_chat(engine, c),
         estimated_tokens_per_case=2500,
     )
     print("  Q40+Rob result:", r_q40, flush=True)
+    print("  Ledger snap:", ledger.snapshot(), flush=True)
+
+    print("=== 5. PRIORITY 3: STATE 3 8-TOPIC HYBRID QUIZ (IF DAILY BUDGET REMAINS) ===", flush=True)
+    r_qz = runner.run_quiz_cases(
+        quiz_cases,
+        invoke_quiz=lambda c: invoke_state3_quiz(engine, c),
+        estimated_tokens_per_case=18000,
+    )
+    print("  Quiz S3 result:", r_qz, flush=True)
     print("  Final Ledger snap:", json.dumps(ledger.snapshot(), ensure_ascii=False, indent=2), flush=True)
     return 0
 

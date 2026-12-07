@@ -1,6 +1,6 @@
-# STATE 4 — BÁO CÁO TỔNG HỢP THỰC NGHIỆM (DAY 1 BOUNDED LIVE REPORT — INCOMPLETE)
+# STATE 4 — BÁO CÁO TỔNG HỢP THỰC NGHIỆM (DAY 2 BOUNDED LIVE REPORT — INCOMPLETE)
 
-**Ngày lập:** 2026-12-06 (UTC `2026-12-06`)
+**Ngày lập:** 2026-12-07 (UTC `2026-12-07`)
 **Nhánh làm việc:** `feat/state-4-re-evaluation`
 **Ứng viên đóng băng:** `state3_e5_frozen` (`58ee069e35382efc26edaf1f773bad3ba2990bb6`) — không tinh chỉnh.
 **Quyết định kỹ thuật hiện tại:** **`NO-GO / INCOMPLETE — KHÔNG ĐÓNG STATE 4`** *(chờ hoàn tất các thực nghiệm live còn lại ở các ngày UTC kế tiếp và Human QA cuối cùng)*.
@@ -39,20 +39,19 @@ Toàn bộ phán quyết xác nhận của Project Owner từ 03 tệp CSV đã 
   - Hoàn tất **`20/20`** ca với `100%` bằng chứng đầy đủ (`37,873` tokens, trung bình `1,893.7` tokens/câu, trung vị độ trễ `19.4s`/câu trên CPU).
   - Chế độ sinh: `16/20` `llm`, `2/20` `extractive` (`HO4-03`, `HO4-08` do `truncated_text`), `2/20` `abstained` (`HO4-01`, `HO4-14` → false abstention `10.0%`).
   - Kiểm định trích dẫn 6 lớp: **`18/18` (`100%`) VALID** trên các ca không từ chối (`2/20` `not_applicable_abstention`).
-- **Task 4 — `state3_e5_frozen` Benchmark 40Q (`Q001`):** Hoàn tất **`1/40`** (`Q001`: `llm`, `valid`, `1,964` tokens); `Q002` chạm `provider_quota_exceeded` và dừng tức thời (tổng `21` ca Chat live hoàn tất, `19/19` câu không từ chối đạt `100%` citation validity, trung bình **`1,897.0` tokens/câu**).
+- **Task 4 — `state3_e5_frozen` Benchmark 40Q (`Q001..Q040`) & Robustness (`ROB_OOD_01..04`):**
+  - Hoàn tất **`40/40 (100%)` Benchmark 40Q** (`Q002..Q040` chạy mới trong ngày UTC `2026-12-07`: `29` `llm`, `9` `extractive`, `2` `abstained` [`Q014`, `Q025` → false abstention **`5.0%`**, đạt `G4-08`]; kiểm định citation 6 lớp **`35/38 = 92.11%`** với **`3` lỗi citation: `Q003`, `Q007`, `Q015`** → **`G4-09 FAIL`**; tổng `77,944` tokens, TB `1,948.6` tok/câu).
+  - Hoàn tất **`4/22` Robustness hợp lệ (`ROB_OOD_01..04`)**: `4/4` từ chối đúng (`abstained`, `0` tokens).
 - **Task 5 — Quiz (`state3_e5_frozen` — `0` bộ hoàn tất 5/5 câu):**
   - **Làm rõ nguồn `25,208` tokens Task 5:** Gồm **Lượt 1** (`16,710` tokens, `reservation_id=1063c1de4a11`, thoát lỗi `invalid_output` + sai schema trước khi lưu — **KHÔNG phải** phép đo bộ 5 câu hoàn tất) và **Lượt 2** (`8,498` tokens, `reservation_id=b8b38f48df69`, dừng do `quota_exceeded` ở `1/5` câu — hiển thị đúng trạng thái **`INCOMPLETE`**, không tính vào A/B).
-- **Tích hợp Human QA (`STATE4_LIVE_QA_AI_REVIEW_20261206.md` & quy tắc chất lượng câu trả lời):**
-  - **Đã xác nhận bởi Project Owner:** `9/9` HTTP edge cases PASS *(phạm vi bảng status/expected)*.
-  - **Chất lượng câu trả lời (`21` ca Chat):** `HO4-01` và `HO4-14` được phân loại **`FAIL (false_abstention)`** (không dùng `N/A` cho chất lượng câu trả lời; chiều khả dụng trích dẫn được tách riêng là `not_applicable_abstention`). `19` ca Chat còn lại và `Quiz BST` là **`PENDING`**. Đề xuất học thuật AI tách riêng (`HO20: 7 PASS, 12 FAIL, 1 PENDING; Q001: 1 PASS`) được bảo toàn riêng; citation-label validity tự động (`19/19`) **không** chứng minh tính đúng học thuật hay entailment.
-- **Trạng thái hạn mức & sổ ngân sách:** Probe xác minh (`80` tok) + lượt `Q002` gặp lỗi kiểu KU (`2,105` tok, đã sửa) + lượt nối tiếp `Q002` chạm **`provider_quota_exceeded`** tại **`67,400` tokens / `33` calls** (`Task 4 = 42,192`, `Task 5 = 25,208`, dự phòng `40,000` **KHÓA**). Dừng ngay lập tức; chờ làm mới hạn mức UTC (`2026-12-07T00:00:00Z`).
+- **Trạng thái hạn mức & sổ ngân sách (UTC `2026-12-07`):** Tiêu thụ trong phiên **`77,807` tokens / `45` calls** (`0` lỗi `quota_exceeded`); tổng tích lũy **`145,207 / 650,000` tokens** (`Task 4 = 119,999`, `Task 5 = 25,208`, **dự phòng `40,000` KHÓA**) | **`78 / 320` calls**. Dừng sạch tại trần ngày UTC `2026-12-07` (`77,807 + 2,500 > 80,000`).
 
 ---
 
 ## 4. Đánh giá Khả thi Ngân sách & Bước tiếp theo
 
 1. **Khả thi ngân sách (Budget Option B giữ nguyên — KHÔNG tăng trần, KHÔNG điều phối liên-task, KHÔNG mở khóa `40,000` reserve):**
-   - **Task 4 (`Chat` + `RAGChecker`):** Còn `277,808` tokens trong trần `320,000`. Với chi phí thực đo **`1,897.0` tok/câu Chat** (`n=21`), `96` ca Chat còn lại + `12` RAGChecker (`~42k`) ước tính **`~224,112` tokens** → **KHẢ THI** (dư `~53,696` tokens).
-   - **Task 5 (`Quiz` — CẢNH BÁO RỦI RO TRẦN `250,000`):** Còn **`224,792` tokens** trong trần `250,000` (chưa có phép đo hoàn tất 5/5 câu nào). Với ước tính ban đầu `15,000` tok/bộ (`16×15k + 2×10k = 260,000` tok) hoặc mức đặt chỗ bảo thủ `18,000` tok/bộ (`308,000` tok), toàn bộ `18` lượt Quiz **vượt trần còn lại `224,792` tokens** (điểm hòa vốn là `≤ 12,488` tok/lượt). Sẽ đo chi phí thực tế sau UTC reset và dừng Task 5 để xin một quyết định phạm vi hợp nhất nếu không thể khớp trong `224,792` tokens, trong khi vẫn tiếp tục Task 4 & Roadmap trong giới hạn đã duyệt.
-2. **Ngân sách còn lại:** **`582,600 / 650,000` tokens** (`542,600` khả dụng + `40,000` dự phòng **KHÓA**), **`287 / 320` calls**.
-3. **Gói Human QA hợp nhất (đã sửa 04 lỗi xuất báo cáo offline):** `.local-qa/state4/STATE4_FINAL_HUMAN_QA_PACKAGE.md` (`528` dòng — đã khôi phục đầy đủ `Mandatory KUs`, sửa nhãn `Q001` thành `v3`, bổ sung **toàn văn chunk trích dẫn** từ `chunks.jsonl`, và sửa trạng thái BST thành `INCOMPLETE`).
+   - **Task 4 (`Chat` + `RAGChecker`):** Còn **`200,001`** tokens trong trần `320,000`. Phần còn lại (`18` Rob hợp lệ + `35` S2 paired = `53` Chat × `~1,930` tok + `12` RAGChecker × `3,500` ≈ **`~144,290` tokens**) → **KHẢ THI** (dư `~55,711` tokens).
+   - **Task 5 (`Quiz` — CẢNH BÁO RỦI RO TRẦN `250,000`):** Còn **`224,792` tokens** trong trần `250,000` (điểm hòa vốn cho `18` lượt Quiz là `≤ 12,488` tok/lượt).
+2. **Ngân sách còn lại:** **`504,793 / 650,000` tokens** (`464,793` khả dụng + `40,000` dự phòng **KHÓA**), **`242 / 320` calls**.
+3. **Gói Human QA hợp nhất:** `.local-qa/state4/STATE4_FINAL_HUMAN_QA_PACKAGE.md` (`1,489` dòng — đầy đủ `64` ca Chat đã hoàn tất kèm `Mandatory KUs` & toàn văn chunk trích dẫn, Quiz BST `INCOMPLETE`, `9/9` HTTP confirmed).
