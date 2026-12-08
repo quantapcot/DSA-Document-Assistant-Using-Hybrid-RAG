@@ -5,7 +5,7 @@ flowchart LR
     Browser[Trình duyệt] -->|localhost:8080| Nginx[frontend · Nginx + React]
     Nginx -->|gateway · HTTP 8000| API[backend · FastAPI]
     API -->|PostgreSQL| PG[(postgres · auth_postgres_data)]
-    API -->|vectors| Q[(qdrant · qdrant_data)]
+    API -->|vectors| Q[(qdrant · qdrant_data_v1203)]
     API --- Cache[(hf_cache)]
     API --- Runtime[(data/runtime)]
     Migration[auth-migrate · Alembic] --> PG
@@ -40,4 +40,4 @@ flowchart LR
 - `frontend` và `backend` chia sẻ bridge `gateway`. Nginx thay `X-Forwarded-For` bằng IP socket và đặt lại `X-Forwarded-Proto`. Uvicorn chỉ tin địa chỉ Docker tĩnh của Nginx (`WEB_PROXY_IP`). Pool cấp phát động chừa địa chỉ này. Docker Desktop có thể hiện IP trung gian của host bridge cho lưu lượng local.
 - Mạng mặc định nối FastAPI, worker, PostgreSQL, Qdrant và Mailpit. PostgreSQL, Qdrant, backend và SMTP trong Compose chính giao tiếp nội bộ. Cổng HTTP Nginx, inbox Mailpit và cổng Streamlit tùy chọn bind `127.0.0.1`.
 - `ENV=docker-local` yêu cầu cấu hình Auth đầy đủ, origin loopback và giới hạn SMTP plain vào service `mailpit`. HTTPS, Secure cookie và SMTP có TLS cùng credentials vẫn bắt buộc trong `ENV=production`. Scope Study Session tiếp tục được kiểm tra trong cả hai môi trường.
-- Compose giữ tên và mount `auth_postgres_data`, `qdrant_data`, `hf_cache` và `./data/runtime` của project hiện tại. Tệp `.env` root và `backend/.env` vẫn là tùy chọn của các service backend. [Hướng dẫn chạy và vận hành](STATE_6_LOCAL_DOCKER_GUIDE.md).
+- Compose giữ `auth_postgres_data`, `hf_cache` và mount `./data/runtime`. Qdrant 1.20.3 dùng volume riêng `qdrant_data_v1203`. Volume `qdrant_data` trước đây được giữ để lưu trữ dữ liệu cũ. Tệp `.env` root và `backend/.env` vẫn là tùy chọn của các service backend. [Hướng dẫn chạy và vận hành](STATE_6_LOCAL_DOCKER_GUIDE.md).

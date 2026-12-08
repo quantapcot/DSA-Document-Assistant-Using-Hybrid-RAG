@@ -24,6 +24,8 @@ Khi cần gọi mô hình Groq, đặt `GROQ_API_KEY` và `GROQ_TOKENS_PER_MINUT
 
 ## Build và khởi động
 
+Với project đã chuyển Qdrant sang 1.20.3 và tách runtime Study Session, dùng `docker compose -f docker-compose.yml -f docker-compose.qdrant-v1203.yml up -d --build --wait --wait-timeout 360`. Dùng cùng hai tệp Compose khi chạy lại `up` để giữ `data/runtime/qdrant-v1203`. [Báo cáo chuyển đổi](reports/QDRANT_1_20_3_MIGRATION_REPORT.md).
+
 ```powershell
 docker compose config --quiet
 docker compose build

@@ -72,7 +72,7 @@ services:
     container_name: dsa_qdrant
     restart: unless-stopped
     volumes:
-      - qdrant_data:/qdrant/storage
+      - qdrant_data_v1203:/qdrant/storage
     environment:
       QDRANT__SERVICE__HTTP_PORT: 6333
     healthcheck:
@@ -181,7 +181,8 @@ networks:
 # ──────────────────────────────────────────────────────────
 volumes:
   auth_postgres_data:
-  qdrant_data:
+  # Keep pre-1.20 data in its original volume. This version starts from a reindexed corpus.
+  qdrant_data_v1203:
     driver: local
   hf_cache:
     driver: local

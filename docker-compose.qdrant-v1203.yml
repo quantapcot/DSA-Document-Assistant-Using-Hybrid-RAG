@@ -1,0 +1,19 @@
+# Local override for docker-compose.yml on the versioned Qdrant volume.
+# Keep the legacy Study Session registry and uploads outside the new runtime.
+x-local-auth: &local-auth
+  AUTH_CORS_ORIGINS: '["http://localhost:${WEB_PORT:-8080}","http://127.0.0.1:${WEB_PORT:-8080}"]'
+  AUTH_APP_URL: http://localhost:${WEB_PORT:-8080}
+  AUTH_COOKIE_SECURE: "false"
+  AUTH_COOKIE_SAMESITE: lax
+  AUTH_SMTP_HOST: mailpit
+  AUTH_SMTP_PORT: "1025"
+  AUTH_SMTP_MODE: plain
+  AUTH_SMTP_FROM: no-reply@example.com
+
+services:
+  backend:
+    environment:
+      <<: *local-auth
+      SESSION_RUNTIME_DIR: /app/data/runtime/qdrant-v1203
+  auth-email-worker:
+    environment: *local-auth
