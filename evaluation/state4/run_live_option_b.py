@@ -70,6 +70,12 @@ E5_CORPUS = "e5_small_recursive_512"
 S3_CODE_SHA = "58ee069e35382efc26edaf1f773bad3ba2990bb6"
 S3_DOC_SHA = "2f32ff8bdf2d5d51c3d7e8cb9126a0161845e9de"
 
+MINILM_QDRANT_DIR = REPO / ".local-qa" / "round3" / "qdrant_eval_reconstructed"
+MINILM_COLLECTION = "eval_dsa_chunks_v1"
+MINILM_WORKSPACE = "evaluation"
+MINILM_CORPUS = "eval-recursive-512-v1"
+S2_CODE_SHA = "23f96bea87c89ba6358a6efd32849e44ef9046d6"
+
 
 def _load_jsonl(path: Path) -> list[dict[str, Any]]:
     return [json.loads(l) for l in path.read_text(encoding="utf-8").splitlines() if l.strip()]
@@ -183,19 +189,41 @@ def build_e5_engine() -> RetrievalEngine:
     return RetrievalEngine(config=cfg)
 
 
+def build_minilm_engine() -> RetrievalEngine:
+    cfg = RetrievalConfig(
+        embedding_model="sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
+        reranker_model="BAAI/bge-reranker-v2-m3",
+        collection=MINILM_COLLECTION,
+        qdrant_mode="local",
+        qdrant_path=str(MINILM_QDRANT_DIR),
+        candidate_top_k=30,
+        final_top_k=5,
+        reranker_max_length=512,
+        embedding_device="cpu",
+        reranker_device="cpu",
+    )
+    return RetrievalEngine(config=cfg)
+
+
 def _make_fake_request(engine: RetrievalEngine) -> Any:
     app_state = SimpleNamespace(retrieval_engine=engine)
     return SimpleNamespace(app=SimpleNamespace(state=app_state), headers={})
 
 
-def invoke_state3_chat(engine: RetrievalEngine, case: dict[str, Any]) -> dict[str, Any]:
+def invoke_state3_chat(
+    engine: RetrievalEngine,
+    case: dict[str, Any],
+    *,
+    workspace_id: str = E5_WORKSPACE,
+    corpus_id: str = E5_CORPUS,
+) -> dict[str, Any]:
     req = _make_fake_request(engine)
     hist_raw = case.get("conversation_history") or []
     turns = [ChatTurn(role=t["role"], content=t["content"]) for t in hist_raw]
     body = ChatRequest(
         query=case["query"],
-        workspace_id=E5_WORKSPACE,
-        corpus_id=E5_CORPUS,
+        workspace_id=workspace_id,
+        corpus_id=corpus_id,
         history=turns,
     )
     metrics = StudyMetrics()
@@ -419,6 +447,42 @@ def main() -> int:
     )
     print("  Q40+Rob result:", r_q40, flush=True)
     print("  Ledger snap:", ledger.snapshot(), flush=True)
+
+    if not r_q40["halted"]:
+        print("=== 4B. PRIORITY 2B: STATE 2 PAIRED SUBSET (35 CASES, state2_minilm_frozen) ===", flush=True)
+        s2_spec = opt_b["frozen_state2_paired_subset_35"]
+        s2_ids = list(s2_spec["heldout_20"]) + list(s2_spec["benchmark_40_subset_10"]) + list(s2_spec["robustness_subset_5"])
+        all_cases_by_id = {c["case_id"]: c for c in (ho20_cases + q40_cases + rob27_cases)}
+        s2_cases = [all_cases_by_id[cid] for cid in s2_ids if cid in all_cases_by_id]
+        s2_engine = build_minilm_engine()
+        s2_runner = State4EvaluationRunner(
+            run_id="s4_live_optb_s2_paired_20261208",
+            system_arm="state2_minilm_frozen",
+            executable_code_sha=S2_CODE_SHA,
+            doc_commit_sha=S2_CODE_SHA,
+            retrieval_config={
+                "embedding": "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
+                "reranker": "BAAI/bge-reranker-v2-m3",
+                "collection": MINILM_COLLECTION,
+                "workspace_id": MINILM_WORKSPACE,
+                "corpus_id": MINILM_CORPUS,
+                "candidate_top_k": 30,
+                "reranker_max_length": 512,
+                "chunking": "recursive_512_100",
+            },
+            output_dir=LIVE_OUT,
+            ledger=ledger,
+            dataset_manifest_path=MANIFEST_PATH,
+            allow_mock_unvalidated=False,
+            allow_partial_confirmed_eligibility=True,
+        )
+        r_s2 = s2_runner.run_chat_cases(
+            s2_cases,
+            invoke_chat=lambda c: invoke_state3_chat(s2_engine, c, workspace_id=MINILM_WORKSPACE, corpus_id=MINILM_CORPUS),
+            estimated_tokens_per_case=2500,
+        )
+        print("  S2 Paired 35 result:", r_s2, flush=True)
+        print("  Ledger snap:", ledger.snapshot(), flush=True)
 
     print("=== 5. PRIORITY 3: STATE 3 8-TOPIC HYBRID QUIZ (IF DAILY BUDGET REMAINS) ===", flush=True)
     r_qz = runner.run_quiz_cases(

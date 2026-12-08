@@ -138,9 +138,10 @@ def main() -> int:
 
     ho_completed = [r for r in reconciled_chats if r["case_id"].startswith("HO4-") and r["status"] == "completed"]
     q40_completed = [r for r in reconciled_chats if r["case_id"].startswith("Q") and r["status"] == "completed"]
-    rob_completed = [r for r in reconciled_chats if r["case_id"].startswith("ROB_") and r["status"] == "completed"]
+    rob_completed = [r for r in reconciled_chats if (not r["case_id"].startswith("HO4-") and not r["case_id"].startswith("Q")) and r["status"] == "completed"]
     all_completed_chats = ho_completed + q40_completed + rob_completed
     rob27_by_id = {r["case_id"]: r for r in _load_jsonl(DATASETS_DIR / "robustness_v3.jsonl")}
+    s2_chats = [r for r in _load_jsonl(LIVE_DIR / "chat_state2_minilm_frozen.jsonl") if r["status"] == "completed"]
 
     modes = Counter(r.get("generation_mode") for r in ho_completed)
     cit_statuses = Counter((r.get("citation_validation") or {}).get("status") for r in ho_completed)
@@ -164,7 +165,8 @@ def main() -> int:
     q40_abstained_ids = [r["case_id"] for r in q40_completed if r.get("generation_mode") == "abstained"]
     q40_tokens = [int((r.get("provider_token_usage") or {}).get("total_tokens", 0)) for r in q40_completed]
     rem_rob_elig = 22 - len(rob_completed)
-    est_rem_task4_tok = int(round((rem_q40 + rem_rob_elig + 35) * obs_chat_mean + 12 * 3500))
+    rem_s2_paired = 35 - len(s2_chats)
+    est_rem_task4_tok = int(round((rem_q40 + rem_rob_elig + rem_s2_paired) * obs_chat_mean + 12 * 3500))
     est_rem_task5_orig_15k = 16 * 15000 + 2 * 10000
     est_rem_task5_cons_18k = 16 * 18000 + 2 * 10000
 
@@ -242,6 +244,12 @@ def main() -> int:
             "eligible_target_cases": 22,
             "pending_excluded_cases": ["ROB_UNANS_01", "ROB_UNANS_02", "ROB_UNANS_03", "ROB_UNANS_04", "NEG-HO10"],
             "completed_case_ids": [r["case_id"] for r in rob_completed],
+        },
+        "task4_live_state2_paired_35": {
+            "completed_cases": len(s2_chats),
+            "target_cases": 35,
+            "completed_case_ids": [r["case_id"] for r in s2_chats],
+            "next_unfinished_case": "state2_minilm_frozen::chat::Q021" if len(s2_chats) == 25 else None,
         },
         "task4_http_edge_cases": {"passed": http_res["passed"], "total": http_res["total"]},
     }
