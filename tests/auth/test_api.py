@@ -41,7 +41,7 @@ def api(api_settings):
 
 
 def _email_token(smtp_capture, purpose, recipient=EMAIL):
-    recipients, contents = smtp_capture[1].get(timeout=3)
+    recipients, contents = smtp_capture[1].get(timeout=15)
     message = BytesParser(policy=policy.default).parsebytes(contents)
     assert recipients == [recipient]
     assert message["From"] == "dsa@example.com"
@@ -114,9 +114,8 @@ def test_register_resend_verify_login_me_and_rbac(api, smtp_capture):
 
     admin_email = "owner@example.com"
     service = api.app.state.auth_service
-    assert service.bootstrap_admin(EMAIL, PASSWORD) is None
-    challenge = service.bootstrap_admin(admin_email, PASSWORD)
-    assert service.mailer.deliver(challenge)
+    assert not service.bootstrap_admin(EMAIL, PASSWORD)
+    assert service.bootstrap_admin(admin_email, PASSWORD)
     assert _verify(api, _email_token(smtp_capture, "verify-email", admin_email)).status_code == 204
     admin = _login(api, admin_email, headers=COOKIE_HEADERS).json()["access_token"]
     assert api.get("/test/admin", headers=_bearer(admin)).json() == {"role": "admin"}

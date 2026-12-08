@@ -1,6 +1,7 @@
 from typing import Literal
 from urllib.parse import urlsplit
 
+from cryptography.fernet import Fernet
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -35,6 +36,7 @@ class AuthSettings(BaseSettings):
     ENV: str = "development"
     AUTH_DATABASE_URL: SecretStr | None = None
     AUTH_SECRET_KEY: SecretStr | None = None
+    AUTH_EMAIL_OUTBOX_KEY: SecretStr | None = None
     AUTH_JWT_ISSUER: str = "dsa-document-assistant"
     AUTH_JWT_AUDIENCE: str = "dsa-account-api"
     AUTH_CORS_ORIGINS: list[str] = Field(default_factory=list)
@@ -86,6 +88,7 @@ class AuthSettings(BaseSettings):
         _ = self.signing_key
         if not self.AUTH_DATABASE_URL:
             raise RuntimeError("AUTH_DATABASE_URL is required")
+        self.outbox_cipher()
         if not self.AUTH_JWT_ISSUER.strip() or not self.AUTH_JWT_AUDIENCE.strip():
             raise RuntimeError("JWT issuer and audience must be configured")
         if self.AUTH_APP_URL not in origins:
@@ -101,3 +104,10 @@ class AuthSettings(BaseSettings):
             raise RuntimeError("SMTP TLS is required in production and when authenticating")
         if self.protected_environment and not smtp_password:
             raise RuntimeError("SMTP credentials are required in production")
+
+    def outbox_cipher(self) -> Fernet:
+        value = self.AUTH_EMAIL_OUTBOX_KEY.get_secret_value() if self.AUTH_EMAIL_OUTBOX_KEY else ""
+        try:
+            return Fernet(value)
+        except (TypeError, ValueError):
+            raise RuntimeError("AUTH_EMAIL_OUTBOX_KEY must contain a Fernet key") from None

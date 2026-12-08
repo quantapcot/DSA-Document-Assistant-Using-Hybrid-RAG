@@ -18,7 +18,7 @@ def normalize_email(value: str) -> str:
 
 Email = Annotated[str, StringConstraints(min_length=3, max_length=320), AfterValidator(normalize_email)]
 Password = Annotated[SecretStr, Field(min_length=1, max_length=128)]
-NewPassword = Annotated[SecretStr, Field(min_length=12, max_length=128)]
+NewPassword = Annotated[SecretStr, Field(min_length=15, max_length=128)]
 OpaqueToken = Annotated[str, StringConstraints(min_length=43, max_length=43, pattern=r"^[A-Za-z0-9_-]{43}$")]
 
 

@@ -9,8 +9,9 @@ from sqlalchemy.orm import Session, sessionmaker
 from .audit import audit
 from .config import AuthSettings
 from .errors import auth_error, invalid_access, invalid_email_token
-from .mail import AuthEmail, SMTPMailer
+from .mail import AuthEmail
 from .models import AccountSession, AccountStatus, EmailToken, Purpose, RefreshToken, Role, User
+from .outbox import enqueue
 from .rate_limit import RateLimiter
 from .schemas import TokenResponse, UserResponse
 from .security import (
@@ -57,25 +58,25 @@ class AuthService:
         self.sessions = sessionmaker(engine, expire_on_commit=False)
         self.access = AccessTokens(settings)
         self.limiter = RateLimiter(self.sessions, self.access.key)
-        self.mailer = SMTPMailer(settings)
+        self.outbox_cipher = settings.outbox_cipher()
         self._dummy_hash = hash_password(opaque_token())
 
     def check_connection(self) -> None:
         with self.sessions() as db:
             db.execute(text("SELECT 1"))
 
-    def register(self, email: str, password: str) -> AuthEmail | None:
-        mail = self._create_account(email, password, Role.USER)
+    def register(self, email: str, password: str) -> bool:
+        created = self._create_account(email, password, Role.USER)
         audit("registration_requested")
-        return mail
+        return created
 
-    def bootstrap_admin(self, email: str, password: str) -> AuthEmail | None:
-        mail = self._create_account(email, password, Role.ADMIN)
-        if mail is not None:
+    def bootstrap_admin(self, email: str, password: str) -> bool:
+        created = self._create_account(email, password, Role.ADMIN)
+        if created:
             audit("admin_bootstrap_created")
-        return mail
+        return created
 
-    def _create_account(self, email: str, password: str, role: Role) -> AuthEmail | None:
+    def _create_account(self, email: str, password: str, role: Role) -> bool:
         # Duplicate and new submissions both pay the password hashing cost.
         password_hash = hash_password(password)
         with self.sessions.begin() as db:
@@ -85,26 +86,25 @@ class AuthService:
                 .on_conflict_do_nothing(index_elements=[User.email])
                 .returning(User.id)
             )
-            mail = self._issue_email(db, user_id, email, Purpose.VERIFY) if user_id else None
-        return mail
+            if user_id is not None:
+                self._issue_email(db, user_id, email, Purpose.VERIFY)
+        return user_id is not None
 
-    def request_email(self, email: str, purpose: Purpose) -> AuthEmail | None:
+    def request_email(self, email: str, purpose: Purpose) -> None:
         with self.sessions.begin() as db:
             user = db.scalar(select(User).where(User.email == email).with_for_update())
-            mail = None
             if user is not None and user.status in _EMAIL_ELIGIBLE[purpose]:
-                mail = self._issue_email(db, user.id, user.email, purpose)
+                self._issue_email(db, user.id, user.email, purpose)
         audit("verification_requested" if purpose == Purpose.VERIFY else "password_recovery_requested")
-        return mail
 
-    @staticmethod
-    def _issue_email(db: Session, user_id: UUID, email: str, purpose: Purpose) -> AuthEmail:
+    def _issue_email(self, db: Session, user_id: UUID, email: str, purpose: Purpose) -> None:
         token = opaque_token()
-        db.add(EmailToken(
+        challenge = EmailToken(
             token_hash=token_hash(token), user_id=user_id, purpose=purpose,
             expires_at=datetime.now(UTC) + _EMAIL_LIFETIME[purpose],
-        ))
-        return AuthEmail(purpose, email, token)
+        )
+        db.add(challenge)
+        enqueue(db, self.outbox_cipher, challenge, AuthEmail(purpose, email, token))
 
     @staticmethod
     def _email_user(db: Session, token: str, purpose: Purpose) -> User:

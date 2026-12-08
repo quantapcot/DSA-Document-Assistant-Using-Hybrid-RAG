@@ -9,8 +9,10 @@ from pydantic import ValidationError
 from sqlalchemy import func, select
 
 from app.auth.dependencies import require_role
-from app.auth.models import AccountStatus, EmailToken, Purpose, RefreshToken, Role, User
-from app.auth.schemas import RegisterInput, UserResponse
+from app.auth.models import AccountStatus, EmailOutboxMessage, EmailToken, Purpose, RefreshToken, Role, User
+from app.auth.outbox import decrypt_email
+from app.auth.schemas import ChangePasswordInput, RegisterInput, ResetPasswordInput, UserResponse
+from app.auth.security import opaque_token
 from app.auth.security import AccessIdentity, AccessTokens, hash_password, token_hash, verify_password
 from app.auth.service import Principal
 
@@ -38,6 +40,28 @@ def test_registration_normalizes_email_and_rejects_privilege_fields():
     for fields in ({"role": "admin"}, {"status": "active"}, {"password": "short"}):
         with pytest.raises(ValidationError):
             RegisterInput.model_validate({"email": "student@example.com", "password": PASSWORD, **fields})
+
+
+@pytest.mark.parametrize("length, valid", [(14, False), (15, True), (128, True), (129, False)])
+def test_new_password_limits_apply_to_register_reset_and_change(length, valid):
+    password = "a" * length
+    forms = [
+        lambda: RegisterInput(email="student@example.com", password=password),
+        lambda: ResetPasswordInput(token=opaque_token(), new_password=password),
+        lambda: ChangePasswordInput(current_password="legacy", new_password=password),
+    ]
+    for form in forms:
+        if valid:
+            form()
+        else:
+            with pytest.raises(ValidationError):
+                form()
+
+
+def _outbox_email(service, purpose):
+    with service.sessions() as db:
+        payloads = db.scalars(select(EmailOutboxMessage.payload).order_by(EmailOutboxMessage.created_at)).all()
+    return [mail for payload in payloads if (mail := decrypt_email(service.outbox_cipher, payload)).purpose == purpose]
 
 
 def test_access_jwt_verifies_all_claims(auth_settings):
@@ -85,7 +109,8 @@ def test_concurrent_registration_creates_one_user_and_one_challenge(auth_service
     email = "student@example.com"
     with ThreadPoolExecutor(max_workers=2) as pool:
         results = list(pool.map(lambda _: auth_service.register(email, PASSWORD), range(2)))
-    [challenge] = [result for result in results if result]
+    assert sorted(results) == [False, True]
+    [challenge] = _outbox_email(auth_service, Purpose.VERIFY)
     with auth_service.sessions() as db:
         assert db.scalar(select(func.count()).select_from(User)) == 1
         assert db.scalar(select(EmailToken.token_hash)) == token_hash(challenge.token)
@@ -103,7 +128,8 @@ def test_concurrent_registration_creates_one_user_and_one_challenge(auth_service
 
 def test_refresh_replay_commits_revocation_and_reset_consumes_challenges(auth_service):
     email = "replay@example.com"
-    verify = auth_service.register(email, PASSWORD)
+    assert auth_service.register(email, PASSWORD)
+    [verify] = _outbox_email(auth_service, Purpose.VERIFY)
     auth_service.verify_email(verify.token, PASSWORD)
     first = auth_service.login(email, PASSWORD)
     with ThreadPoolExecutor(max_workers=2) as pool:
@@ -113,8 +139,9 @@ def test_refresh_replay_commits_revocation_and_reset_consumes_challenges(auth_se
     with pytest.raises(HTTPException):
         auth_service.principal(auth_service.access.decode(second.response.access_token))
     other = auth_service.login(email, PASSWORD)
-    reset = auth_service.request_email(email, Purpose.RESET)
-    alternate = auth_service.request_email(email, Purpose.RESET)
+    auth_service.request_email(email, Purpose.RESET)
+    auth_service.request_email(email, Purpose.RESET)
+    reset, alternate = _outbox_email(auth_service, Purpose.RESET)
     auth_service.reset_password(reset.token, NEW_PASSWORD)
     with pytest.raises(HTTPException):
         auth_service.reset_password(alternate.token, PASSWORD)

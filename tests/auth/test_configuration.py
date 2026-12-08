@@ -22,6 +22,7 @@ def test_production_configuration_fails_closed(auth_settings):
     for overrides, message in [
         ({"AUTH_SECRET_KEY": None}, "AUTH_SECRET_KEY"),
         ({"AUTH_DATABASE_URL": None}, "AUTH_DATABASE_URL"),
+        ({"AUTH_EMAIL_OUTBOX_KEY": None}, "AUTH_EMAIL_OUTBOX_KEY"),
         ({"AUTH_CORS_ORIGINS": ["*"]}, "exact origins"),
         ({"AUTH_CORS_ORIGINS": ["http://app.example.com"]}, "exact origins"),
         ({"AUTH_APP_URL": "https://other.example.com"}, "AUTH_APP_URL"),

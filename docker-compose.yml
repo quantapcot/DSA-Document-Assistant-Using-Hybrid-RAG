@@ -48,6 +48,18 @@ services:
       postgres:
         condition: service_healthy
 
+  auth-email-worker:
+    <<: *backend-image
+    command: ["python", "-m", "app.auth.email_worker"]
+    env_file: *backend-env-files
+    environment:
+      ENV: ${DSA_BACKEND_ENV:-production}
+    restart: unless-stopped
+    stop_grace_period: 60s
+    depends_on:
+      auth-migrate:
+        condition: service_completed_successfully
+
   # ──────────────────────────────────────────────────────────
   # 1. Qdrant Vector Database (chạy ở chế độ server)
   # ──────────────────────────────────────────────────────────
@@ -92,6 +104,8 @@ services:
         condition: service_healthy
       auth-migrate:
         condition: service_completed_successfully
+      auth-email-worker:
+        condition: service_started
     environment:
       # Trỏ tới Qdrant container trong Docker network
       QDRANT_MODE: server

@@ -5,14 +5,14 @@ from getpass import getpass
 import logging
 import sys
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import sessionmaker
 
 from .audit import audit
 from .config import AuthSettings
 from .database import auth_engine, check_schema
-from .models import AccountSession, AccountStatus, EmailToken, RateLimitBucket, User
+from .models import AccountSession, AccountStatus, EmailOutboxMessage, EmailToken, RateLimitBucket, User
 from .schemas import RegisterInput, normalize_email
 from .service import AuthService, revoke_sessions
 
@@ -38,6 +38,10 @@ def _prune(sessions: sessionmaker) -> None:
         db.execute(delete(RateLimitBucket).where(RateLimitBucket.window_start < now - timedelta(days=1)))
         db.execute(delete(EmailToken).where(EmailToken.expires_at <= now))
         db.execute(delete(AccountSession).where(AccountSession.expires_at <= now))
+        db.execute(delete(EmailOutboxMessage).where(
+            EmailOutboxMessage.state.in_(["sent", "dead"]),
+            EmailOutboxMessage.updated_at < now - timedelta(days=7),
+        ))
     audit("auth_data_pruned")
 
 
@@ -52,14 +56,10 @@ def _bootstrap(settings: AuthSettings, engine) -> int:
         return 1
     body = RegisterInput(email=email, password=password)
     service = AuthService(settings, engine)
-    mail = service.bootstrap_admin(body.email, body.password.get_secret_value())
-    if mail is None:
+    if not service.bootstrap_admin(body.email, body.password.get_secret_value()):
         print("Account already exists. Admin bootstrap never changes existing accounts.", file=sys.stderr)
         return 1
-    if not service.mailer.deliver(mail):
-        print("Pending admin created. SMTP delivery failed. Request a new verification link.", file=sys.stderr)
-        return 1
-    print("Pending admin created. Complete email verification before signing in.")
+    print("Pending admin created and verification queued. Complete email verification before signing in.")
     return 0
 
 
@@ -70,6 +70,7 @@ def main() -> int:
     for command in ("lock-account", "unlock-account"):
         commands.add_parser(command).add_argument("email")
     commands.add_parser("prune", help="Purge expired challenges, sessions and old rate-limit buckets")
+    commands.add_parser("outbox-status", help="Show aggregate email delivery status and oldest pending job")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO)
 
@@ -86,6 +87,15 @@ def main() -> int:
             sessions = sessionmaker(engine, expire_on_commit=False)
             if args.command == "prune":
                 _prune(sessions)
+            elif args.command == "outbox-status":
+                with sessions() as db:
+                    counts = dict(db.execute(select(EmailOutboxMessage.state, func.count())
+                                             .group_by(EmailOutboxMessage.state)).tuples().all())
+                    oldest = db.scalar(select(func.min(EmailOutboxMessage.created_at))
+                                       .where(EmailOutboxMessage.state.in_(["pending", "processing"])))
+                for state in ("pending", "processing", "sent", "dead"):
+                    print(f"{state}={counts.get(state, 0)}")
+                print(f"oldest_queued_at={oldest.isoformat() if oldest else '-'}")
             elif not set_account_lock(
                 sessions, normalize_email(args.email), locked=args.command == "lock-account",
             ):

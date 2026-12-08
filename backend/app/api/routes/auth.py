@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 import logging
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Cookie, Depends, Request, Response
+from fastapi import APIRouter, Cookie, Depends, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
@@ -106,12 +106,10 @@ def _clear_refresh(response: Response, service: AuthService) -> None:
 
 
 @router.post("/register", status_code=202, response_model=AcceptedResponse, responses=_BODY_ERRORS | _LIMIT)
-def register(body: RegisterInput, request: Request, background: BackgroundTasks, service: Auth):
+def register(body: RegisterInput, request: Request, service: Auth):
     """Request a new unverified account. The same response covers existing email addresses."""
     _limit(service, request, "register", body.email)
-    mail = service.register(body.email, body.password.get_secret_value())
-    if mail:
-        background.add_task(service.mailer.deliver, mail)
+    service.register(body.email, body.password.get_secret_value())
     return _ACCEPTED
 
 
@@ -127,12 +125,10 @@ def verify_email(body: VerifyEmailInput, request: Request, service: Auth):
 @router.post(
     "/resend-verification", status_code=202, response_model=AcceptedResponse, responses=_BODY_ERRORS | _LIMIT,
 )
-def resend_verification(body: EmailInput, request: Request, background: BackgroundTasks, service: Auth):
+def resend_verification(body: EmailInput, request: Request, service: Auth):
     """Request another verification link for a pending account."""
     _limit(service, request, "resend", body.email)
-    mail = service.request_email(body.email, Purpose.VERIFY)
-    if mail:
-        background.add_task(service.mailer.deliver, mail)
+    service.request_email(body.email, Purpose.VERIFY)
     return _ACCEPTED
 
 
@@ -188,12 +184,10 @@ def me(principal: _ROLE_USER):
 
 
 @router.post("/forgot-password", status_code=202, response_model=AcceptedResponse, responses=_BODY_ERRORS | _LIMIT)
-def forgot_password(body: EmailInput, request: Request, background: BackgroundTasks, service: Auth):
+def forgot_password(body: EmailInput, request: Request, service: Auth):
     """Request a reset link. A response can be returned even if the address cannot receive a link."""
     _limit(service, request, "forgot", body.email)
-    mail = service.request_email(body.email, Purpose.RESET)
-    if mail:
-        background.add_task(service.mailer.deliver, mail)
+    service.request_email(body.email, Purpose.RESET)
     return _ACCEPTED
 
 

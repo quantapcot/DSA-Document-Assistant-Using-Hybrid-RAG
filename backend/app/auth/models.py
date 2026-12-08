@@ -2,7 +2,7 @@ from datetime import datetime
 from enum import StrEnum
 from uuid import UUID, uuid4
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, String, func
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, LargeBinary, String, func
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -87,3 +87,26 @@ class RateLimitBucket(Base):
     bucket_key: Mapped[str] = mapped_column(String(64), primary_key=True)
     window_start: Mapped[datetime] = mapped_column(primary_key=True, index=True)
     attempts: Mapped[int]
+
+
+class EmailOutboxMessage(Base):
+    __tablename__ = "auth_email_outbox"
+    __table_args__ = (
+        CheckConstraint("state IN ('pending','processing','sent','dead')", name="ck_auth_email_outbox_state"),
+        CheckConstraint("attempts >= 0", name="ck_auth_email_outbox_attempts"),
+        Index("ix_auth_email_outbox_schedule", "state", "next_attempt_at"),
+        Index("ix_auth_email_outbox_lease", "state", "lease_until"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    payload: Mapped[bytes | None] = mapped_column(LargeBinary)
+    token_expires_at: Mapped[datetime]
+    state: Mapped[str] = mapped_column(String(16), server_default="pending")
+    attempts: Mapped[int] = mapped_column(server_default="0")
+    next_attempt_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    lease_id: Mapped[UUID | None]
+    lease_until: Mapped[datetime | None]
+    last_error: Mapped[str | None] = mapped_column(String(32))
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now())

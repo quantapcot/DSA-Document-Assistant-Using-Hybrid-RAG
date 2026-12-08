@@ -2,6 +2,7 @@ import os
 from queue import Queue
 import secrets
 import socket
+from threading import Event, Thread
 from uuid import uuid4
 
 import pytest
@@ -45,12 +46,14 @@ def migrate():
 
 @pytest.fixture
 def auth_settings():
+    from cryptography.fernet import Fernet
     from app.auth.config import AuthSettings
 
     return AuthSettings(
         _env_file=None,
         ENV="test",
         AUTH_SECRET_KEY=secrets.token_hex(32),
+        AUTH_EMAIL_OUTBOX_KEY=Fernet.generate_key().decode(),
         AUTH_SMTP_HOST="127.0.0.1",
         AUTH_SMTP_FROM="dsa@example.com",
         AUTH_SMTP_MODE="plain",
@@ -95,13 +98,33 @@ def smtp_capture():
 @pytest.fixture
 def api_settings(postgres_database, migrate, auth_settings, smtp_capture):
     from pydantic import SecretStr
+    from sqlalchemy.orm import sessionmaker
 
-    engine = auth_engine(postgres_database)
-    try:
-        migrate(engine)
-    finally:
-        engine.dispose()
-    return auth_settings.model_copy(update={
+    from app.auth.mail import SMTPMailer
+    from app.auth.outbox import EmailOutboxWorker
+
+    settings = auth_settings.model_copy(update={
         "AUTH_DATABASE_URL": SecretStr(postgres_database),
         "AUTH_SMTP_PORT": smtp_capture[0],
     })
+    engine = auth_engine(postgres_database)
+    stop = Event()
+
+    def process_outbox():
+        worker = EmailOutboxWorker(sessionmaker(engine), settings.outbox_cipher(), SMTPMailer(settings))
+        while not stop.is_set():
+            if not worker.run_one():
+                stop.wait(0.05)
+
+    try:
+        migrate(engine)
+        thread = Thread(target=process_outbox, daemon=True)
+        thread.start()
+        try:
+            yield settings
+        finally:
+            stop.set()
+            thread.join(timeout=15)
+            assert not thread.is_alive()
+    finally:
+        engine.dispose()
