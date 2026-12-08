@@ -1,6 +1,6 @@
 # Authentication trên React/Vite
 
-React chạy với `VITE_USE_MOCK_API=false` và `VITE_API_BASE_URL` trỏ đến FastAPI. Thêm origin React vào `AUTH_CORS_ORIGINS` và dùng chính origin đó cho `AUTH_APP_URL`. Khi chạy local với cookie SameSite, dùng cùng hostname `127.0.0.1` hoặc `localhost` ở cả hai origin. Production dùng HTTPS và ưu tiên hai origin cùng site. Máy chủ phục vụ SPA cần trả entrypoint cho các route bên dưới.
+React chạy với `VITE_USE_MOCK_API=false`. Bản Docker dùng URL tương đối qua Nginx và cùng origin. Vite development có thể dùng `VITE_API_BASE_URL` trỏ tới FastAPI local. Đặt origin React trong `AUTH_CORS_ORIGINS` và `AUTH_APP_URL`. Khi dùng Vite trực tiếp với cookie SameSite, dùng cùng hostname `127.0.0.1` hoặc `localhost` ở cả hai origin. [Cấu hình Docker local](STATE_6_LOCAL_DOCKER_GUIDE.md).
 
 | Route | Hành vi |
 | --- | --- |
@@ -20,6 +20,6 @@ React chạy với `VITE_USE_MOCK_API=false` và `VITE_API_BASE_URL` trỏ đế
 - Form 202 dùng thông báo trung tính, 204 có body rỗng, các lỗi được ánh xạ sang tiếng Việt và 429 hiển thị thời gian chờ theo `Retry-After`.
 - API học tập tiếp tục dùng Study Bearer. Login, logout và đổi mật khẩu giữ nguyên workspace ẩn danh. Trang Auth vẫn mở được khi phiên học chưa tạo hoặc đã xóa.
 
-`npm run test:e2e` mặc định chạy luồng học tập MSW trên desktop, tablet và mobile. Khi có `E2E_BACKEND_URL`, Playwright chạy suite Auth thật qua Vite test proxy. Đặt `E2E_MAIL_URL` trỏ vào Mailpit. Lệnh tích hợp từ thư mục gốc là `python tests/auth/docker_smoke.py --full-backend --with-frontend`. Lệnh dựng project test riêng gồm backend, PostgreSQL, Qdrant, worker email và Mailpit.
+`npm run test:e2e` mặc định chạy luồng học tập MSW trên desktop, tablet và mobile. `E2E_WEB_URL` chạy suite Auth thật qua gateway đang phục vụ React đã build. `E2E_MAIL_URL` trỏ vào Mailpit. Lệnh tích hợp từ thư mục gốc là `python tests/auth/docker_smoke.py --full-backend --with-frontend`. Lệnh dựng project test riêng gồm Nginx, backend, PostgreSQL, Qdrant, worker email và Mailpit. Khi phát triển, `E2E_BACKEND_URL` vẫn hỗ trợ Vite test proxy.
 
 Chi tiết HTTP và vận hành nằm trong [API contract](STATE_6_1_AUTH_API_CONTRACT.md) và [hướng dẫn setup](STATE_6_1_AUTH_SETUP.md).

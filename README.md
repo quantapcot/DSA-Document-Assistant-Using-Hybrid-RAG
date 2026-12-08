@@ -1,6 +1,10 @@
 # DSA Document Assistant Using Hybrid RAG
 
-Intelligent Document Workspace là trợ lý học DSA dùng tài liệu của từng phiên. Streamlit quản lý phiên an danh, FastAPI xác minh token và Hybrid Retrieval tìm nguồn trong Qdrant. Chat, Quiz và Study Roadmap dùng Groq.
+Intelligent Document Workspace là trợ lý học DSA dùng tài liệu của từng phiên. React quản lý tài khoản và phiên học ẩn danh qua FastAPI. Hybrid Retrieval tìm nguồn trong Qdrant. Chat, Quiz và Study Roadmap dùng Groq.
+
+## Chạy bằng Docker Compose
+
+Cấu hình `.env` theo [hướng dẫn State 6](docs/STATE_6_LOCAL_DOCKER_GUIDE.md), sau đó chạy `docker compose up -d --build --wait`. Mở [React tại localhost:8080](http://localhost:8080). PostgreSQL, Qdrant, Alembic, worker email và Mailpit chạy cùng stack. Dùng `docker compose --profile legacy up -d --build --wait` để chạy thêm Streamlit tại [localhost:8501](http://localhost:8501).
 
 ## Chạy trên máy local
 
@@ -27,19 +31,19 @@ Set-Location frontend
 ..\.venv\Scripts\python.exe -m streamlit run app.py
 ```
 
-Streamlit mở tại [localhost:8501](http://localhost:8501). Tài liệu API ở [localhost:8000/docs](http://localhost:8000/docs). Dùng chung `backend/.env` nếu chạy `docker compose up --build`. Volume `data/runtime` giữ registry phiên và file tạm qua restart backend.
+Hai lệnh trên chạy Streamlit tại [localhost:8501](http://localhost:8501) và tài liệu FastAPI tại [localhost:8000/docs](http://localhost:8000/docs). Thư mục `data/runtime` giữ registry phiên và file tạm qua restart backend.
 
-Trước khi chạy Compose với State 6, cấu hình PostgreSQL, khóa ký JWT và SMTP theo [hướng dẫn vận hành Authentication](docs/STATE_6_1_AUTH_SETUP.md). Tài liệu bàn giao cho React/Vite nằm trong [hướng dẫn tích hợp Authentication](docs/STATE_6_1_FRONTEND_AUTH_INTEGRATION.md).
+Để chạy React/Vite trực tiếp, xem [hướng dẫn vận hành Authentication](docs/STATE_6_1_AUTH_SETUP.md) và [hướng dẫn tích hợp Authentication](docs/STATE_6_1_FRONTEND_AUTH_INTEGRATION.md).
 
 ## Demo
 
-1. Mở Streamlit. Backend tự tạo một phiên rỗng.
+1. Mở React. Giao diện tạo một phiên học khách khi cần.
 2. Tải PDF hoặc DOCX, tối đa 10 file/lượt và 15 MB/file.
 3. Hỏi ở Chat và mở nguồn tham khảo. Với câu hỏi nhiều chủ đề, Chat tìm bằng chứng cho từng chủ đề và báo phần chưa đủ căn cứ. Trong Quiz, chọn một chủ đề và 1–5 câu. Trích đoạn và đáp án hiện sau khi chấm.
-4. Mở **Kế hoạch học tập**, nhập chủ đề muốn ôn (ví dụ `Tree`) rồi chọn **Tạo lộ trình ôn tập**. Mỗi bước có mục tiêu và kiến thức trọng tâm dựa trên tài liệu trong phiên.
+4. Mở **Chủ đề học tập** để xem các chủ đề trích từ tài liệu trong phiên. Dùng tab **Lộ trình ôn tập** trên cùng trang để tạo Study Roadmap.
 5. Tạo phiên mới để bắt đầu với tài liệu và lịch sử trống. Dùng **Xóa phiên học hiện tại** để thu hồi token và xóa file, embeddings của phiên đó.
 
-Phiên mặc định hết hạn sau 8 giờ. Backend dọn dữ liệu hết hạn lúc khởi động và mỗi 5 phút. Trạng thái học của giao diện thuộc phiên Streamlit. Xem [hợp đồng API](docs/data_contracts.md) và [kiến trúc MVP V2](docs/MVP_V2_IMPLEMENTATION_PLAN.md).
+Phiên mặc định hết hạn sau 8 giờ. Backend dọn dữ liệu hết hạn lúc khởi động và mỗi 5 phút. Xem [hợp đồng API](docs/data_contracts.md) và [kiến trúc Docker State 6](docs/STATE_6_REACT_DOCKER_ARCHITECTURE.md).
 
 ## Kiểm tra chất lượng chunking
 
