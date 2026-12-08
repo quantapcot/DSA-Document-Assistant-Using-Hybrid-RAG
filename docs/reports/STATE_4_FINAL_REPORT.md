@@ -42,18 +42,19 @@ Toàn bộ phán quyết xác nhận của Project Owner từ 03 tệp CSV đã 
 - **Task 4 — `state3_e5_frozen` (`82/82` = 100% Candidate Chat hoàn tất!) & `state2_minilm_frozen` Paired (`25/35`):**
   - Hoàn tất **`22/22 (100%)` Robustness hợp lệ** (`18` ca mới ngày UTC `2026-12-08`: `11` `llm`, `2` `extractive`, `9` `abstained`; citation `12/13`, lỗi tại `MT-SWITCH`; `5` negative controls `PENDING` giữ nguyên `0` tokens). Tổng Candidate citation validity = **`65/69 (94.20%)`** (`4` lỗi: `Q003`, `Q007`, `Q015`, `MT-SWITCH` → `G4-09 FAIL`).
   - Hoàn tất **`25/35` State 2 Paired (`state2_minilm_frozen`)**: **`20/20` HO20 Paired** (`13` `llm`, `5` `extractive`, `2` `abstained` [`HO4-01`, `HO4-14`], `18/18` citation valid, TB `1,932.0` tok/câu) + **`5/10` Q40 Paired** (`Q005`, `Q012`, `Q014`, `Q016`, `Q018`; `3/4` citation valid, lỗi `Q018`; TB `1,937.8` tok/câu). Ca kế tiếp chưa chạy: **`state2_minilm_frozen::chat::Q021`**.
-- **Trạng thái hạn mức, key mới & sổ ngân sách (UTC `2026-12-08`):** Đã xác minh key mới trong `backend/.env` (`fp=be8f197e644f`, không bị biến môi trường OS ghi đè; probe `80` tokens `HTTP 200`, `999/1000` req, `8,000` TPM). Tổng tiêu thụ ngày `2026-12-08` = **`78,059 / 80,000` tokens** (còn `1,941 < 2,500` đặt chỗ Chat → dừng sạch đúng quy định, không chạy `Q021` hôm nay). Tích lũy: **`223,266 / 650,000` tokens** (`Task 4 = 198,058`, `Task 5 = 25,208`, **dự phòng `40,000` KHÓA**) | **`123 / 320` calls**.
-- **Phân tích đối chiếu S2 vs S3 (`n=25` cặp hoàn tất) & Nguyên nhân gốc lỗi Citation (Offline, `0` tokens):**
-  - `state3_e5_frozen` nhanh hơn **`33.9%`** (`22.80s` vs `34.52s`), tỷ lệ sinh `llm` cao hơn (`19/25` vs `17/25`; nâng cấp `4` ca `extractive` của S2 lên `llm`: `HO4-06`, `HO4-10`, `HO4-15`, `HO4-18`), tiết kiệm nhẹ token (`1,896.7` vs `1,933.2` tok/câu).
-  - Nguyên nhân gốc `4` lỗi citation trên S3 (`G4-09 FAIL`): `3` ca thiếu bản ghi trích dẫn (`Q007 [2]`, `Q015 [3]`, `MT-SWITCH [2]`: `missing_citation_record`) và `1` ca cú pháp mảng rỗng `[]` (`Q003`; tương tự `Q018` trên S2).
+- **Hoàn tất `100%` Task 4 (`82/82` Candidate Chat + `35/35` State 2 Paired + `12/12` RAGChecker + `9/9` HTTP) & `1/8` Quiz S3 (`BST_R2 5/5`) dưới trần ngày phê duyệt `150,000` (UTC `2026-12-08`):**
+  - **State 2 Paired (`35/35` = 100%):** `state3_e5_frozen` (`26` `llm`, `4` `extractive`, `5` `abstained`, TB `22.64s`) vượt `state2_minilm_frozen` (`23` `llm`, `6` `extractive`, `6` `abstained`, TB `33.82s`, nhanh hơn **`33.1%`**).
+  - **RAGChecker (`12/12` = 100%):** **Mean Faithfulness = `80.83%`** (`0` contradicted; `7/12 = 1.00`, `HO4-14 = 0.00` do từ chối sai → **`G4-10 FAIL`**), **Mean GT Recall = `76.81%`**.
+  - **Quiz (`1/8` S3 hoàn tất):** `QZ_S4_01_Binary_Search_Tree_R2` hoàn tất **`5/5` câu** (`2` deterministic + `3` LLM, **`14,705` tokens** = `2,941` tok/câu, `err=None`).
+  - **Sổ ngân sách (UTC `2026-12-08`):** Tổng ngày `138,501 / 150,000` tokens (dừng sạch trước `QZ_S4_02_AVL_Tree` do `138,501 + 18,000 > 150,000`). Tích lũy: **`283,708 / 650,000` tokens** (`Task 4 = 243,795 / 320,000` — **HOÀN TẤT DƯ `76,205` TOKENS**; `Task 5 = 39,913 / 250,000`; **dự phòng `40,000` KHÓA**) | **`146 / 320` calls**.
 
 ---
 
 ## 4. Đánh giá Khả thi Ngân sách & Bước tiếp theo
 
 1. **Khả thi ngân sách (Budget Option B giữ nguyên — KHÔNG tăng trần, KHÔNG điều phối liên-task, KHÔNG mở khóa `40,000` reserve):**
-   - **Task 4 (`Chat` + `RAGChecker`):** Còn **`121,942`** tokens trong trần `320,000`. Phần còn lại (`10` S2 Paired × `~1,935` tok ≈ `19,350` + `12` RAGChecker × `3,500` ≈ `42,000` = **`~61,350` tokens**) → **KHẢ THI DƯ DẢ** (dư `~60,592` tokens).
-   - **Task 5 (`Quiz` — CẢNH BÁO RỦI RO TRẦN `250,000`):** Còn **`224,792` tokens** trong trần `250,000` (điểm hòa vốn cho `18` lượt Quiz là `≤ 12,488` tok/lượt).
+   - **Task 4 (`Chat` + `RAGChecker`):** **100% HOÀN TẤT** (`243,795 / 320,000`, dư `76,205` tokens).
+   - **Task 5 (`Quiz`):** Còn **`210,087 / 250,000` tokens** cho `17` lượt còn lại (`7` S3 + `8` S2 + `2` probes; chi phí thực đo bộ 5/5 đầu tiên `BST_R2` = **`14,705` tokens**; điểm hòa vốn cho 17 lượt = `12,358` tok/lượt).
    - **Task 6 (`Legacy Roadmap`):** Còn nguyên **`40,000 / 40,000`** tokens (`RM_02`, `RM_03`).
-2. **Ngân sách còn lại:** **`426,734 / 650,000` tokens** (`386,734` khả dụng + `40,000` dự phòng **KHÓA**), **`197 / 320` calls**.
+2. **Ngân sách còn lại:** **`366,292 / 650,000` tokens** (`326,292` khả dụng + `40,000` dự phòng **KHÓA**), **`174 / 320` calls**. Ca kế tiếp: **`state3_e5_frozen::quiz::QZ_S4_02_AVL_Tree`**.
 3. **Gói Human QA hợp nhất:** `.local-qa/state4/STATE4_FINAL_HUMAN_QA_PACKAGE.md` (đầy đủ `82/82` Candidate Chat kèm `Mandatory KUs` & toàn văn chunk trích dẫn, Quiz BST `INCOMPLETE`, `9/9` HTTP confirmed).

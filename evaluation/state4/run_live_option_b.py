@@ -270,7 +270,7 @@ def invoke_state3_chat(
 
     tok_sum = _sum_token_usage(metrics.token_usage)
     if tok_sum["total_tokens"] > 0:
-        time.sleep(8.0)
+        time.sleep(22.0)
     return {
         "http_status": 200,
         "rewritten_query": plan.query if plan.query != case["query"] else None,
@@ -335,7 +335,7 @@ def invoke_state3_quiz(engine: RetrievalEngine, case: dict[str, Any]) -> dict[st
 
     tok_sum = _sum_token_usage(metrics.token_usage)
     if tok_sum["total_tokens"] > 0:
-        time.sleep(8.0)
+        time.sleep(22.0)
     return {
         "http_status": 200,
         "questions": q_list,
@@ -347,13 +347,89 @@ def invoke_state3_quiz(engine: RetrievalEngine, case: dict[str, Any]) -> dict[st
     }
 
 
+def invoke_ragchecker_llm(case: dict[str, Any]) -> dict[str, Any]:
+    """Claim-level LLM entailment judge (openai/gpt-oss-120b, temperature=0.0) for RAGChecker 12-case sample."""
+    api_key = os.environ.get("GROQ_API_KEY") or settings.GROQ_API_KEY
+    model = os.environ.get("GROQ_MODEL") or settings.LLM_MODEL or "openai/gpt-oss-120b"
+    sys_prompt = (
+        "You are a strict RAG faithfulness and ground-truth recall evaluator. "
+        "Decompose the candidate answer into atomic factual claims (3-8 claims). "
+        "For each claim, judge whether it is strictly entailed by the provided retrieved passages "
+        "(entailment_verdict: 'entailed', 'neutral', or 'contradicted') and whether it aligns with/covers "
+        "the reference ground truth (ground_truth_covered: true/false). "
+        "Return ONLY valid JSON with keys: claims (list of {claim_id, claim_text, relevant_context_chunk_ids, "
+        "entailment_verdict, ground_truth_covered, judge_rationale}), faithfulness_score (0..1), ground_truth_recall_score (0..1)."
+    )
+    user_payload = json.dumps({
+        "case_id": case["case_id"],
+        "query": case["query"],
+        "reference_answer": case["reference_answer"],
+        "candidate_answer": case["candidate_answer"],
+        "retrieved_passages": case["retrieved_passages"],
+    }, ensure_ascii=False)
+    with openai.OpenAI(api_key=api_key, timeout=60, max_retries=0, base_url=settings.GROQ_BASE_URL) as client:
+        resp = client.chat.completions.create(
+            model=model,
+            messages=[
+                {"role": "system", "content": sys_prompt},
+                {"role": "user", "content": user_payload},
+            ],
+            temperature=0.0,
+            max_completion_tokens=2048,
+            response_format={"type": "json_object"},
+            extra_body={"reasoning_effort": "low"},
+        )
+    usage = resp.usage
+    tok_usage = {
+        "prompt_tokens": int(getattr(usage, "prompt_tokens", 0) or 0),
+        "completion_tokens": int(getattr(usage, "completion_tokens", 0) or 0),
+        "total_tokens": int(getattr(usage, "total_tokens", 0) or 0),
+    }
+    parsed = json.loads(resp.choices[0].message.content or "{}")
+    raw_claims = parsed.get("claims") or []
+    clean_claims = []
+    for i, cl in enumerate(raw_claims, start=1):
+        verdict = str(cl.get("entailment_verdict") or "unverified").strip().lower()
+        if verdict not in {"entailed", "neutral", "contradicted", "unverified"}:
+            verdict = "unverified"
+        clean_claims.append({
+            "claim_id": str(cl.get("claim_id") or f"C{i}"),
+            "claim_text": str(cl.get("claim_text") or "N/A").strip() or "N/A",
+            "relevant_context_chunk_ids": [str(x) for x in (cl.get("relevant_context_chunk_ids") or [])],
+            "entailment_verdict": verdict,
+            "ground_truth_covered": bool(cl.get("ground_truth_covered")) if cl.get("ground_truth_covered") is not None else None,
+            "judge_rationale": str(cl.get("judge_rationale") or "").strip(),
+        })
+    if not clean_claims:
+        clean_claims = [{
+            "claim_id": "C1",
+            "claim_text": "Candidate abstained or produced no verifiable factual claims.",
+            "relevant_context_chunk_ids": [],
+            "entailment_verdict": "unverified",
+            "ground_truth_covered": False,
+            "judge_rationale": "Empty claim list returned by judge.",
+        }]
+    entailed_n = sum(1 for c in clean_claims if c["entailment_verdict"] == "entailed")
+    faith = float(parsed.get("faithfulness_score")) if parsed.get("faithfulness_score") is not None else round(entailed_n / len(clean_claims), 4)
+    gt_rec = float(parsed.get("ground_truth_recall_score")) if parsed.get("ground_truth_recall_score") is not None else 0.0
+    time.sleep(22.0)
+    return {
+        "judge_model": model,
+        "judge_config": {"temperature": 0.0, "reasoning_effort": "low"},
+        "claims": clean_claims,
+        "faithfulness_score": max(0.0, min(1.0, faith)),
+        "ground_truth_recall_score": max(0.0, min(1.0, gt_rec)),
+        "provider_token_usage": tok_usage,
+    }
+
+
 def main() -> int:
     LIVE_OUT.mkdir(parents=True, exist_ok=True)
     ledger = State4BudgetLedger(
         LEDGER_PATH,
         max_total_tokens=650_000,
         max_total_calls=320,
-        daily_utc_token_cap=80_000,
+        daily_utc_token_cap=150_000,
         max_concurrent_workers=1,
     )
 
@@ -483,6 +559,41 @@ def main() -> int:
         )
         print("  S2 Paired 35 result:", r_s2, flush=True)
         print("  Ledger snap:", ledger.snapshot(), flush=True)
+
+        if not r_s2["halted"]:
+            print("=== 4C. PRIORITY 2C: RAGCHECKER 12-CASE SAMPLE (state3_e5_frozen) ===", flush=True)
+            rc_spec = opt_b["frozen_ragchecker_sample_12"]
+            rc_ids = list(rc_spec["benchmark_40_8"]) + list(rc_spec["heldout_20_4"])
+            s3_chat_rows = {
+                r["case_id"]: r
+                for r in _load_jsonl(LIVE_OUT / "chat_state3_e5_frozen.jsonl")
+                if r.get("status") == "completed"
+            }
+            rc_cases = []
+            for cid in rc_ids:
+                cr = s3_chat_rows.get(cid)
+                if not cr:
+                    continue
+                rc_cases.append({
+                    "case_id": cid,
+                    "query": cr["original_query"],
+                    "reference_answer": cr.get("expected_answer") or "",
+                    "candidate_answer": cr.get("full_response") or "",
+                    "retrieved_passages": [
+                        {"chunk_id": ch["chunk_id"], "excerpt": ch["excerpt"]}
+                        for ch in (cr.get("retrieved_chunks") or [])[:6]
+                    ],
+                })
+            try:
+                r_rc = runner.run_ragchecker_cases(
+                    rc_cases,
+                    invoke_judge=invoke_ragchecker_llm,
+                    estimated_tokens_per_case=3500,
+                )
+                print("  RAGChecker 12 result:", r_rc, flush=True)
+            except BudgetCapError as exc:
+                print(f"  RAGChecker halted cleanly on budget cap: {exc}", flush=True)
+            print("  Ledger snap:", ledger.snapshot(), flush=True)
 
     print("=== 5. PRIORITY 3: STATE 3 8-TOPIC HYBRID QUIZ (IF DAILY BUDGET REMAINS) ===", flush=True)
     r_qz = runner.run_quiz_cases(
