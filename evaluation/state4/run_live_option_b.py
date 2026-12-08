@@ -425,12 +425,15 @@ def invoke_ragchecker_llm(case: dict[str, Any]) -> dict[str, Any]:
 
 def main() -> int:
     LIVE_OUT.mkdir(parents=True, exist_ok=True)
+    opt_b_cfg = json.loads(OPTION_B_PATH.read_text(encoding="utf-8"))
+    hb = opt_b_cfg["hard_budget_limits"]
     ledger = State4BudgetLedger(
         LEDGER_PATH,
-        max_total_tokens=650_000,
-        max_total_calls=320,
-        daily_utc_token_cap=200_000,
-        max_concurrent_workers=1,
+        max_total_tokens=int(hb["total_tokens_including_reserve"]),
+        max_total_calls=int(hb["max_provider_calls"]),
+        daily_utc_token_cap=int(hb["max_daily_utc_tokens"]),
+        task_caps=dict(hb["task_caps"]),
+        max_concurrent_workers=int(hb["max_concurrent_workers"]),
     )
 
     print("=== 0. PREFLIGHT GROQ QUOTA PROBE ===", flush=True)
@@ -599,7 +602,7 @@ def main() -> int:
     r_qz = runner.run_quiz_cases(
         quiz_cases,
         invoke_quiz=lambda c: invoke_state3_quiz(engine, c),
-        estimated_tokens_per_case=18000,
+        estimated_tokens_per_case=19000,
     )
     print("  Quiz S3 result:", r_qz, flush=True)
     print("  Final Ledger snap:", json.dumps(ledger.snapshot(), ensure_ascii=False, indent=2), flush=True)
