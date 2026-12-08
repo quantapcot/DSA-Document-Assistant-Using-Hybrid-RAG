@@ -137,7 +137,7 @@ async function runSingleFlightBootstrap(): Promise<BootstrapOutcome> {
       const msg =
         err instanceof ApiClientError
           ? err.message
-          : "Không thể kết nối Backend để khởi tạo phiên học.";
+          : "Không thể kết nối tới máy chủ để khởi tạo phiên học.";
       return {
         session: null,
         status: "error",
@@ -238,7 +238,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         const msg =
           err instanceof ApiClientError
             ? err.message
-            : "Không thể kết nối Backend để khởi tạo phiên học.";
+            : "Không thể kết nối tới máy chủ để khởi tạo phiên học.";
         setErrorMessage(msg);
         if (!session) {
           setStatus("error");
@@ -281,7 +281,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const nextNotice: SessionNotice = result.pending
         ? {
             variant: "info",
-            text: "Đã thu hồi phiên học hiện tại (HTTP 202). Backend đang tiếp tục dọn dẹp tài liệu và chỉ mục ở nền.",
+            text: "Đã thu hồi phiên học hiện tại (HTTP 202). Máy chủ đang tiếp tục dọn dẹp trong nền.",
           }
         : {
             variant: "success",
@@ -291,7 +291,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       applySession(null, "deleted", nextNotice);
       pushToast({
         variant: result.pending ? "info" : "success",
-        title: result.pending ? "Phiên đã kết thúc (đang dọn nền)" : "Đã xóa phiên học",
+        title: result.pending ? "Phiên đã kết thúc, đang dọn trong nền" : "Đã xóa phiên học",
         description: nextNotice.text,
       });
       return true;

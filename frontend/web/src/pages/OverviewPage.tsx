@@ -1,4 +1,4 @@
-import { ArrowRight, BookOpen, FileText, GraduationCap, Layers, MessageSquare, UploadCloud } from "lucide-react";
+import { ArrowRight, BookOpen, FileText, GraduationCap, MessageSquare, UploadCloud } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { apiClient } from "@/api/client";
@@ -28,7 +28,6 @@ export function OverviewPage() {
   });
 
   const documents = docsQuery.data?.documents ?? [];
-  const totalChunks = documents.reduce((sum, doc) => sum + doc.chunk_count, 0);
   const totalPages = documents.reduce((sum, doc) => sum + doc.page_count, 0);
 
   const userTurns = chatMessages.filter((m) => m.role === "user").length;
@@ -66,7 +65,7 @@ export function OverviewPage() {
       {docsQuery.isError && (
         <ErrorBanner
           title="Không tải được danh sách tài liệu của phiên"
-          message={docsQuery.error instanceof Error ? docsQuery.error.message : "Lỗi kết nối Backend."}
+          message={docsQuery.error instanceof Error ? docsQuery.error.message : "Lỗi kết nối với server. Vui lòng thử lại."}
           onRetry={() => void docsQuery.refetch()}
         />
       )}
@@ -85,7 +84,7 @@ export function OverviewPage() {
               <Skeleton className="h-4 w-36" />
             ) : (
               <span>
-                {totalPages} trang · {totalChunks} chunks đã lập chỉ mục
+                Tổng cộng {totalPages} trang
               </span>
             )}
           </CardContent>
@@ -106,7 +105,7 @@ export function OverviewPage() {
           </CardHeader>
           <CardContent className="text-xs text-[var(--text-muted)]">
             {documents.length === 0
-              ? "Tải tài liệu để tổng hợp chủ đề (0 LLM call)"
+              ? "Tải tài liệu để tổng hợp chủ đề"
               : `${topicsQuery.data?.mentioned_only_count ?? 0} chỉ nhắc qua · ${topicsQuery.data?.total ?? 0} tổng khái niệm`}
           </CardContent>
         </Card>
@@ -163,9 +162,6 @@ export function OverviewPage() {
           <CardHeader className="flex flex-row items-center justify-between gap-4">
             <div>
               <CardTitle>Tài liệu đang sẵn sàng trong phiên</CardTitle>
-              <CardDescription>
-                Mọi câu trả lời Chat, Chủ đề học tập và Quiz đều chỉ truy xuất từ các tài liệu này.
-              </CardDescription>
             </div>
             <Button asChild variant="ghost" size="sm">
               <Link to="/documents">
@@ -185,8 +181,6 @@ export function OverviewPage() {
                   <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--text-muted)]">
                     <Badge variant="outline">{doc.file_type.toUpperCase()}</Badge>
                     <span>{doc.page_count} trang</span>
-                    <span>·</span>
-                    <span>{doc.chunk_count} chunks</span>
                   </div>
                 </div>
               ))}
@@ -203,7 +197,7 @@ export function OverviewPage() {
               <FileText className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
               <span>1. Tài liệu</span>
             </CardTitle>
-            <CardDescription>Nạp PDF/DOCX, kiểm tra số trang/chunk và quản lý kho phiên.</CardDescription>
+            <CardDescription>Tải lên và quản lý tệp PDF, DOCX cho phiên học.</CardDescription>
           </CardHeader>
           <CardContent>
             <Button asChild variant="outline" size="sm" className="w-full justify-between">
@@ -221,7 +215,7 @@ export function OverviewPage() {
               <BookOpen className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
               <span>2. Chủ đề học tập</span>
             </CardTitle>
-            <CardDescription>Khám phá khái niệm DSA trích xuất trực tiếp với mức độ bằng chứng.</CardDescription>
+            <CardDescription>Xem các khái niệm trọng tâm được rút ra từ tài liệu.</CardDescription>
           </CardHeader>
           <CardContent>
             <Button asChild variant="outline" size="sm" className="w-full justify-between">
@@ -239,7 +233,7 @@ export function OverviewPage() {
               <MessageSquare className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
               <span>3. Hỏi đáp AI</span>
             </CardTitle>
-            <CardDescription>Đặt câu hỏi đa lượt có công thức toán, code và trích dẫn nguồn.</CardDescription>
+            <CardDescription>Đặt câu hỏi và nhận giải đáp kèm trích dẫn nguồn.</CardDescription>
           </CardHeader>
           <CardContent>
             <Button asChild variant="outline" size="sm" className="w-full justify-between">
@@ -269,15 +263,6 @@ export function OverviewPage() {
           </CardContent>
         </Card>
       </div>
-
-      {session && (
-        <div className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
-          <Layers className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>
-            Phiên làm việc cục bộ phạm vi <code className="font-mono">{session.corpus_id}</code> — Dữ liệu chỉ thuộc phiên này.
-          </span>
-        </div>
-      )}
     </div>
   );
 }

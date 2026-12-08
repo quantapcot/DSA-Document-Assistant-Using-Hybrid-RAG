@@ -18,21 +18,21 @@ export type ApiErrorCode =
   | "aborted";
 
 const GENERATION_ERROR_MESSAGES: Record<string, string> = {
-  timeout: "LLM vượt thời gian xử lý cho phép.",
-  quota_exceeded: "LLM đã hết hạn mức sử dụng. Vui lòng thử lại khi hạn mức được làm mới.",
-  rate_limit: "LLM đang giới hạn tần suất (rate limit). Hãy thử lại sau ít phút.",
-  authentication: "LLM từ chối xác thực. Vui lòng kiểm tra cấu hình phía Backend.",
-  not_configured: "Chưa cấu hình kết nối LLM (GROQ_API_KEY).",
-  invalid_json: "LLM trả về dữ liệu JSON không hợp lệ.",
-  truncated_json: "Phản hồi LLM bị cắt trước khi hoàn tất.",
-  truncated_text: "Văn bản LLM bị cắt trước khi hoàn tất; đang hiển thị trích đoạn có nguồn.",
-  invalid_output: "Đầu ra LLM không vượt qua kiểm tra nội dung.",
-  provider: "Không nhận được kết quả hợp lệ từ nhà cung cấp LLM.",
+  timeout: "Hệ thống mất quá nhiều thời gian để xử lý. Vui lòng thử lại.",
+  quota_exceeded: "Hệ thống tạm hết hạn mức xử lý. Vui lòng thử lại sau.",
+  rate_limit: "Hệ thống đang quá tải yêu cầu. Vui lòng thử lại sau ít phút.",
+  authentication: "Không thể xác thực kết nối với dịch vụ AI. Vui lòng kiểm tra lại cấu hình hệ thống.",
+  not_configured: "Hệ thống chưa được cấu hình API KEY.",
+  invalid_json: "Phản hồi không phải là JSON hợp lệ. Vui lòng thử lại.",
+  truncated_json: "Phản hồi bị gián đoạn trước khi hoàn tất. Vui lòng thử lại.",
+  truncated_text: "Câu trả lời chưa đầy đủ, đang hiển thị phần trích đoạn từ tài liệu.",
+  invalid_output: "Nội dung tạo ra chưa phù hợp để hiển thị. Vui lòng thử lại.",
+  provider: "Dịch vụ tạm thời không phản hồi. Vui lòng thử lại sau.",
 };
 
 export function getGenerationErrorMessage(code: GenerationErrorCode | null | undefined): string | null {
   if (!code) return null;
-  return GENERATION_ERROR_MESSAGES[code] ?? `Lỗi sinh nội dung (${code}).`;
+  return GENERATION_ERROR_MESSAGES[code] ?? `Không thể tạo nội dung lúc này. Vui lòng thử lại. (${code}).`;
 }
 
 export class ApiClientError extends Error {
@@ -105,7 +105,7 @@ export function mapHttpError(status: number, payload: unknown, fallbackText?: st
         status,
         code: "forbidden",
         detail: rawDetail,
-        message: rawDetail || "Yêu cầu không có quyền truy cập phạm vi dữ liệu này.",
+        message: rawDetail || "Bạn không có quyền truy cập vào dữ liệu này.",
       });
     case 404:
       return new ApiClientError({
@@ -126,28 +126,28 @@ export function mapHttpError(status: number, payload: unknown, fallbackText?: st
         status,
         code: "validation_error",
         detail: rawDetail,
-        message: rawDetail || "Dữ liệu gửi lên không đúng định dạng hoặc vi phạm ràng buộc hợp đồng API.",
+        message: rawDetail || "Dữ liệu gửi lên không đúng định dạng. Vui lòng kiểm tra lại.",
       });
     case 429:
       return new ApiClientError({
         status,
         code: "rate_limit",
         detail: rawDetail,
-        message: rawDetail || "Hệ thống đang giới hạn tần suất (429). Vui lòng thử lại sau ít phút.",
+        message: rawDetail || "Có quá nhiều yêu cầu cùng lúc. Vui lòng thử lại sau ít phút.",
       });
     case 503:
       return new ApiClientError({
         status,
         code: "service_unavailable",
         detail: rawDetail,
-        message: rawDetail || "Backend hoặc hệ thống truy xuất Qdrant chưa sẵn sàng (503).",
+        message: rawDetail || "Hệ thống đang khởi động hoặc tạm thời gián đoạn. Vui lòng thử lại sau giây lát.",
       });
     case 504:
       return new ApiClientError({
         status,
         code: "timeout",
         detail: rawDetail,
-        message: rawDetail || "Backend xử lý vượt quá thời gian cho phép (504).",
+        message: rawDetail || "Hệ thống xử lý quá lâu. Vui lòng thử lại.",
       });
     default:
       if (status >= 500) {
@@ -155,7 +155,7 @@ export function mapHttpError(status: number, payload: unknown, fallbackText?: st
           status,
           code: "server_error",
           detail: rawDetail,
-          message: rawDetail || `Lỗi máy chủ (${status}). Vui lòng thử lại sau.`,
+          message: rawDetail || `Hệ thống đang gặp sự cố. Vui lòng thử lại sau.`,
         });
       }
       return new ApiClientError({

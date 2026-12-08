@@ -4,7 +4,6 @@ import {
   ArrowRight,
   BookOpen,
   CheckCircle2,
-  Clock,
   GraduationCap,
   Loader2,
   MessageSquare,
@@ -121,7 +120,7 @@ export function QuizPage() {
     } catch (err) {
       if (!isEpochCurrent(capturedEpoch, capturedWorkspace)) return;
       const msg = isAbortError(err)
-        ? "Đã dừng chờ tạo Quiz trên trình duyệt. Lưu ý: nếu yêu cầu đã gửi đi, Backend có thể vẫn tiếp tục xử lý."
+        ? "Đã hủy tạo bài trắc nghiệm."
         : err instanceof ApiClientError
           ? err.message
           : "Không thể tạo bài trắc nghiệm.";
@@ -196,7 +195,7 @@ export function QuizPage() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Luyện tập Trắc nghiệm DSA</h1>
           <p className="mt-1 text-sm text-[var(--text-muted)]">
-            Sinh 1–5 câu hỏi kiểm chứng nguồn cho một chủ đề hoặc nhóm kiến thức liên quan dựa trên tài liệu phiên hiện tại.
+            Tạo từ 1 đến 5 câu hỏi trắc nghiệm theo chủ đề dựa trên tài liệu trong phiên học.
           </p>
         </div>
         {quiz && (
@@ -213,9 +212,7 @@ export function QuizPage() {
           <CardHeader>
             <CardTitle>Thiết lập bài kiểm tra</CardTitle>
             <CardDescription>
-              Chỉ nhập <strong>một chủ đề duy nhất</strong> hoặc một nhóm khái niệm cùng họ (ví dụ: <code>AVL</code>,{" "}
-              <code>Tree, BST &amp; AVL</code>, <code>Dijkstra</code>). Các chủ đề ghép rời rạc như{" "}
-              <code>Tree, Graph, Sorting</code> sẽ bị API từ chối (HTTP 422).
+              Nhập một chủ đề hoặc nhóm kiến thức liên quan (ví dụ: AVL, Tree & BST, Dijkstra). Không gộp nhiều chủ đề rời rạc trong cùng một bài.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-5">
@@ -256,7 +253,7 @@ export function QuizPage() {
               <div className="grid gap-4 sm:grid-cols-[1fr_180px]">
                 <div>
                   <label htmlFor="quiz-topic-input" className="mb-1.5 block text-sm font-medium">
-                    Chủ đề DSA (1–{MAX_TOPIC_LENGTH} ký tự)
+                    Chủ đề DSA
                   </label>
                   <Input
                     id="quiz-topic-input"
@@ -276,7 +273,7 @@ export function QuizPage() {
 
                 <div>
                   <label htmlFor="quiz-count-select" className="mb-1.5 block text-sm font-medium">
-                    Số câu hỏi (1–5)
+                    Số câu hỏi
                   </label>
                   <select
                     id="quiz-count-select"
@@ -318,7 +315,7 @@ export function QuizPage() {
                 {isGenerating && (
                   <Button type="button" variant="outline" onClick={() => abortRef.current?.abort()}>
                     <Square className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Dừng chờ</span>
+                    <span>Hủy</span>
                   </Button>
                 )}
               </div>
@@ -331,9 +328,9 @@ export function QuizPage() {
               >
                 <Loader2 className="mt-0.5 h-4 w-4 animate-spin shrink-0" aria-hidden="true" />
                 <div>
-                  <p className="font-semibold">Đang truy xuất nguồn và kiểm chứng từng câu hỏi…</p>
+                  <p className="font-semibold">Đang tạo câu hỏi từ tài liệu…</p>
                   <p className="mt-0.5 opacity-90">
-                    Backend chạy nhiều bước kiểm chứng đáp án và trích dẫn (timeout tối đa 240s).
+                    Quá trình đối chiếu nguồn và đáp án có thể mất vài giây.
                   </p>
                 </div>
               </div>
@@ -355,7 +352,7 @@ export function QuizPage() {
             />
             <EmptyState
               icon={<AlertTriangle className="h-5 w-5 text-amber-600" aria-hidden="true" />}
-              title={`Chưa tạo được câu hỏi cho chủ đề "${quiz.query}" (0/${quiz.requested_count})`}
+              title={`Chưa thể tạo câu hỏi cho "${quiz.query}"`}
               description={quiz.answer || "Tài liệu hiện tại chưa đủ bằng chứng đạt chuẩn kiểm chứng cho chủ đề này."}
               action={
                 <>
@@ -420,12 +417,6 @@ export function QuizPage() {
                     <Button type="button" variant="outline" size="sm" onClick={resetQuizAttempt}>
                       Làm bài mới
                     </Button>
-                    {quiz.process_time_ms && (
-                      <Badge variant="outline">
-                        <Clock className="h-3 w-3" aria-hidden="true" />
-                        <span>{quiz.process_time_ms} ms</span>
-                      </Badge>
-                    )}
                   </div>
                 </div>
 

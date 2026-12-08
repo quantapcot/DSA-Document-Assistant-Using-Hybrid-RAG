@@ -1,10 +1,6 @@
 import {
-  BookOpen,
   FileText,
-  GraduationCap,
-  LayoutDashboard,
   Menu,
-  MessageSquare,
   Moon,
   PlusCircle,
   Sun,
@@ -24,11 +20,11 @@ import { useSession } from "@/session/SessionContext";
 import { useTheme } from "@/session/ThemeContext";
 
 const NAV_ITEMS = [
-  { to: "/", label: "Tổng quan", icon: LayoutDashboard, end: true },
-  { to: "/documents", label: "Tài liệu", icon: FileText, end: false },
-  { to: "/chat", label: "Hỏi đáp AI", icon: MessageSquare, end: false },
-  { to: "/quiz", label: "Trắc nghiệm", icon: GraduationCap, end: false },
-  { to: "/study-topics", label: "Chủ đề học tập", icon: BookOpen, end: false },
+  { to: "/", label: "Tổng quan", end: true },
+  { to: "/documents", label: "Tài liệu", end: false },
+  { to: "/chat", label: "Hỏi đáp AI", end: false },
+  { to: "/quiz", label: "Trắc nghiệm", end: false },
+  { to: "/study-topics", label: "Chủ đề học tập", end: false },
 ];
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -70,7 +66,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
 
         <nav aria-label="Điều hướng chính" className="space-y-1">
-          {NAV_ITEMS.map(({ to, label, icon: Icon, end }) => (
+          {NAV_ITEMS.map(({ to, label, end }) => (
             <NavLink
               key={to}
               to={to}
@@ -86,7 +82,6 @@ export function AppShell({ children }: { children: ReactNode }) {
               }
             >
               <span className="flex items-center gap-2.5">
-                <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>{label}</span>
               </span>
               {to === "/documents" && session && (

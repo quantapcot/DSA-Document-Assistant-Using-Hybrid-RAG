@@ -17,7 +17,7 @@ import { MAX_UPLOAD_FILES, validateUploadFile } from "@/api/validation";
 import { EmptyState, ErrorBanner } from "@/components/shared/EmptyAndError";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Input } from "@/components/ui/Input";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -187,7 +187,7 @@ export function DocumentsPage() {
           results.push({
             filename: item.file.name,
             status: "failed",
-            error: "Đã dừng chờ tải lên từ giao diện.",
+            error: "Đã hủy tải tệp lên.",
           });
           break;
         }
@@ -217,7 +217,7 @@ export function DocumentsPage() {
       await invalidateAfterMutation();
       pushToast({
         variant: failCount > 0 ? "warning" : "success",
-        title: `Đã nạp ${okCount}/${results.length} tài liệu`,
+        title: `Đã tải lên ${okCount}/${results.length} tài liệu`,
         description:
           failCount > 0
             ? `${failCount} tệp thất bại. Danh sách tài liệu và Chủ đề học tập đã được cập nhật.`
@@ -246,7 +246,7 @@ export function DocumentsPage() {
       pushToast({
         variant: "success",
         title: "Đã xóa tài liệu",
-        description: `${res.filename} (${res.deleted_chunks} chunks) đã được xóa khỏi phiên.`,
+        description: `Đã xóa "${res.filename}" khỏi phiên học.`,
       });
       setDocToDelete(null);
     } catch (err) {
@@ -272,18 +272,12 @@ export function DocumentsPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Tài liệu học tập</h1>
-        <p className="mt-1 text-sm text-[var(--text-muted)]">
-          Tải lên tệp PDF hoặc DOCX môn Cấu trúc Dữ liệu & Giải thuật (tối đa 10 tệp/lượt, 15 MB/tệp).
-        </p>
       </div>
 
       {/* Upload Dropzone */}
       <Card>
         <CardHeader>
           <CardTitle>Tải lên tài liệu mới</CardTitle>
-          <CardDescription>
-            Kéo-thả hoặc chọn tệp từ máy. Backend sẽ trích xuất văn bản, chia chunk và lập chỉ mục Qdrant trong phạm vi phiên hiện tại.
-          </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div
@@ -376,7 +370,7 @@ export function DocumentsPage() {
                   className="flex items-center gap-2 rounded-lg border border-[var(--warning-border)] bg-[var(--warning-bg)] px-3 py-2 text-xs text-[var(--warning-text)]"
                 >
                   <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>Có tệp trùng tên trong lượt chọn; hệ thống sẽ xử lý tuần tự và giữ bản thành công sau cùng.</span>
+                  <span>Có tệp trùng tên trong danh sách chọn, hệ thống sẽ giữ bản tải lên sau cùng.</span>
                 </div>
               )}
 
@@ -412,7 +406,7 @@ export function DocumentsPage() {
                   onClick={() => void handleUploadAll()}
                 >
                   <UploadCloud className="h-4 w-4" aria-hidden="true" />
-                  <span>Nạp vào hệ thống</span>
+                  <span>Tải lên</span>
                 </Button>
                 {isUploading && (
                   <Button
@@ -420,7 +414,7 @@ export function DocumentsPage() {
                     variant="outline"
                     onClick={() => uploadAbortRef.current?.abort()}
                   >
-                    Dừng chờ trên trình duyệt
+                    Hủy tải lên
                   </Button>
                 )}
               </div>
@@ -443,7 +437,7 @@ export function DocumentsPage() {
                 ) : (
                   <span className="inline-flex items-center gap-1.5 text-xs font-medium">
                     <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                    Đang xử lý trên server
+                    Đang xử lý tài liệu...
                   </span>
                 )}
               </div>
@@ -456,7 +450,7 @@ export function DocumentsPage() {
                 </div>
               ) : (
                 <p className="text-xs opacity-90">
-                  Đã tải tệp lên server xong. Backend đang trích xuất văn bản, tạo embedding và lập chỉ mục vào Qdrant (tệp lớn có thể mất tối đa 5 phút; không có % tiến trình chi tiết từ server).
+                  Đã tải tệp lên server xong. Hệ thống đang đọc và phân tích nội dung. Tệp lớn có thể mất vài phút.
                 </p>
               )}
             </div>
@@ -497,7 +491,7 @@ export function DocumentsPage() {
                     </span>
                     <span>
                       {res.status === "success" && res.response
-                        ? `Thành công · ${res.response.indexed_chunks} chunks${res.response.replaced ? " · Đã thay thế bản trước" : ""}`
+                        ? `Thành công${res.response.replaced ? " · Đã cập nhật bản mới" : ""}`
                         : res.status === "skipped"
                           ? `Bỏ qua · ${res.error}`
                           : `Thất bại · ${res.error}`}
@@ -514,10 +508,7 @@ export function DocumentsPage() {
       <Card>
         <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <CardTitle>Kho tài liệu đã nạp ({loadedDocuments.length})</CardTitle>
-            <CardDescription>
-              Tài liệu được cô lập theo phiên học hiện tại. Thêm hoặc xóa tài liệu sẽ tự động làm mới danh mục Chủ đề học tập.
-            </CardDescription>
+            <CardTitle>Tài liệu đã tải lên ({loadedDocuments.length})</CardTitle>
           </div>
           <Button
             type="button"
@@ -535,7 +526,7 @@ export function DocumentsPage() {
           {docsQuery.isError && (
             <ErrorBanner
               title="Không thể tải danh sách tài liệu"
-              message={docsQuery.error instanceof Error ? docsQuery.error.message : "Lỗi kết nối Backend."}
+              message={docsQuery.error instanceof Error ? docsQuery.error.message : "Lỗi kết nối máy chủ."}
               onRetry={() => void docsQuery.refetch()}
             />
           )}
@@ -549,7 +540,7 @@ export function DocumentsPage() {
             <EmptyState
               icon={<FileText className="h-5 w-5" aria-hidden="true" />}
               title="Chưa có tài liệu nào trong phiên"
-              description="Hãy kéo thả hoặc chọn tệp PDF/DOCX ở khung tải lên phía trên để nạp kiến thức DSA vào phiên học."
+              description="Kéo thả hoặc chọn tệp PDF, DOCX ở khung phía trên để bắt đầu."
             />
           ) : (
             <>
@@ -585,8 +576,6 @@ export function DocumentsPage() {
                         </div>
                         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--text-muted)]">
                           <span>{doc.page_count} trang</span>
-                          <span>·</span>
-                          <span>{doc.chunk_count} chunks</span>
                           <span>·</span>
                           <span>{doc.size_kb !== null ? `${doc.size_kb} KB` : "—"}</span>
                           <span>·</span>
@@ -625,7 +614,7 @@ export function DocumentsPage() {
         title="Xóa tài liệu khỏi phiên?"
         description={
           docToDelete
-            ? `Tài liệu "${docToDelete.filename}" cùng ${docToDelete.chunk_count} chunks đã lập chỉ mục sẽ bị xóa khỏi Qdrant và làm mới danh sách Chủ đề học tập.`
+            ? `Tài liệu "${docToDelete.filename}" sẽ bị xóa khỏi phiên học hiện tại và danh sách chủ đề ôn tập sẽ được cập nhật lại.`
             : ""
         }
         confirmLabel="Xác nhận xóa tài liệu"
