@@ -1,11 +1,13 @@
 """Lazy, normalized sentence embeddings with configurable device."""
 from functools import lru_cache
 import logging
+import threading
 import numpy as np
 from .config import RetrievalConfig
 
 logger = logging.getLogger(__name__)
 DEFAULT_MODEL = RetrievalConfig.embedding_model
+_MODEL_LOAD_LOCK = threading.Lock()
 
 
 def resolve_device(device: str) -> str:
@@ -51,9 +53,10 @@ def _load_cached_model(model_name: str, resolved_device: str):
 
 
 def _get_model(model_name: str, device: str = "cpu"):
-    """Resolve effective device before looking up the LRU cache."""
+    """Thread-safe lookup that resolves effective device before the LRU cache."""
     resolved = resolve_device(device)
-    return _load_cached_model(model_name, resolved)
+    with _MODEL_LOAD_LOCK:
+        return _load_cached_model(model_name, resolved)
 
 
 _get_model.cache_clear = _load_cached_model.cache_clear
