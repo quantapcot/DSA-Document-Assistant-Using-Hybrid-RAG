@@ -1,6 +1,8 @@
 """Run Authentication or the full backend in an isolated Compose project."""
 import argparse
+import base64
 from contextlib import ExitStack
+import json
 import os
 from pathlib import Path
 import re
@@ -104,10 +106,26 @@ def model_warmup_completed(compose: list[str], env: dict[str, str]) -> bool:
     return "Models preloaded (warmup) successfully." in logs.stdout
 
 
+def frontend_e2e(docker: str, project: str) -> None:
+    frontend = ROOT / "frontend" / "web"
+    package_lock = json.loads((frontend / "package-lock.json").read_text(encoding="utf-8"))
+    version = package_lock["packages"]["node_modules/@playwright/test"]["version"]
+    subprocess.run([
+        docker, "run", "--rm", "--init", "--network", f"{project}_default", "--ipc", "private",
+        "--shm-size", "1g", "--mount", f"type=bind,src={frontend},dst=/source,readonly",
+        "--workdir", "/app", "-e", "CI=true", "-e", "E2E_BACKEND_URL=http://backend:8000",
+        "-e", "E2E_MAIL_URL=http://mailpit:8025", f"mcr.microsoft.com/playwright:v{version}-noble",
+        "sh", "-ec", "cp -a /source/. /app/ && npm ci --no-audit --no-fund && npm run test:e2e",
+    ], check=True, timeout=300)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--full-backend", action="store_true", help="Also start Qdrant and warm up the configured models")
+    parser.add_argument("--with-frontend", action="store_true", help="Run real Playwright Auth tests in the full stack")
     args = parser.parse_args()
+    if args.with_frontend and not args.full_backend:
+        parser.error("--with-frontend requires --full-backend")
     docker = shutil.which("docker")
     if docker is None:
         raise SystemExit("BLOCKED: Docker CLI was not found")
@@ -119,13 +137,17 @@ def main() -> None:
         "AUTH_POSTGRES_USER": "dsa_auth",
         "AUTH_POSTGRES_PASSWORD": secrets.token_hex(24),
         "AUTH_SMOKE_SECRET_KEY": secrets.token_hex(32),
+        "AUTH_SMOKE_OUTBOX_KEY": base64.urlsafe_b64encode(secrets.token_bytes(32)).decode(),
+        "AUTH_SMOKE_IMAGE": f"{project}-backend:smoke",
         "AUTH_SMOKE_API_PORT": api_port,
         "AUTH_MAILPIT_SMTP_PORT": smtp_port,
         "AUTH_MAILPIT_UI_PORT": mail_port,
         "AUTH_POSTGRES_DEV_PORT": pg_port,
     }
     if args.full_backend:
-        config.update(DSA_BACKEND_ENV="test", AUTH_SMOKE_IMAGE=f"{project}-backend:smoke")
+        config.update(DSA_BACKEND_ENV="test")
+        if args.with_frontend:
+            config.update(AUTH_SMOKE_APP_URL="http://127.0.0.1:4173")
         files = ["-f", "docker-compose.yml", "-f", "tests/auth/docker-compose.full-smoke.yml"]
     else:
         files = ["-f", "docker-compose.auth-dev.yml", "-f", "tests/auth/docker-compose.smoke.yml"]
@@ -150,6 +172,8 @@ def main() -> None:
                 if args.full_backend:
                     study_smoke(api)
                     print("PASS: Full backend readiness and scoped Study Session on Qdrant", flush=True)
+                    if args.with_frontend:
+                        frontend_e2e(docker, project)
                     eventually(lambda: model_warmup_completed(compose, env), "Model warmup did not complete", seconds=720)
                     print("PASS: Embedding and reranker model warmup", flush=True)
         finally:

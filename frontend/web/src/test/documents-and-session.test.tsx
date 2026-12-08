@@ -78,7 +78,7 @@ describe("Overview, Documents & Session lifecycle", () => {
     expect(screen.getByText("03_Sorting_QuickSort.pdf")).toBeInTheDocument();
     expect(screen.getByText("Chỉ hỗ trợ định dạng .pdf và .docx.")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: /Nạp vào hệ thống/i }));
+    await user.click(screen.getByRole("button", { name: "Tải lên" }));
 
     await waitFor(() => {
       expect(screen.getByTestId("document-availability-badge")).toHaveTextContent("3 tài liệu sẵn sàng");
@@ -116,7 +116,7 @@ describe("Overview, Documents & Session lifecycle", () => {
 
     await waitFor(() => {
       expect(
-        screen.getAllByText(/Đã thu hồi phiên học hiện tại \(HTTP 202\)\. Backend đang tiếp tục dọn dẹp/i).length,
+        screen.getAllByText(/Đã thu hồi phiên học hiện tại \(HTTP 202\)\. Máy chủ đang tiếp tục dọn dẹp/i).length,
       ).toBeGreaterThanOrEqual(1);
     });
     expect(screen.getByRole("button", { name: /Bắt đầu phiên học mới/i })).toBeInTheDocument();

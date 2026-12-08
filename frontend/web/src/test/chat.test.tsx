@@ -250,7 +250,7 @@ describe("Conversational AI Chat & Safe Rendering", () => {
     await user.click(screen.getByRole("button", { name: /Dừng chờ phản hồi/i }));
 
     await waitFor(() => {
-      expect(screen.getByText(/tác vụ phía Backend có thể vẫn tiếp tục xử lý/i)).toBeInTheDocument();
+      expect(screen.getByText(/tác vụ phía máy chủ có thể vẫn tiếp tục xử lý/i)).toBeInTheDocument();
     });
   });
 

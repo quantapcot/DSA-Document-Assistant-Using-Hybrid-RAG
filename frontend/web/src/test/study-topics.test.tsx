@@ -127,7 +127,7 @@ describe("Study Topics & Legacy Roadmap", () => {
     // Apply topic_filter
     const filterInput = screen.getByLabelText(/Lọc theo tên khái niệm/i);
     await user.type(filterInput, "AVL");
-    await user.click(screen.getByRole("button", { name: /Áp dụng lọc/i }));
+    await user.click(screen.getByRole("button", { name: "Lọc" }));
     await waitFor(() => {
       expect(sentPayloads.some((p) => p.topic_filter === "AVL")).toBe(true);
     });
@@ -152,7 +152,7 @@ describe("Study Topics & Legacy Roadmap", () => {
 
     // Navigate back to Study Topics and open Legacy Roadmap tab
     await user.click(screen.getByRole("link", { name: /Chủ đề học tập/i }));
-    await user.click(screen.getByRole("tab", { name: /Lộ trình ôn tập \(Legacy Roadmap\)/i }));
+    await user.click(screen.getByRole("tab", { name: "Lộ trình ôn tập" }));
 
     await user.type(screen.getByLabelText(/Chủ đề muốn lập lộ trình/i), "Tree");
     await user.click(screen.getByRole("button", { name: /Tạo lộ trình ôn tập/i }));

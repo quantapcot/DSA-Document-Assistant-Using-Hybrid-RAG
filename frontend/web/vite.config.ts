@@ -13,6 +13,9 @@ export default defineConfig({
   server: {
     port: 5173,
     host: "127.0.0.1",
+    proxy: process.env.E2E_BACKEND_URL ? Object.fromEntries(
+      ["/api", "/health", "/ready"].map((path) => [path, process.env.E2E_BACKEND_URL!]),
+    ) : undefined,
   },
   test: {
     environment: "./src/test/vitest-jsdom-env.ts",
