@@ -16,24 +16,20 @@ export function LoginPage() {
   const { auth } = useAuth();
   const navigate = useNavigate();
   const form = useAuthForm();
+  const [email, setEmail] = useState("");
 
   return (
     <AccountCard title="Đăng nhập">
-      <AccountForm form={form} onSubmit={(body) => {
-        if (body.get("action") === "resend") {
-          void form.run(() => authApi.resend(formEmail(body)), ACCEPTED_MESSAGE);
-        } else {
-          void form.run(async () => {
-            await auth.login(formEmail(body), formPassword(body));
-            navigate("/account", { replace: true });
-          });
-        }
-      }}>
-        <EmailField />
+      <AccountForm form={form} onSubmit={(body) => void form.run(async () => {
+        await auth.login(formEmail(body), formPassword(body));
+        navigate("/account", { replace: true });
+      })}>
+        <EmailField value={email} onChange={setEmail} />
         <PasswordField id="login-password" name="password" label="Mật khẩu" />
         <div className="flex flex-wrap items-center gap-3">
           <Submit form={form}>Đăng nhập</Submit>
-          <Button type="submit" name="action" value="resend" variant="outline" disabled={form.busy || form.seconds > 0}>
+          <Button type="button" variant="outline" disabled={form.busy || form.seconds > 0}
+            onClick={() => void form.run(() => authApi.resend(email), ACCEPTED_MESSAGE)}>
             Gửi lại thư xác minh
           </Button>
         </div>

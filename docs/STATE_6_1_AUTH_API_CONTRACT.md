@@ -11,7 +11,7 @@ Base path `/api/auth`. Body dùng JSON với `Content-Type: application/json`. O
 | Header chống CSRF | `X-CSRF-Protection: 1` và `Origin` của frontend được allowlist | Bắt buộc cho login, refresh, logout, logout-all và change-password. Browser tự đặt `Origin`. |
 | Anonymous Study Session | `X-Study-Session-Token: <study-token>` hoặc Bearer legacy trên API học | Lease độc lập, tạo bằng `POST /api/sessions`. Account JWT có thể đi kèm header Study riêng. Hai Study tokens khác nhau trong cùng request bị từ chối. |
 
-Đăng ký và đổi/reset password yêu cầu 12–128 ký tự. Địa chỉ email được trim, chuẩn hóa Unicode domain sang ASCII bằng IDNA, lowercase và so unique theo giá trị đã chuẩn hóa. Local-part dùng ASCII. Trường ngoài schema bị từ chối.
+Đăng ký, đổi và đặt lại mật khẩu yêu cầu 15–128 ký tự Unicode. Chính sách này không yêu cầu chữ hoa, chữ số hay ký tự đặc biệt. Login, xác minh và nhập mật khẩu hiện tại tiếp tục chấp nhận mật khẩu đã tồn tại. Địa chỉ email được trim, chuẩn hóa Unicode domain sang ASCII bằng IDNA, lowercase và so unique theo giá trị đã chuẩn hóa. Local-part dùng ASCII. Trường ngoài schema bị từ chối.
 
 ## Endpoints và ví dụ
 
@@ -36,6 +36,8 @@ Các API nhận JSON có thể trả 413 `request_too_large` (giới hạn 8192 
 ### Phản hồi 202
 
 Giống nhau cho register, resend và forgot, kể cả khi account trùng, vắng mặt hoặc không đủ điều kiện.
+
+Khi có email đủ điều kiện, API ghi challenge và job đã mã hóa trong cùng transaction. HTTP 202 xác nhận đã xử lý yêu cầu ở API. Worker độc lập gửi SMTP sau khi transaction commit.
 
 ```json
 {"message":"If the request can be processed, you will receive an email."}

@@ -59,8 +59,12 @@ test("real Auth lifecycle with PostgreSQL, Mailpit, reload and independent Study
   await expect(page.getByRole("main").getByRole("status")).toContainText("Nếu yêu cầu hợp lệ");
 
   await page.getByRole("link", { name: "Quay lại đăng nhập" }).click();
-  await page.getByLabel("Email", { exact: true }).fill(email);
+  const main = page.getByRole("main");
+  await expect(main.getByRole("heading", { name: "Đăng nhập" })).toBeVisible();
+  await main.getByLabel("Email", { exact: true }).fill(email);
+  const resend = page.waitForResponse((response) => response.url().endsWith("/api/auth/resend-verification"));
   await page.getByRole("button", { name: "Gửi lại thư xác minh" }).click();
+  expect((await resend).status()).toBe(202);
   await expect(page.getByRole("main").getByRole("status")).toContainText("Nếu yêu cầu hợp lệ");
 
   await page.goto(await findEmail(request, email, "/verify-email"));

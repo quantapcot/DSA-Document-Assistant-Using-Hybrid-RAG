@@ -87,8 +87,6 @@ export function AccountForm({ form, onSubmit, children }: {
         for (const field of event.currentTarget.elements) {
           if (field instanceof HTMLInputElement && field.name && !field.disabled) data.set(field.name, field.value);
         }
-        const submitter = (event.nativeEvent as SubmitEvent).submitter;
-        if (submitter instanceof HTMLButtonElement && submitter.name) data.set(submitter.name, submitter.value);
         onSubmit(data);
       }}>
       {children}
@@ -97,11 +95,14 @@ export function AccountForm({ form, onSubmit, children }: {
   );
 }
 
-export function EmailField({ id = "auth-email" }: { id?: string }) {
+export function EmailField({ id = "auth-email", value, onChange }: {
+  id?: string; value?: string; onChange?: (value: string) => void;
+}) {
   return (
     <div className="space-y-1.5">
       <label htmlFor={id} className="text-sm font-medium">Email</label>
-      <Input id={id} name="email" type="email" autoComplete="email" required />
+      <Input id={id} name="email" type="email" autoComplete="email" required
+        value={value} onChange={onChange ? (event) => onChange(event.target.value) : undefined} />
     </div>
   );
 }

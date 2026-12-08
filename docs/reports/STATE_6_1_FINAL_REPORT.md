@@ -1,6 +1,6 @@
 # State 6.1 – Authentication
 
-## Bàn giao
+## Bàn giao Backend ban đầu
 
 - Nhánh `feat/state-6-authentication`, base `fd2d3eea88baa11ae8fd124d71dac332f6385fa4` từ `origin/main`. Công việc được commit cục bộ. Frontend giữ ở revision của base.
 - Backend hoàn thành đủ 11 endpoint account. [API contract](../STATE_6_1_AUTH_API_CONTRACT.md) có schema, headers, mã lỗi và ví dụ. OpenAPI được sinh từ router và Pydantic models.
@@ -58,7 +58,7 @@ Các bài kiểm thử sẵn có được giữ nguyên. Warnings hiện có đ�
 
 ## Việc còn lại trước khi phát hành
 
-Frontend Team cần tích hợp các màn hình account và routes email, Auth state riêng với Study Context, CSRF headers và refresh single-flight. Cần xác minh luồng trên domain HTTPS và SMTP thật trước khi chấp nhận production. Biến môi trường thật và secret thuộc môi trường triển khai.
+Cần xác minh luồng trên domain HTTPS và SMTP thật trước khi chấp nhận production. Biến môi trường thật và secret thuộc môi trường triển khai.
 
 Ba tệp untracked có từ đầu nằm ngoài các commit State 6. Đó là `.vscode/settings.json`, `apply_mvp_v2_p0_fixes.py` và `docs/papers/final/02_RAGChecker_Supplemental.zip`.
 
@@ -83,3 +83,7 @@ Ba tệp untracked có từ đầu nằm ngoài các commit State 6. Đó là `.
 Các lần kiểm thử trên dùng dữ liệu và SMTP capture cục bộ. Kết quả SMTP production và browser HTTPS ở deployment vẫn chờ môi trường thật.
 
 Thay đổi ngoài merge commit gồm fixture SMTP, test warmup/lifespan, Docker smoke runner và overlay riêng dưới `tests/auth/`, hướng dẫn vận hành và báo cáo này. Log kiểm thử cục bộ nằm trong `.venv/state6-pr23-*-smoke.log` và `.venv/state6-pr23-*-frontend.log`.
+
+## Hoàn thiện State 6.1
+
+React đã tích hợp đủ 11 endpoint trên sáu route và giữ Study Session độc lập. Backend áp dụng 15–128 ký tự cho mật khẩu mới. Migration `6a02` thêm `auth_email_outbox`. Cùng transaction với challenge, API ghi payload Fernet. Tiến trình `auth-email-worker` gửi SMTP, tự thử lại và phục hồi job sau khi lease hết hạn. Chi tiết UI, sáu lỗi Vitest của baseline, kết quả nghiệm thu và giới hạn production nằm trong [báo cáo tích hợp Frontend Authentication](STATE_6_1_FRONTEND_AUTH_INTEGRATION_REPORT.md).
