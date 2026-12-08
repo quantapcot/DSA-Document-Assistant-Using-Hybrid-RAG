@@ -26,20 +26,20 @@ export function BackendStatusBadge() {
   };
 
   let variant: "success" | "warning" | "danger" | "default" = "default";
-  let label = "Đang kiểm tra Backend…";
+  let label = "Đang kết nối";
   let Icon = Database;
 
   if (healthQuery.isError) {
     variant = "danger";
-    label = "Backend mất kết nối";
+    label = "Mất kết nối";
     Icon = CloudOff;
   } else if (healthQuery.isSuccess && readyQuery.isError) {
     variant = "warning";
-    label = "Server sống · Qdrant/Retrieval chưa sẵn sàng (503)";
+    label = "Hệ thống đang khởi động";
     Icon = AlertCircle;
   } else if (healthQuery.isSuccess && readyQuery.isSuccess) {
     variant = "success";
-    label = USE_MOCK_API ? "Mock API sẵn sàng" : "Backend & Qdrant sẵn sàng";
+    label = USE_MOCK_API ? "Chế độ thử nghiệm" : "Đã kết nối";
     Icon = CheckCircle2;
   }
 

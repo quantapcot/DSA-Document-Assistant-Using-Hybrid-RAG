@@ -131,13 +131,13 @@ export function ChatPage() {
       const message =
         err instanceof ApiClientError
           ? err.message
-          : "Không thể nhận phản hồi từ Backend. Vui lòng thử lại.";
+          : "Không thể nhận phản hồi từ máy chủ. Vui lòng thử lại.";
 
       const errorMsg: ChatMessageItem = {
         id: `msg_e_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
         role: "assistant",
         content: cancelled
-          ? "Đã dừng chờ phản hồi trên trình duyệt. Lưu ý: nếu yêu cầu đã được gửi đi, tác vụ phía Backend có thể vẫn tiếp tục xử lý ở nền và không tự động bị hủy."
+          ? "Đã dừng chờ phản hồi trên trình duyệt. Lưu ý: nếu yêu cầu đã được gửi đi, tác vụ phía máy chủ có thể vẫn tiếp tục xử lý ở nền và không tự động bị hủy."
           : message,
         error: true,
         createdAt: Date.now(),
@@ -187,7 +187,7 @@ export function ChatPage() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Hỏi đáp AI môn DSA</h1>
           <p className="mt-1 text-sm text-[var(--text-muted)]">
-            Hỏi đáp đa lượt bám sát tài liệu đã tải lên (Hybrid Retrieval + Reranking · tối đa 6 lượt ngữ cảnh gần nhất).
+            Hỏi đáp trực tiếp dựa trên tài liệu bạn đã tải lên.
           </p>
         </div>
 
@@ -216,7 +216,7 @@ export function ChatPage() {
               <div>
                 <h2 className="text-base font-semibold">Bắt đầu phiên hỏi đáp tài liệu DSA</h2>
                 <p className="mt-1 text-sm text-[var(--text-muted)]">
-                  Chọn nhanh một câu hỏi gợi ý dưới đây hoặc nhập câu hỏi của riêng bạn ở khung bên dưới. Hệ thống chỉ trả lời dựa trên tài liệu trong phiên hiện tại.
+                  Chọn câu hỏi gợi ý hoặc nhập câu hỏi của bạn. Câu trả lời được tổng hợp từ tài liệu trong phiên hiện tại.
                 </p>
               </div>
             </div>
@@ -237,7 +237,7 @@ export function ChatPage() {
 
             {USE_MOCK_API && (
               <div className="rounded-lg border border-blue-200 bg-[var(--accent-soft)] px-3.5 py-2.5 text-xs text-[var(--accent-text)] dark:border-blue-900">
-                <strong>Mẹo thử Mock Mode:</strong> Thử hỏi nối tiếp 2 lượt (ví dụ hỏi Dijkstra rồi hỏi <em>“Nó có chạy đúng khi đồ thị có cạnh trọng số âm không?”</em>), hoặc gõ từ khóa <code>extractive</code>, <code>abstain</code>, <code>504</code>, <code>429</code> để kiểm tra từng trạng thái phản hồi.
+                <strong>Mẹo thử Mock Mode:</strong> Thử hỏi nối tiếp 2 lượt (ví dụ hỏi Dijkstra rồi hỏi <em>"Thuật toán Dijkstra có chạy đúng khi đồ thị có cạnh trọng số âm không?”</em>), hoặc gõ từ khóa <code>extractive</code>, <code>abstain</code>, <code>504</code>, <code>429</code> để kiểm tra từng trạng thái phản hồi.
               </div>
             )}
 
@@ -275,7 +275,7 @@ export function ChatPage() {
                         <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[var(--primary)] text-[var(--primary-fg)]">
                           <User className="h-3.5 w-3.5" aria-hidden="true" />
                         </span>
-                        <span>Sinh viên</span>
+                        <span>Bạn</span>
                       </>
                     ) : (
                       <>
@@ -371,7 +371,7 @@ export function ChatPage() {
             >
               <div className="flex items-center gap-2 font-medium text-[var(--accent-text)]">
                 <Loader2 className="h-4 w-4 animate-spin shrink-0" aria-hidden="true" />
-                <span>Đang truy xuất tài liệu qua Hybrid Search, Reranking và tổng hợp câu trả lời…</span>
+                <span>Đang tìm kiếm trong tài liệu và tổng hợp câu trả lời…</span>
               </div>
               <p className="text-xs text-[var(--text-muted)]">
                 Trên môi trường CPU, bước Reranking và sinh câu trả lời có thể mất vài giây tới tối đa 90 giây.
@@ -410,7 +410,7 @@ export function ChatPage() {
           }}
           onKeyDown={handleKeyDown}
           disabled={!session || status !== "active" || isSending}
-          placeholder="Nhập câu hỏi về môn Cấu trúc Dữ liệu & Giải thuật (Enter để gửi, Shift+Enter để xuống dòng)…"
+          placeholder="Nhập câu hỏi về tài liệu của bạn…"
           rows={2}
           className="min-h-[60px] border-0 bg-transparent px-1 py-1 focus:ring-0"
         />

@@ -17,6 +17,12 @@ x-backend-image: &backend-image
     context: ./backend
     dockerfile: Dockerfile
 
+x-backend-env-files: &backend-env-files
+  - path: ./.env
+    required: false
+  - path: ./backend/.env
+    required: false
+
 services:
 
   postgres:
@@ -37,7 +43,7 @@ services:
   auth-migrate:
     <<: *backend-image
     command: ["alembic", "upgrade", "head"]
-    env_file: [./backend/.env]
+    env_file: *backend-env-files
     depends_on:
       postgres:
         condition: service_healthy
@@ -46,7 +52,7 @@ services:
   # 1. Qdrant Vector Database (chạy ở chế độ server)
   # ──────────────────────────────────────────────────────────
   qdrant:
-    image: qdrant/qdrant:v1.20.2
+    image: qdrant/qdrant:v1.20.3
     container_name: dsa_qdrant
     restart: unless-stopped
     ports:
@@ -92,19 +98,20 @@ services:
       QDRANT_URL: http://qdrant:6333
       RETRIEVAL_CONFIG_PATH: /app/configs/retrieval.mvp.yaml
       SESSION_RUNTIME_DIR: /app/data/runtime
+      HF_HOME: /root/.cache/huggingface
       ENV: ${DSA_BACKEND_ENV:-production}
-    env_file:
-      - ./backend/.env
+    env_file: *backend-env-files
     volumes:
       # Keep session registry and temporary uploads across backend restarts.
       - ./data/runtime:/app/data/runtime
       - ./configs:/app/configs:ro
+      - hf_cache:/root/.cache/huggingface
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=4).read()"]
       interval: 20s
       timeout: 10s
       retries: 5
-      start_period: 180s
+      start_period: 300s
 
   # ──────────────────────────────────────────────────────────
   # 3. Frontend — Streamlit UI
@@ -130,4 +137,6 @@ services:
 volumes:
   auth_postgres_data:
   qdrant_data:
+    driver: local
+  hf_cache:
     driver: local

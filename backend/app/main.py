@@ -59,6 +59,24 @@ def load_retrieval_config() -> RetrievalConfig:
         raise ValueError("QDRANT_URL must be set when QDRANT_MODE=server")
     return config
 
+def _warmup_models(retrieval_config: RetrievalConfig) -> None:
+    """Preload embedding and reranker weights in a background thread."""
+    try:
+        from app.retrieval.embeddings import _get_model as get_emb_model
+        get_emb_model(retrieval_config.embedding_model, retrieval_config.embedding_device)
+
+        if retrieval_config.reranker_model:
+            from app.retrieval.reranker import _get_model as get_rerank_model
+            get_rerank_model(
+                retrieval_config.reranker_model,
+                retrieval_config.reranker_device,
+                retrieval_config.reranker_max_length,
+            )
+        logger.info("Models preloaded (warmup) successfully.")
+    except Exception as warm_exc:
+        logger.warning("Model warmup notice: %s", warm_exc)
+
+
 @asynccontextmanager
 async def study_lifespan(app: FastAPI):
     logging.basicConfig(level=logging.INFO)
@@ -67,26 +85,14 @@ async def study_lifespan(app: FastAPI):
     retrieval_config = load_retrieval_config()
 
     app.state.retrieval_config = retrieval_config
+    warmup_task = None
     try:
         app.state.retrieval_engine = RetrievalEngine(config=retrieval_config)
         logger.info("Retrieval Engine singleton initialized successfully.")
 
-        # Warmup models: Nạp sẵn weights vào RAM/GPU ngay khi server khởi động
-        # để tránh bị timeout (cold-start) ở request đầu tiên của người dùng
-        try:
-            from app.retrieval.embeddings import _get_model as get_emb_model
-            get_emb_model(retrieval_config.embedding_model, retrieval_config.embedding_device)
-
-            if retrieval_config.reranker_model:
-                from app.retrieval.reranker import _get_model as get_rerank_model
-                get_rerank_model(
-                    retrieval_config.reranker_model,
-                    retrieval_config.reranker_device,
-                    retrieval_config.reranker_max_length,
-                )
-            logger.info("Models preloaded (warmup) successfully.")
-        except Exception as warm_exc:
-            logger.warning("Model warmup notice: %s", warm_exc)
+        # Warmup models ở nền để server mở cổng và trả /ready ngay mà không bị
+        # Docker healthcheck timeout khi tải weights lần đầu (~2.7 GB).
+        warmup_task = asyncio.create_task(asyncio.to_thread(_warmup_models, retrieval_config))
 
     except Exception as exc:
         logger.error(f"Failed to initialize RetrievalEngine at startup: {exc}")
@@ -99,6 +105,8 @@ async def study_lifespan(app: FastAPI):
         yield
     finally:
         stopping.set()
+        if warmup_task is not None and not warmup_task.done():
+            warmup_task.cancel()
         if sweeper is not None:
             await sweeper
         if app.state.retrieval_engine is not None:

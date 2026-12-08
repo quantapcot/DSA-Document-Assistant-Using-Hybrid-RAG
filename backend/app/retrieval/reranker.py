@@ -13,8 +13,10 @@ so it is never reloaded unnecessarily.
 from functools import lru_cache
 import logging
 import math
+import threading
 
 logger = logging.getLogger(__name__)
+_MODEL_LOAD_LOCK = threading.Lock()
 
 
 def _resolve_device(device: str) -> str:
@@ -93,7 +95,7 @@ def _load_cached_model(name: str, resolved_device: str, max_length):
 
 
 def _get_model(name: str, device: str = "cpu", max_length: int | None = 0):
-    """Resolve effective device and max_length before looking up the LRU cache.
+    """Thread-safe lookup resolving effective device and max_length before LRU cache.
 
     ``max_length`` is set at construction time per the ST v5.7 API.
     A value of 0 or None uses the model's built-in default.
@@ -103,7 +105,8 @@ def _get_model(name: str, device: str = "cpu", max_length: int | None = 0):
     """
     resolved = _resolve_device(device)
     effective_max_length = _normalize_max_length(max_length)
-    return _load_cached_model(name, resolved, effective_max_length)
+    with _MODEL_LOAD_LOCK:
+        return _load_cached_model(name, resolved, effective_max_length)
 
 
 _get_model.cache_clear = _load_cached_model.cache_clear
