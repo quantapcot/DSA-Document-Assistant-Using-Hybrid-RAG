@@ -2,8 +2,8 @@
 
 **Ngày cập nhật:** 2026-12-08 (UTC `2026-12-08`)
 **Nhánh làm việc:** `feat/state-4-re-evaluation`
-**Trạng thái tổng thể hiện tại:** **`INCOMPLETE / NO-GO — HOÀN TẤT 100% CANDIDATE CHAT (82/82: 20/20 HO20 + 40/40 Q40 + 22/22 ROBUSTNESS HỢP LỆ) + 25/35 STATE 2 PAIRED; DỪNG SẠCH TẠI TRẦN NGÀY UTC 80,000 TOKENS (77,979/80,000); CHƯA ĐÓNG STATE 4`**
-**Ngân sách đã tiêu thụ:** **`223,186 / 650,000` tokens** (`Task 4 = 197,978`, `Task 5 = 25,208`, dự phòng `40,000` vẫn **KHÓA**) | **`122 / 320` calls** | **1 worker**.
+**Trạng thái tổng thể hiện tại:** **`INCOMPLETE / NO-GO — HOÀN TẤT 100% CANDIDATE CHAT (82/82: 20/20 HO20 + 40/40 Q40 + 22/22 ROBUSTNESS HỢP LỆ) + 25/35 STATE 2 PAIRED; ĐÃ XÁC MINH KEY GROQ MỚI (80 TOK) & DỪNG SẠCH TẠI TRẦN NGÀY UTC 80,000 TOKENS (78,059/80,000); CHƯA ĐÓNG STATE 4`**
+**Ngân sách đã tiêu thụ:** **`223,266 / 650,000` tokens** (`Task 4 = 198,058`, `Task 5 = 25,208`, dự phòng `40,000` vẫn **KHÓA**) | **`123 / 320` calls** | **1 worker**.
 
 > **Nguyên tắc nghiệm thu:** Không miễn trừ bất kỳ cổng bắt buộc nào; không chuyển `PENDING` thành `PASS`; không tự động tuyên bố `GO` hoặc đóng State 4 khi còn thực nghiệm live chưa hoàn tất và chưa có Human QA cuối cùng.
 

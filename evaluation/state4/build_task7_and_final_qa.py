@@ -100,9 +100,14 @@ def main() -> int:
     chunks_by_id = {c["chunk_id"]: c for c in _load_jsonl(CHUNKS_PATH)}
 
     # Parse and save imported Human QA (strictly separating confirmed Human verdicts vs unconfirmed AI proposals)
-    # Directive: Treat HO4-01 and HO4-14 as false-abstention FAIL for answer quality (NOT N/A),
-    # while keeping citation applicability strictly separate as `not_applicable_abstention`.
-    qa_parsed = _parse_live_qa_md(LIVE_QA_MD)
+    # Guard: if Downloads MD file is unavailable, preserve existing persisted confirmed_live_human_qa_20261206.json!
+    confirmed_qa_path = S4_LOCAL / "confirmed_live_human_qa_20261206.json"
+    if LIVE_QA_MD.exists():
+        qa_parsed = _parse_live_qa_md(LIVE_QA_MD)
+    elif confirmed_qa_path.exists():
+        qa_parsed = json.loads(confirmed_qa_path.read_text(encoding="utf-8")).get("records") or {"chat": {}, "quiz": {}, "http": {}, "reviewer": None, "date": None}
+    else:
+        qa_parsed = {"chat": {}, "quiz": {}, "http": {}, "reviewer": None, "date": None}
     for fa_id in ("HO4-01", "HO4-14"):
         if fa_id in qa_parsed["chat"]:
             qa_parsed["chat"][fa_id]["human_verdict"] = "FAIL (false_abstention)"
