@@ -94,7 +94,7 @@ export class DsaApiClient {
         throw new ApiClientError({
           status: 0,
           code: "aborted",
-          message: "Đã hủy trạng thái chờ trên giao diện. Lưu ý: tác vụ phía Backend nếu đang chạy có thể vẫn tiếp tục xử lý.",
+          message: "Đã hủy yêu cầu.",
         });
       }
       init.externalSignal.addEventListener("abort", onExternalAbort, { once: true });
@@ -133,7 +133,7 @@ export class DsaApiClient {
           throw new ApiClientError({
             status: response.status,
             code: "invalid_json",
-            message: "Phản hồi từ Backend không phải JSON hợp lệ.",
+            message: "Không đúng định dạng. Vui lòng thử lại.",
           });
         }
       }
@@ -150,7 +150,7 @@ export class DsaApiClient {
         throw new ApiClientError({
           status: response.status,
           code: "malformed_response",
-          message: "Backend trả về phản hồi rỗng ngoài mong đợi.",
+          message: "Dữ liệu không được trả về. Vui lòng thử lại.",
         });
       }
 
@@ -164,19 +164,19 @@ export class DsaApiClient {
           throw new ApiClientError({
             status: 0,
             code: "client_timeout",
-            message: `Yêu cầu vượt quá thời gian chờ phía trình duyệt (${init.timeoutSeconds}s).`,
+            message: `Yêu cầu quá thời gian chờ (${init.timeoutSeconds} giây). Vui lòng thử lại.`,
           });
         }
         throw new ApiClientError({
           status: 0,
           code: "aborted",
-          message: "Đã dừng chờ phản hồi trên trình duyệt. Backend có thể vẫn đang xử lý yêu cầu này.",
+          message: "Đã dừng chờ phản hồi trên trình duyệt.",
         });
       }
       throw new ApiClientError({
         status: 0,
         code: "network_error",
-        message: "Không thể kết nối tới Backend. Vui lòng kiểm tra server hoặc trạng thái mạng.",
+        message: "Không thể kết nối đến máy chủ. Vui lòng kiểm tra lại kết nối mạng.",
       });
     } finally {
       window.clearTimeout(timeoutId);
@@ -221,7 +221,7 @@ export class DsaApiClient {
       throw new ApiClientError({
         status: 201,
         code: "malformed_response",
-        message: "Dữ liệu phiên học trả về không đầy đủ.",
+        message: "Không thể khởi tạo phiên học. Vui lòng thử lại.",
       });
     }
     return data;
@@ -290,7 +290,7 @@ export class DsaApiClient {
             new ApiClientError({
               status: 0,
               code: "aborted",
-              message: "Đã hủy trạng thái chờ tải lên trên trình duyệt.",
+              message: "Đã hủy yêu cầu.",
             }),
           );
           return;
@@ -328,7 +328,7 @@ export class DsaApiClient {
                 new ApiClientError({
                   status: xhr.status,
                   code: "invalid_json",
-                  message: "Phản hồi tải lên không phải JSON hợp lệ.",
+                  message: "Phản hồi tải lên không phải JSON hợp lệ. Vui lòng thử lại.",
                 }),
               );
               return;
@@ -352,7 +352,7 @@ export class DsaApiClient {
           new ApiClientError({
             status: 0,
             code: "network_error",
-            message: "Lỗi kết nối mạng khi tải tệp lên Backend.",
+            message: "Mất kết nối mạng khi đang tải tệp lên. Vui lòng thử lại.",
           }),
         );
       };
@@ -363,7 +363,7 @@ export class DsaApiClient {
           new ApiClientError({
             status: 0,
             code: "client_timeout",
-            message: "Quá thời gian xử lý tải lên (tối đa 310s). Tệp quá lớn hoặc Backend đang bận.",
+            message: "Quá thời gian xử lý tải lên. Vui lòng thử lại.",
           }),
         );
       };
@@ -374,7 +374,7 @@ export class DsaApiClient {
           new ApiClientError({
             status: 0,
             code: "aborted",
-            message: "Đã hủy trạng thái chờ tải lên trên trình duyệt.",
+            message: "Đã hủy tải tệp lên.",
           }),
         );
       };
@@ -419,7 +419,7 @@ export class DsaApiClient {
       throw new ApiClientError({
         status: 200,
         code: "malformed_response",
-        message: "Phản hồi Chat thiếu trường bắt buộc (answer hoặc citations).",
+        message: "Phản hồi Chat thiếu trường bắt buộc (answer hoặc citations). Vui lòng thử lại.",
       });
     }
 
@@ -440,7 +440,7 @@ export class DsaApiClient {
       throw new ApiClientError({
         status: 422,
         code: "validation_error",
-        message: topicCheck.error || "Chủ đề Quiz không hợp lệ.",
+        message: topicCheck.error || "Chủ đề Quiz không hợp lệ. Vui lòng thử lại.",
       });
     }
     const countCheck = validateQuizCount(numQuestions);
@@ -448,7 +448,7 @@ export class DsaApiClient {
       throw new ApiClientError({
         status: 422,
         code: "validation_error",
-        message: countCheck.error || "Số câu hỏi Quiz không hợp lệ.",
+        message: countCheck.error || "Số câu hỏi Quiz không hợp lệ. Vui lòng thử lại.",
       });
     }
 
@@ -467,7 +467,7 @@ export class DsaApiClient {
       throw new ApiClientError({
         status: 200,
         code: "malformed_response",
-        message: "Phản hồi Quiz không hợp lệ (thiếu mảng questions).",
+        message: "Quiz chưa đúng định dạng: Thiếu câu hỏi. Vui lòng thử lại.",
       });
     }
 
@@ -483,7 +483,7 @@ export class DsaApiClient {
         throw new ApiClientError({
           status: 200,
           code: "malformed_response",
-          message: "Một câu hỏi trong phản hồi Quiz sai cấu trúc 4 lựa chọn hoặc correct_index.",
+          message: "Quiz chưa đúng định dạng: Phải có cấu trúc 4 lựa chọn và phải có đáp án đúng. Vui lòng thử lại.",
         });
       }
     }
@@ -505,7 +505,7 @@ export class DsaApiClient {
       throw new ApiClientError({
         status: 422,
         code: "validation_error",
-        message: filterCheck.error || "Bộ lọc chủ đề không hợp lệ.",
+        message: filterCheck.error || "Bộ lọc chủ đề không hợp lệ. Vui lòng thử lại.",
       });
     }
 
@@ -526,7 +526,7 @@ export class DsaApiClient {
       throw new ApiClientError({
         status: 200,
         code: "malformed_response",
-        message: "Phản hồi Study Topics không hợp lệ (thiếu danh sách topics).",
+        message: "Không thể tải danh sách chủ đề ôn tập. Vui lòng thử lại.",
       });
     }
     return data;
@@ -538,7 +538,7 @@ export class DsaApiClient {
       throw new ApiClientError({
         status: 422,
         code: "validation_error",
-        message: topicCheck.error || "Chủ đề lộ trình không hợp lệ.",
+        message: topicCheck.error || "Chủ đề lộ trình không hợp lệ. Vui lòng thử lại.",
       });
     }
 
@@ -554,7 +554,7 @@ export class DsaApiClient {
       throw new ApiClientError({
         status: 200,
         code: "malformed_response",
-        message: "Phản hồi Legacy Roadmap không hợp lệ (thiếu danh sách items).",
+        message: "Không thể tải lộ trình học tập: Thiếu danh sách mục. Vui lòng thử lại.",
       });
     }
     return data;

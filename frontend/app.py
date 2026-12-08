@@ -9,14 +9,14 @@ from screens.quiz_ui import render_quiz_ui
 from screens.revision_ui import render_revision_ui
 from screens.upload_ui import render_upload_ui
 
-st.set_page_config(page_title="DSA Study Workspace", page_icon="📚", layout="wide")
+st.set_page_config(page_title="DSA Study Workspace", layout="wide")
 
 _SESSION = "active_study_session"
 _MENU = {
-    "💬 Trò chuyện & Hỏi đáp": render_chat_ui,
-    "📤 Tải lên tài liệu": render_upload_ui,
-    "📝 Luyện tập Trắc nghiệm": render_quiz_ui,
-    "🗺️ Kế hoạch học tập": render_revision_ui,
+    "Trò chuyện & Hỏi đáp": render_chat_ui,
+    "Tải lên tài liệu": render_upload_ui,
+    "Luyện tập Trắc nghiệm": render_quiz_ui,
+    "Kế hoạch học tập": render_revision_ui,
 }
 
 
@@ -29,7 +29,7 @@ def _replace_session(session=None, notice=None):
 
 
 with st.sidebar:
-    st.title("📚 DSA Study Workspace")
+    st.title("DSA Study Workspace")
     online, _ = check_health()
     if not online:
         st.error("Chưa kết nối được Backend.")

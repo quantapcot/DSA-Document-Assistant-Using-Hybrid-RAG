@@ -152,7 +152,7 @@ export function StudyTopicsPage() {
     } catch (err) {
       if (!isEpochCurrent(capturedEpoch, capturedWorkspace)) return;
       const msg = isAbortError(err)
-        ? "Đã dừng chờ phản hồi trên trình duyệt. Backend có thể vẫn đang tiếp tục xử lý."
+        ? "Đã hủy tạo lộ trình."
         : err instanceof ApiClientError
           ? err.message
           : "Không thể tạo lộ trình ôn tập.";
@@ -174,7 +174,7 @@ export function StudyTopicsPage() {
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Chủ đề học tập & Ôn tập</h1>
         <p className="mt-1 text-sm text-[var(--text-muted)]">
-          Tổng hợp khái niệm DSA trích xuất trực tiếp từ tài liệu trong phiên (không dùng LLM, phân tách rõ mức độ bằng chứng).
+          Tổng hợp khái niệm DSA trích xuất trực tiếp từ tài liệu trong phiên.
         </p>
       </div>
 
@@ -182,11 +182,11 @@ export function StudyTopicsPage() {
         <TabsList aria-label="Chế độ xem ôn tập">
           <TabsTrigger value="study-topics">
             <BookOpen className="h-4 w-4" aria-hidden="true" />
-            <span>Chủ đề học tập (Study Topics)</span>
+            <span>Chủ đề học tập</span>
           </TabsTrigger>
           <TabsTrigger value="legacy-roadmap">
             <Compass className="h-4 w-4" aria-hidden="true" />
-            <span>Lộ trình ôn tập (Legacy Roadmap)</span>
+            <span>Lộ trình ôn tập</span>
           </TabsTrigger>
         </TabsList>
 
@@ -198,7 +198,7 @@ export function StudyTopicsPage() {
                 <div>
                   <CardTitle>Lọc khái niệm từ tài liệu hiện tại</CardTitle>
                   <CardDescription>
-                    Ưu tiên các khái niệm <strong>Đầy đủ bằng chứng (Supported)</strong> khi tạo bài kiểm tra trắc nghiệm.
+                    Ưu tiên các khái niệm <strong>Đầy đủ bằng chứng</strong> khi tạo bài kiểm tra trắc nghiệm.
                   </CardDescription>
                 </div>
                 <Button
@@ -242,7 +242,7 @@ export function StudyTopicsPage() {
 
                 <div className="flex flex-wrap gap-2">
                   <Button type="submit" disabled={topicsQuery.isFetching}>
-                    Áp dụng lọc
+                    Lọc
                   </Button>
                   {studyTopicsState.topicFilter && (
                     <Button type="button" variant="outline" onClick={handleClearFilter}>
@@ -259,7 +259,7 @@ export function StudyTopicsPage() {
                   onChange={(e) => handleToggleMentioned(e.target.checked)}
                   className="h-4 w-4 rounded border-[var(--border-strong)] accent-[var(--primary)]"
                 />
-                <span>Hiển thị cả khái niệm chỉ nhắc qua (mentioned_only)</span>
+                <span>Hiển thị cả khái niệm chỉ nhắc qua</span>
               </label>
             </CardContent>
           </Card>
@@ -267,7 +267,7 @@ export function StudyTopicsPage() {
           {topicsQuery.isError && (
             <ErrorBanner
               title="Không tải được danh sách Chủ đề học tập"
-              message={topicsQuery.error instanceof Error ? topicsQuery.error.message : "Lỗi kết nối Backend."}
+              message={topicsQuery.error instanceof Error ? topicsQuery.error.message : "Lỗi kết nối với máy chủ."}
               onRetry={() => void topicsQuery.refetch()}
             />
           )}
@@ -330,13 +330,6 @@ export function StudyTopicsPage() {
                   </CardContent>
                 </Card>
               </div>
-
-              <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--text-muted)]">
-                <Badge variant="outline">LLM calls: {data.llm_calls}</Badge>
-                <Badge variant="outline">Phiên bản trích xuất: {data.extraction_version}</Badge>
-                {data.cache_hit && <Badge variant="info">Cache hit</Badge>}
-              </div>
-
               {data.warnings.length > 0 && (
                 <div
                   role="status"
@@ -403,14 +396,14 @@ export function StudyTopicsPage() {
                                   <p className="rounded-lg border border-[var(--warning-border)] bg-[var(--warning-bg)]/70 px-3 py-2 text-xs text-[var(--warning-text)]">
                                     {concept.evidence_status === "mentioned_only"
                                       ? "Khái niệm này chỉ mới xuất hiện trong mục lục hoặc được nhắc qua; tài liệu chưa trình bày sâu để tạo Quiz."
-                                      : "Mức độ giải thích trong tài liệu chưa rõ ràng; nên kiểm tra thêm trong AI Chat hoặc tải bổ sung slide."}
+                                      : "Nội dung giải thích trong tài liệu chưa rõ ràng, bạn có thể hỏi thêm AI hoặc tải bổ sung tài liệu."}
                                   </p>
                                 )}
 
                                 {concept.sources.length > 0 && (
                                   <CitationList
                                     citations={concept.sources}
-                                    title="Đoạn nguồn liên quan"
+                                    title="Nguồn tham khảo"
                                     defaultOpen={false}
                                   />
                                 )}
@@ -423,7 +416,7 @@ export function StudyTopicsPage() {
                                     onClick={() => handleAskInChat(concept)}
                                   >
                                     <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
-                                    <span>Hỏi AI về chủ đề này</span>
+                                    <span>Hỏi AI</span>
                                   </Button>
 
                                   {isSupported && (
@@ -455,12 +448,11 @@ export function StudyTopicsPage() {
             <CardHeader>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <CardTitle>Lộ trình ôn tập kế thừa (Legacy Roadmap)</CardTitle>
+                  <CardTitle>Lộ trình ôn tập theo chủ đề</CardTitle>
                   <CardDescription>
-                    Giữ tương thích ngược với API <code>POST /api/roadmap</code>. Lưu ý: đây không phải lộ trình cá nhân hóa; chế độ chính thức được khuyến nghị là tab <strong>Chủ đề học tập</strong>.
+                    Gợi ý các bước ôn tập theo trình tự cho một chủ đề dựa trên tài liệu hiện tại.
                   </CardDescription>
                 </div>
-                <Badge variant="outline">Legacy Mode</Badge>
               </div>
             </CardHeader>
             <CardContent>
@@ -498,7 +490,7 @@ export function StudyTopicsPage() {
                       onClick={() => roadmapAbortRef.current?.abort()}
                     >
                       <Square className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Dừng chờ</span>
+                      <span>Hủy</span>
                     </Button>
                   )}
                 </div>
@@ -507,7 +499,7 @@ export function StudyTopicsPage() {
               {roadmapLoading && (
                 <div className="mt-4 flex items-center gap-2 text-xs text-[var(--text-muted)]" role="status">
                   <Loader2 className="h-4 w-4 animate-spin text-[var(--primary)]" aria-hidden="true" />
-                  <span>Đang quét tài liệu phiên và tổng hợp các bước ôn tập (timeout tối đa 240s)…</span>
+                  <span>Đang tổng hợp các bước ôn tập từ tài liệu…</span>
                 </div>
               )}
             </CardContent>
@@ -588,7 +580,7 @@ export function StudyTopicsPage() {
               ))}
 
               {studyTopicsState.roadmapResult.citations.length > 0 && (
-                <CitationList citations={studyTopicsState.roadmapResult.citations} title="Nguồn trích dẫn lộ trình" />
+                <CitationList citations={studyTopicsState.roadmapResult.citations} title="Nguồn tham khảo" />
               )}
             </div>
           )}
