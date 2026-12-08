@@ -7,7 +7,7 @@ const finalPassword = "a third long account password";
 const mailOrigin = process.env.E2E_MAIL_URL ?? "http://127.0.0.1:8025";
 const studyStorageKey = "dsa_active_study_session";
 
-async function findEmail(request: APIRequestContext, recipient: string, path: string) {
+async function findEmail(request: APIRequestContext, recipient: string, path: string, origin: string) {
   let link = "";
   await expect.poll(async () => {
     const listing = await request.get(`${mailOrigin}/api/v1/messages`);
@@ -17,8 +17,8 @@ async function findEmail(request: APIRequestContext, recipient: string, path: st
       if (!item.To.some((address: { Address: string }) => address.Address === recipient)) continue;
       const response = await request.get(`${mailOrigin}/api/v1/message/${item.ID}`);
       const body = (await response.json()).Text as string;
-      const match = new RegExp(`http://127\\.0\\.0\\.1:4173${path}#token=[A-Za-z0-9_-]{43}`).exec(body);
-      if (match) {
+      const match = body.match(/https?:\/\/[^\s<>]+#token=[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/);
+      if (match && new URL(match[0]).origin === origin && new URL(match[0]).pathname === path) {
         link = match[0];
         return true;
       }
@@ -44,8 +44,9 @@ async function workspace(page: Page) {
   }, studyStorageKey);
 }
 
-test("real Auth lifecycle with PostgreSQL, Mailpit, reload and independent Study Sessions", async ({ page, browser, request }) => {
+test("real Auth lifecycle with PostgreSQL, Mailpit, reload and independent Study Sessions", async ({ page, browser, request, baseURL }) => {
   test.setTimeout(120_000);
+  const origin = new URL(baseURL!).origin;
   const email = `state6-${randomUUID()}@example.com`;
   await page.goto("/documents");
   await expect(page.getByText("Chưa có tài liệu trong phiên", { exact: true }).first()).toBeVisible();
@@ -67,7 +68,7 @@ test("real Auth lifecycle with PostgreSQL, Mailpit, reload and independent Study
   expect((await resend).status()).toBe(202);
   await expect(page.getByRole("main").getByRole("status")).toContainText("Nếu yêu cầu hợp lệ");
 
-  await page.goto(await findEmail(request, email, "/verify-email"));
+  await page.goto(await findEmail(request, email, "/verify-email", origin));
   await expect.poll(() => new URL(page.url()).hash).toBe("");
   await page.getByLabel("Mật khẩu tài khoản").fill(password);
   await page.getByRole("button", { name: "Xác minh email" }).click();
@@ -75,7 +76,9 @@ test("real Auth lifecycle with PostgreSQL, Mailpit, reload and independent Study
   await login(page, email, password);
   expect(await workspace(page)).toBe(initialWorkspace);
   const cookies = await page.context().cookies();
-  expect(cookies.some((cookie) => cookie.name === "dsa_refresh" && cookie.httpOnly && cookie.path === "/api/auth")).toBe(true);
+  expect(cookies.find((cookie) => cookie.name === "dsa_refresh")).toMatchObject({
+    httpOnly: true, path: "/api/auth", sameSite: "Lax", secure: origin.startsWith("https:"),
+  });
   await expect(page.getByRole("main").getByText("Đang hoạt động")).toBeVisible();
 
   const tab = await page.context().newPage();
@@ -101,14 +104,14 @@ test("real Auth lifecycle with PostgreSQL, Mailpit, reload and independent Study
   await page.getByLabel("Email", { exact: true }).fill(email);
   await page.getByRole("button", { name: "Gửi liên kết đặt lại mật khẩu" }).click();
   await expect(page.getByRole("main").getByRole("status")).toContainText("Nếu yêu cầu hợp lệ");
-  await page.goto(await findEmail(request, email, "/reset-password"));
+  await page.goto(await findEmail(request, email, "/reset-password", origin));
   await expect.poll(() => new URL(page.url()).hash).toBe("");
   await page.getByLabel("Mật khẩu mới").fill(finalPassword);
   await page.getByRole("button", { name: "Đặt lại mật khẩu" }).click();
   await expect(page.getByText("Đã đặt lại mật khẩu. Vui lòng đăng nhập lại.")).toBeVisible();
   await login(page, email, finalPassword);
 
-  const otherDevice = await browser.newContext({ baseURL: "http://127.0.0.1:4173" });
+  const otherDevice = await browser.newContext({ baseURL: origin });
   try {
     const otherPage = await otherDevice.newPage();
     await login(otherPage, email, finalPassword);

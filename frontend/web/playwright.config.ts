@@ -1,6 +1,8 @@
 import { defineConfig, devices } from "@playwright/test";
 
-const realStack = Boolean(process.env.E2E_BACKEND_URL);
+const externalWebUrl = process.env.E2E_WEB_URL;
+const realStack = Boolean(externalWebUrl || process.env.E2E_BACKEND_URL);
+const baseURL = externalWebUrl ?? "http://127.0.0.1:4173";
 
 export default defineConfig({
   testDir: "./e2e",
@@ -10,12 +12,12 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   reporter: [["list"]],
   use: {
-    baseURL: "http://127.0.0.1:4173",
+    baseURL,
     trace: realStack ? "off" : "on-first-retry",
   },
-  webServer: {
+  webServer: externalWebUrl ? undefined : {
     command: process.platform === "win32" ? "npm.cmd run dev -- --port 4173" : "npm run dev -- --port 4173",
-    url: "http://127.0.0.1:4173",
+    url: baseURL,
     reuseExistingServer: !process.env.CI,
     env: {
       VITE_USE_MOCK_API: realStack ? "false" : "true",

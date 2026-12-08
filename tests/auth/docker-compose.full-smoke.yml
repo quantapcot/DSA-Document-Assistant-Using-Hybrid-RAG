@@ -7,7 +7,7 @@ x-smoke-auth: &smoke-auth
   AUTH_EMAIL_OUTBOX_KEY: ${AUTH_SMOKE_OUTBOX_KEY:?Set a smoke outbox key}
   AUTH_COOKIE_SECURE: "false"
   AUTH_APP_URL: ${AUTH_SMOKE_APP_URL:-http://127.0.0.1:5173}
-  AUTH_CORS_ORIGINS: '["http://127.0.0.1:5173","http://127.0.0.1:4173"]'
+  AUTH_CORS_ORIGINS: ${AUTH_SMOKE_ORIGINS:?Set the smoke browser and HTTP client origins}
   AUTH_SMTP_HOST: mailpit
   AUTH_SMTP_PORT: "1025"
   AUTH_SMTP_MODE: plain
@@ -16,7 +16,6 @@ x-smoke-auth: &smoke-auth
 services:
   qdrant:
     container_name: !reset null
-    ports: !reset []
 
   auth-migrate:
     image: ${AUTH_SMOKE_IMAGE:?Set a project-specific backend image}
@@ -35,7 +34,6 @@ services:
     image: ${AUTH_SMOKE_IMAGE:?Set a project-specific backend image}
     container_name: !reset null
     env_file: !reset []
-    ports: !override ["127.0.0.1:${AUTH_SMOKE_API_PORT:?Set an API smoke port}:8000"]
     volumes:
       - smoke_runtime:/app/data/runtime
     depends_on:
@@ -48,8 +46,8 @@ services:
       HF_HUB_DISABLE_PROGRESS_BARS: "1"
 
   mailpit:
-    image: axllent/mailpit:v1.34.1
-    ports: ["127.0.0.1:${AUTH_MAILPIT_UI_PORT:?Set a Mailpit smoke port}:8025"]
+    # The browser container shares Nginx's network for localhost and reads SMTP capture directly.
+    networks: [default, gateway]
 
 volumes:
   smoke_runtime:
