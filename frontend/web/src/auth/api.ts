@@ -1,4 +1,4 @@
-import { USE_MOCK_API } from "@/api/client";
+import { API_BASE_URL } from "@/api/config";
 import {
   asRecord, isEmailToken, parseAccessSession, parseAccount, validEmail, validPassword,
   type AccessSession, type Account,
@@ -42,9 +42,7 @@ function retryDelay(value: string | null): number {
 }
 
 const COOKIE_OPERATIONS = new Set(["login", "refresh", "logout", "logout-all", "change-password"]);
-const baseUrl = USE_MOCK_API ? "" : (import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000").replace(/\/+$/, "");
-
-export function createAuthApi(base = baseUrl) {
+export function createAuthApi(base = API_BASE_URL) {
   async function request(operation: string, expected: number, body?: object, accessToken?: string): Promise<unknown> {
     const headers = new Headers();
     const withCookie = COOKIE_OPERATIONS.has(operation);

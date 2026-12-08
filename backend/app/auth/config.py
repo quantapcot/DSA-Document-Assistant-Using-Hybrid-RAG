@@ -10,6 +10,7 @@ from app.core.config import Settings
 _LOCAL_ORIGINS = [
     f"http://{host}:{port}" for host in ("localhost", "127.0.0.1") for port in (5173, 8000, 8501)
 ]
+_LOOPBACK_HOSTS = {"localhost", "127.0.0.1", "::1"}
 
 
 def _is_origin(value: str, *, https_only: bool) -> bool:
@@ -56,6 +57,10 @@ class AuthSettings(BaseSettings):
         return self.ENV.strip().casefold() not in {"development", "test"}
 
     @property
+    def docker_local(self) -> bool:
+        return self.ENV.strip().casefold() == "docker-local"
+
+    @property
     def enabled(self) -> bool:
         return self.protected_environment or bool(self.AUTH_DATABASE_URL or self.AUTH_SECRET_KEY)
 
@@ -64,10 +69,11 @@ class AuthSettings(BaseSettings):
         origins = self.AUTH_CORS_ORIGINS
         if not origins and not self.protected_environment:
             origins = _LOCAL_ORIGINS
-        if not origins or any(
-            not _is_origin(origin, https_only=self.protected_environment) for origin in origins
-        ):
+        https_only = self.protected_environment and not self.docker_local
+        if not origins or any(not _is_origin(origin, https_only=https_only) for origin in origins):
             raise RuntimeError("AUTH_CORS_ORIGINS must contain exact origins (HTTPS in production)")
+        if self.docker_local and any(urlsplit(origin).hostname not in _LOOPBACK_HOSTS for origin in origins):
+            raise RuntimeError("docker-local AUTH_CORS_ORIGINS must use loopback hosts")
         return origins
 
     @property
@@ -93,16 +99,19 @@ class AuthSettings(BaseSettings):
             raise RuntimeError("JWT issuer and audience must be configured")
         if self.AUTH_APP_URL not in origins:
             raise RuntimeError("AUTH_APP_URL must be an origin in AUTH_CORS_ORIGINS")
-        if not self.AUTH_COOKIE_SECURE and (self.protected_environment or self.AUTH_COOKIE_SAMESITE == "none"):
+        production_transport = self.protected_environment and not self.docker_local
+        if not self.AUTH_COOKIE_SECURE and (production_transport or self.AUTH_COOKIE_SAMESITE == "none"):
             raise RuntimeError("Secure cookies are required in production and for SameSite=None")
         if not self.AUTH_SMTP_HOST.strip() or not self.AUTH_SMTP_FROM.strip():
             raise RuntimeError("AUTH_SMTP_HOST and AUTH_SMTP_FROM are required")
         smtp_password = bool(self.AUTH_SMTP_PASSWORD and self.AUTH_SMTP_PASSWORD.get_secret_value())
         if bool(self.AUTH_SMTP_USERNAME) != smtp_password:
             raise RuntimeError("Set both SMTP username and password when authenticating")
-        if self.AUTH_SMTP_MODE == "plain" and (self.protected_environment or smtp_password):
+        if self.AUTH_SMTP_MODE == "plain" and (production_transport or smtp_password):
             raise RuntimeError("SMTP TLS is required in production and when authenticating")
-        if self.protected_environment and not smtp_password:
+        if self.docker_local and self.AUTH_SMTP_MODE == "plain" and self.AUTH_SMTP_HOST != "mailpit":
+            raise RuntimeError("docker-local plain SMTP is only supported for the Mailpit service")
+        if production_transport and not smtp_password:
             raise RuntimeError("SMTP credentials are required in production")
 
     def outbox_cipher(self) -> Fernet:

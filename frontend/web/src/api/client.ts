@@ -1,4 +1,5 @@
 import { ApiClientError, mapHttpError } from "@/api/errors";
+import { API_BASE_URL as DEFAULT_API_BASE_URL } from "./config";
 import { sanitizeChatHistory, validateChatQuery, validateQuizCount, validateTopicInput, validateUploadFile } from "@/api/validation";
 import type {
   ChatApiResult,
@@ -17,11 +18,7 @@ import type {
 } from "@/types/api";
 import type { RawChatHistoryMessage } from "@/api/validation";
 
-export const USE_MOCK_API = import.meta.env.VITE_USE_MOCK_API === "true";
-
-const DEFAULT_API_BASE_URL = USE_MOCK_API
-  ? ""
-  : (import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000").replace(/\/+$/, "");
+export { USE_MOCK_API } from "./config";
 
 export const DEFAULT_TIMEOUTS_SECONDS = {
   health: 10,
