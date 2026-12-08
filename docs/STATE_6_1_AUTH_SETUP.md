@@ -19,6 +19,7 @@ App trên phục vụ Auth và OpenAPI tại `http://127.0.0.1:8000/docs`. Để
 ## Triển khai
 
 - Compose chính dùng PostgreSQL nội bộ tại `postgres:5432`, volume `auth_postgres_data`, và service `auth-migrate` hoàn tất trước khi backend khởi động. Cấu hình `AUTH_POSTGRES_PASSWORD` ở `.env` gốc và DSN phù hợp trong `backend/.env`. Sau khi đã điền cấu hình production, chạy `docker compose up -d --build backend`. Thêm service `frontend` nếu dùng Streamlit trong cùng Compose.
+- Compose đọc `.env` gốc rồi `backend/.env` cho backend và migration. Cả hai tệp đều tùy chọn ở cấp Compose. Nếu bỏ các tệp, truyền cấu hình Auth và migration cho các service qua Compose override. Cache Hugging Face dùng volume `hf_cache`. Backend có thể phục vụ `/ready` khi hai database đã sẵn sàng và model đang được tải nền.
 - Mặc định Compose khởi động backend trong production. `DSA_BACKEND_ENV=development` là tuỳ chọn riêng cho một deployment Compose local. Production cần `AUTH_SECRET_KEY`, PostgreSQL đã migrate, URL frontend HTTPS thuộc `AUTH_CORS_ORIGINS`, secure cookie, và SMTP có TLS cùng credentials. Backend kiểm tra phiên bản schema trong startup. `/ready` kiểm tra cả Qdrant và PostgreSQL khi Auth được cấu hình.
 - Hạn chế quyền vào PostgreSQL và bảo vệ bản sao lưu bằng quyền truy cập và mã hoá phù hợp. Với PostgreSQL triển khai riêng, dùng role migration sở hữu schema và role runtime với quyền SELECT/INSERT/UPDATE/DELETE trên bảng auth, SELECT trên `alembic_version` và USAGE trên schema. Cung cấp `AUTH_MIGRATION_DATABASE_URL` cho tiến trình migration khi dùng role riêng. Bổ sung `sslmode=verify-full` cùng CA cho kết nối DB xuyên máy. Chỉ tin forwarded IP từ địa chỉ reverse proxy đã cấu hình ở Uvicorn hoặc ingress.
 - Dùng `AUTH_SMTP_MODE=starttls` (thường cổng 587) hoặc `tls` (thường cổng 465), `AUTH_SMTP_USERNAME`, `AUTH_SMTP_PASSWORD` và sender được provider cho phép. `AUTH_APP_URL` là origin tin cậy của React/Vite. Kiểm tra cả bước SMTP nhận thư và mở liên kết tại email inbox kiểm thử trước khi đưa vào vận hành.
@@ -77,6 +78,9 @@ $env:AUTH_TEST_POSTGRES_URL = "postgresql+psycopg://<test-user>:<test-password>@
 python -m pytest -q -rs tests/auth
 python -m pytest -q tests --ignore=tests/auth
 python tests/auth/docker_smoke.py
+python tests/auth/docker_smoke.py --full-backend
 ```
 
 Suite Auth hiển thị skip cho các ca PostgreSQL khi thiếu `AUTH_TEST_POSTGRES_URL`. Docker smoke dựng project test riêng, migrate trong container, chạy Auth qua HTTP, kiểm tra verification mail trong Mailpit, đăng nhập, refresh và logout. Lệnh tự dọn các container và volume của project test đó.
+
+Tùy chọn `--full-backend` dùng Compose chính và khởi động `app.main`. Nó kiểm tra readiness, Study Session trên Qdrant và đợi embedding/reranker thực tải xong. Chế độ này cần đủ dung lượng đĩa, RAM và kết nối Hugging Face để tải model vào cache của project smoke.

@@ -60,4 +60,26 @@ Các bài kiểm thử sẵn có được giữ nguyên. Warnings hiện có đ�
 
 Frontend Team cần tích hợp các màn hình account và routes email, Auth state riêng với Study Context, CSRF headers và refresh single-flight. Cần xác minh luồng trên domain HTTPS và SMTP thật trước khi chấp nhận production. Biến môi trường thật và secret thuộc môi trường triển khai.
 
-Ba tệp untracked có từ đầu nằm ngoài các commit State 6. Đó là `.vscode/settings.json`, `apply_mvp_v2_p0_fixes.py` và `docs/papers/final/02_RAGChecker_Supplemental.zip`. Push lên GitHub chờ yêu cầu tiếp theo.
+Ba tệp untracked có từ đầu nằm ngoài các commit State 6. Đó là `.vscode/settings.json`, `apply_mvp_v2_p0_fixes.py` và `docs/papers/final/02_RAGChecker_Supplemental.zip`.
+
+## Đồng bộ Docker PR #23 ngày 08/12/2026
+
+- Trước merge, nhánh State 6 ở `a8e9f4c458e5496cd04f1e69523ac3b6787c0608` và không có thay đổi tracked. Nhánh backup cục bộ `backup/state-6-before-pr23-a8e9f4c` giữ commit này. Ba tệp untracked được sao chép sang `.venv/state6-pr23-backup-ac8c7998/` và đối chiếu SHA-256 trước và sau merge.
+- Merge commit `b8d6751894953657e90d3a08c93634e43929b416` có hai parent là State 6 trước đồng bộ và `origin/main` tại `a80542ce6fbde0e14692e6ef025835accc46c243`. Commit Docker `e38e282`, merge Docker `b971cd9` và toàn bộ lịch sử Authentication đều còn trong ancestry.
+- Xung đột duy nhất ở `docker-compose.yml`. Kết quả giữ PostgreSQL, volume dữ liệu, `auth-migrate` và thứ tự chờ migration. Qdrant dùng `v1.20.3`. Backend giữ volume `hf_cache`, `HF_HOME` và healthcheck `start_period: 300s`. Backend và migration cùng đọc hai env file tùy chọn. Môi trường backend mặc định là production và có override `DSA_BACKEND_ENV` cho kiểm thử.
+- `backend/app/main.py` auto-merge, kết hợp Auth lifespan với model warmup nền và sweeper Study Session. `backend/requirements.txt` auto-merge, giữ dependency Auth và constraint `qdrant-client>=1.19,<1.21`. Hai module model loading với lock và `frontend/.dockerignore` khớp `origin/main`. Toàn bộ frontend, gồm thay đổi từ PR #24 đã có trên main, cũng khớp `origin/main`.
+- Smoke Auth-only tiếp tục dùng `docker-compose.auth-dev.yml` và Mailpit. Chế độ `--full-backend` thêm overlay riêng để chạy backend chính, PostgreSQL, Qdrant và Mailpit với volume và cổng test cô lập.
+
+| Kiểm tra sau đồng bộ | Kết quả thực tế |
+| --- | --- |
+| `docker compose config --quiet` | PASS cho Compose chính khi cả hai env file vắng mặt và cho Compose development. |
+| Full backend startup, PostgreSQL và Alembic | PASS qua Docker. PostgreSQL và Qdrant healthy, `auth-migrate` exit 0, DB ghi revision `6a01`, backend healthy và API Study Session truy cập đúng workspace trong Qdrant. |
+| Full backend Authentication | PASS qua HTTP với Mailpit, xác minh email, login, refresh rotation, profile và logout. |
+| Smoke Auth-only `python tests/auth/docker_smoke.py` | PASS với Compose development, PostgreSQL và Mailpit. |
+| Model warmup `python tests/auth/docker_smoke.py --full-backend` | PASS. Backend nạp embedding MiniLM và BGE reranker thật trên CPU từ Hugging Face. Ba test bổ sung kiểm tra readiness trước khi warmup hoàn tất, đóng lifespan và chỉ khởi tạo một model khi truy cập đồng thời. |
+| Regression Python `python -m pytest -q -rs tests` | PASS, 610 bài gồm 585 bài State 1–5 và 25 bài State 6, cùng 242 warnings. Lượt đầu có 602 PASS và 8 lỗi setup fixture SMTP. Đặt SMTP hostname cố định đã loại bỏ reverse DNS trên Windows. |
+| Frontend State 5 `npm test` | FAIL, 20 PASS và 6 FAIL. Bản trích trực tiếp từ `origin/main` tái hiện cùng 6 lỗi do kỳ vọng nhãn cũ trong Chat, Documents/Session, Quiz và Study Topics/Roadmap. |
+
+Các lần kiểm thử trên dùng dữ liệu và SMTP capture cục bộ. Kết quả SMTP production và browser HTTPS ở deployment vẫn chờ môi trường thật.
+
+Thay đổi ngoài merge commit gồm fixture SMTP, test warmup/lifespan, Docker smoke runner và overlay riêng dưới `tests/auth/`, hướng dẫn vận hành và báo cáo này. Log kiểm thử cục bộ nằm trong `.venv/state6-pr23-*-smoke.log` và `.venv/state6-pr23-*-frontend.log`.

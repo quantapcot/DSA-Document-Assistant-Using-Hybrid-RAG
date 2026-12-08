@@ -83,12 +83,13 @@ def smtp_capture():
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
         port = listener.getsockname()[1]
-    controller = Controller(Capture(), hostname="127.0.0.1", port=port)
-    controller.start()
+    # Keep the loopback SMTP fixture independent of the host's DNS resolver.
+    controller = Controller(Capture(), hostname="127.0.0.1", port=port, server_hostname="localhost")
     try:
+        controller.start()
         yield port, messages
     finally:
-        controller.stop()
+        controller.stop(no_assert=True)
 
 
 @pytest.fixture

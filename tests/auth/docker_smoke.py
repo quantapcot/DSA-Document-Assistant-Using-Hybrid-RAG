@@ -1,4 +1,5 @@
-"""Run the real backend image with PostgreSQL and Mailpit in an isolated Compose project."""
+"""Run Authentication or the full backend in an isolated Compose project."""
+import argparse
 from contextlib import ExitStack
 import os
 from pathlib import Path
@@ -78,7 +79,35 @@ def smoke(api: httpx.Client, mail: httpx.Client) -> None:
     require_status(api.get(f"{PREFIX}/me", headers=bearer), 401)
 
 
+def study_smoke(api: httpx.Client) -> None:
+    response = api.get("/ready")
+    require_status(response, 200)
+    if response.json().get("qdrant") != "ready":
+        raise RuntimeError("Qdrant readiness was not reported")
+    session = api.post("/api/sessions")
+    require_status(session, 201)
+    study = session.json()
+    docs = api.get("/api/documents", headers={"X-Study-Session-Token": study["token"]})
+    require_status(docs, 200)
+    if docs.json()["workspace_id"] != study["workspace_id"]:
+        raise RuntimeError("Study workspace was not isolated")
+
+
+def model_warmup_completed(compose: list[str], env: dict[str, str]) -> bool:
+    logs = subprocess.run(
+        [*compose, "logs", "--no-color", "backend"], cwd=ROOT, env=env,
+        check=True, capture_output=True, encoding="utf-8", errors="replace", timeout=20,
+    )
+    for line in logs.stdout.splitlines():
+        if "Model warmup notice:" in line:
+            raise RuntimeError(line)
+    return "Models preloaded (warmup) successfully." in logs.stdout
+
+
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--full-backend", action="store_true", help="Also start Qdrant and warm up the configured models")
+    args = parser.parse_args()
     docker = shutil.which("docker")
     if docker is None:
         raise SystemExit("BLOCKED: Docker CLI was not found")
@@ -95,25 +124,37 @@ def main() -> None:
         "AUTH_MAILPIT_UI_PORT": mail_port,
         "AUTH_POSTGRES_DEV_PORT": pg_port,
     }
+    if args.full_backend:
+        config.update(DSA_BACKEND_ENV="test", AUTH_SMOKE_IMAGE=f"{project}-backend:smoke")
+        files = ["-f", "docker-compose.yml", "-f", "tests/auth/docker-compose.full-smoke.yml"]
+    else:
+        files = ["-f", "docker-compose.auth-dev.yml", "-f", "tests/auth/docker-compose.smoke.yml"]
     env = {name: value for name, value in os.environ.items() if name not in config}
     with tempfile.TemporaryDirectory(prefix=project) as directory:
         env_file = Path(directory) / "smoke.env"
         env_file.write_text("".join(f"{key}={value}\n" for key, value in config.items()), encoding="utf-8")
         compose = [
-            docker, "compose", "--project-name", project, "--env-file", str(env_file),
-            "-f", "docker-compose.auth-dev.yml", "-f", "tests/auth/docker-compose.smoke.yml",
+            docker, "compose", "--project-name", project, "--env-file", str(env_file), *files,
         ]
         try:
-            subprocess.run([*compose, "up", "--detach", "--build"], cwd=ROOT, env=env, check=True, timeout=900)
+            up = ["up", "--detach", "--build"]
+            if args.full_backend:
+                up += ["--wait", "--wait-timeout", "360", "backend"]
+            subprocess.run([*compose, *up], cwd=ROOT, env=env, check=True, timeout=1200)
             with (
                 httpx.Client(base_url=f"http://127.0.0.1:{api_port}", trust_env=False) as api,
                 httpx.Client(base_url=f"http://127.0.0.1:{mail_port}", trust_env=False) as mail,
             ):
                 smoke(api, mail)
+                print("PASS: Docker auth migration, SMTP verification, login, refresh and logout", flush=True)
+                if args.full_backend:
+                    study_smoke(api)
+                    print("PASS: Full backend readiness and scoped Study Session on Qdrant", flush=True)
+                    eventually(lambda: model_warmup_completed(compose, env), "Model warmup did not complete", seconds=720)
+                    print("PASS: Embedding and reranker model warmup", flush=True)
         finally:
             subprocess.run([*compose, "down", "--volumes", "--rmi", "local"],
                            cwd=ROOT, env=env, check=True, timeout=120)
-    print("PASS: Docker auth migration, SMTP verification, login, refresh and logout")
 
 
 if __name__ == "__main__":
