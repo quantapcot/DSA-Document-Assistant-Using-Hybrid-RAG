@@ -429,7 +429,7 @@ def main() -> int:
         LEDGER_PATH,
         max_total_tokens=650_000,
         max_total_calls=320,
-        daily_utc_token_cap=150_000,
+        daily_utc_token_cap=200_000,
         max_concurrent_workers=1,
     )
 

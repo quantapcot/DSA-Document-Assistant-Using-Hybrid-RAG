@@ -9,7 +9,7 @@
     "locked_reserve_tokens": 40000,
     "operational_tokens_without_reserve": 610000,
     "max_provider_calls": 320,
-    "max_daily_utc_tokens": 150000,
+    "max_daily_utc_tokens": 200000,
     "max_concurrent_workers": 1,
     "task_caps": {
       "task1_3": 0,
