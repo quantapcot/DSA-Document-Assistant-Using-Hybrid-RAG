@@ -211,6 +211,10 @@ def persistence_smoke(compose, env, api, study, credentials, headers) -> None:
 
 
 def frontend_e2e(docker: str, nginx_container: str) -> None:
+    subprocess.run([
+        docker, "exec", nginx_container, "sh", "-ec",
+        "nginx -t && ! command -v node && test ! -e /usr/share/nginx/html/mockServiceWorker.js",
+    ], check=True, timeout=20)
     frontend = ROOT / "frontend" / "web"
     package_lock = json.loads((frontend / "package-lock.json").read_text(encoding="utf-8"))
     version = package_lock["packages"]["node_modules/@playwright/test"]["version"]

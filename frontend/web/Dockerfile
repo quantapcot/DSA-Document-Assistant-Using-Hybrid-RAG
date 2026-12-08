@@ -3,7 +3,8 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY . .
-RUN VITE_API_BASE_URL=/ VITE_USE_MOCK_API=false npm run build
+RUN VITE_API_BASE_URL=/ VITE_USE_MOCK_API=false npm run build \
+    && rm -f dist/mockServiceWorker.js
 
 FROM nginx:1.30-alpine
 COPY nginx/default.conf /etc/nginx/conf.d/default.conf
