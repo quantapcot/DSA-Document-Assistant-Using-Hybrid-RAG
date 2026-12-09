@@ -1,9 +1,9 @@
-# STATE 4 — BÁO CÁO TỔNG HỢP THỰC NGHIỆM (DAY 3 BOUNDED LIVE REPORT — INCOMPLETE)
+# STATE 4 — BÁO CÁO TỔNG HỢP THỰC NGHIỆM (DAY 4 BOUNDED LIVE REPORT — INCOMPLETE)
 
-**Ngày lập:** 2026-12-08 (UTC `2026-12-08`)
+**Ngày lập:** 2026-12-09 (UTC `2026-12-09`)
 **Nhánh làm việc:** `feat/state-4-re-evaluation`
 **Ứng viên đóng băng:** `state3_e5_frozen` (`58ee069e35382efc26edaf1f773bad3ba2990bb6`) — không tinh chỉnh.
-**Quyết định kỹ thuật hiện tại:** **`NO-GO / INCOMPLETE — KHÔNG ĐÓNG STATE 4`** *(chờ hoàn tất các thực nghiệm live còn lại ở các ngày UTC kế tiếp và Human QA cuối cùng)*.
+**Quyết định kỹ thuật hiện tại:** **`NO-GO / INCOMPLETE — KHÔNG ĐÓNG STATE 4`** *(đã hoàn tất 100% Task 4 và 100% Task 5; còn 2 kịch bản Legacy Roadmap `RM_02`, `RM_03` ở Day 5 và hoàn tất semantic QA cho 33 câu Quiz mới sinh)*.
 
 ---
 
@@ -46,15 +46,24 @@ Toàn bộ phán quyết xác nhận của Project Owner từ 03 tệp CSV đã 
   - **State 2 Paired (`35/35` = 100%):** `state3_e5_frozen` (`26` `llm`, `4` `extractive`, `5` `abstained`, TB `22.64s`) vượt `state2_minilm_frozen` (`23` `llm`, `6` `extractive`, `6` `abstained`, TB `33.82s`, nhanh hơn **`33.1%`**).
   - **RAGChecker (`12/12` = 100%):** **Mean Faithfulness = `80.83%`** (`0` contradicted; `7/12 = 1.00`, `HO4-14 = 0.00` do từ chối sai → **`G4-10 FAIL`**), **Mean GT Recall = `76.81%`**.
   - **Quiz (`4/8` chủ đề S3 đã chạy dưới trần `200,000`):** `BST_R2` (`5/5`, `14,705` tok, `err=None`), `AVL Tree` (`3/5` incomplete, `18,374` tok, `invalid_output`), `Quick Sort` (`3/5` incomplete, `18,269` tok, `invalid_output`), `Merge Sort` (`4/5` incomplete, `16,000` tok, `invalid_output`) → **`15/20` câu** (`5` det + `10` LLM), TB **`16,837` tok/chủ đề**.
-  - **Sổ ngân sách (UTC `2026-12-08`):** Tổng ngày **`191,144 / 200,000` tokens** (dừng sạch trước `QZ_S4_05_Dijkstra` do `191,144 + 18,000 > 200,000`). Tích lũy: **`336,351 / 650,000` tokens** (`Task 4 = 243,795 / 320,000` — **HOÀN TẤT DƯ `76,205` TOKENS**; `Task 5 = 92,556 / 250,000`; **dự phòng `40,000` KHÓA**) | **`149 / 320` calls**.
+- **Hoàn tất `100%` Task 5 Quiz A/B & Probes trong phiên Day 4 (UTC `2026-12-09`, trần ngày `200,000`, phân bổ Option A `Task 4 = 255k / Task 5 = 315k`):**
+  - **Preflight Day 4 (`openai/gpt-oss-120b`):** `HTTP 200`, `80` tokens (`x-ratelimit-remaining-requests: 999/1000`, `x-ratelimit-remaining-tokens: 7920/8000`).
+  - **4 chủ đề Quiz State 3 còn lại (`QZ_S4_05..08`):** `Dijkstra` (`3/5`, `16,829` tok, `invalid_output`), `BFS and DFS` (`2/5`, `20,428` tok, `invalid_output`), `Hash Table` (`2/5`, `6,721` tok, `err=provider`), `Stack and Queue` (`0/5`, `0` tok, `err=provider`).
+  - **8/8 chủ đề Quiz State 2 Paired (`state2_minilm_frozen`, LLM-only):** `BST` (`4/5`, `17,881`), `AVL` (`4/5`, `15,951`), `Quick Sort` (`4/5`, `17,840`), `Merge Sort` (`1/5`, `14,820`, `timeout`), `Dijkstra` (`2/5`, `12,709`), `BFS and DFS` (`1/5`, `16,712`), `Hash Table` (`5/5`, `11,374`, `completed`), `Stack and Queue` (`1/5`, `11,950`) → tổng **`22/40` câu (`1/8` sạch `5/5`, `119,237` tok, `5,419.9` tok/câu)**.
+  - **So sánh 8-topic A/B (`R4-01`):**
+    - *Tổng hợp 8 chủ đề (thô):* S3 **`22/40`** (`1/8` sạch `5/5`, `5` det + `17` LLM, `111,326` tok, `5,060.3` tok/câu) vs S2 **`22/40`** (`1/8` sạch `5/5`, `119,237` tok, `5,419.9` tok/câu) → giảm thô `+6.63%` *(nhiễu do S3 bị lỗi `provider` sớm ở `Hash Table` và `Stack and Queue`)*.
+    - *6 chủ đề sạch không lỗi `provider` (`BST`, `AVL`, `Quick Sort`, `Merge Sort`, `Dijkstra`, `BFS and DFS`):* S3 **`20/30`** (`104,605` tok, `5,230.3` tok/câu) vs S2 **`16/30`** (`95,913` tok, `5,994.6` tok/câu) → tổng token **`-9.06%`** (S3 tốn hơn), token/câu xác minh giảm **`+12.75%`** → **`R4-01 NOT MET (< 30%)`**, **`G4-12 FAIL (1/8 < 6/8)`**, **`G4-13 FAIL (22/40 < 32/40)`**.
+  - **2 Probes chuyển giao từ State 2 (`state3_e5_frozen`):** `QZ_08` (`Algorithm Design Techniques` → `0/5`, `failed`, `11,929` tok, `invalid_output` do toàn bộ bị loại vì `missing_question_context`), `QZ_03_RAW_VALIDATION` (`Tree, BST & AVL` → `4/5`, `incomplete`, `14,819` tok, `2` det + `2` LLM, xác nhận chấp nhận HTTP 200 thay vì 422).
+  - **Kiểm định cấu trúc & QA:** `48/48` câu non-historical (`26` S3 + `22` S2) đạt `100%` hợp lệ cấu trúc (4 đáp án phân biệt, `correct_index` hợp lệ, giải thích & bằng chứng đầy đủ). Phân biệt rõ: tính hợp lệ cấu trúc **không** thay thế semantic QA; `15` câu S3 Day 3 giữ nguyên đề xuất AI (`13/15` content PASS, `9/15` grounding PASS), còn `33` câu mới sinh Day 4 (`11` S3 + `22` S2) ở trạng thái `PENDING` semantic QA.
+  - **Sổ ngân sách (UTC `2026-12-09`):** Phiên Day 4 tiêu thụ **`190,043` tokens** và **`15` ledger calls** (`1` preflight + `14` Quiz/probe runs); dừng sạch trước `RM_02` tại `daily_utc_cap:2026-12-09` (`190,043 + 19,000 > 200,000`). Tích lũy: **`526,394 / 650,000` tokens** (`Task 4 = 243,875 / 255,000` [dư `11,125`]; `Task 5 = 282,519 / 315,000` [dư `32,481`]; `Task 6 Roadmap = 0 / 40,000` [dư `40,000`]; **dự phòng `40,000` KHÓA**) | **`164 / 320` calls** (`156` calls còn lại).
 
 ---
 
 ## 4. Đánh giá Khả thi Ngân sách & Bước tiếp theo
 
-1. **Khả thi ngân sách (Budget Option B giữ nguyên — KHÔNG tăng trần, KHÔNG điều phối liên-task, KHÔNG mở khóa `40,000` reserve):**
-   - **Task 4 (`Chat` + `RAGChecker`):** **100% HOÀN TẤT** (`243,795 / 320,000`, dư `76,205` tokens).
-   - **Task 5 (`Quiz` — CẢNH BÁO RỦI RO TRẦN `250,000`):** Còn **`157,444 / 250,000` tokens** cho `14` lượt còn lại (`4` S3 + `8` S2 + `2` probes). Với chi phí thực đo **`16,837` tok/chủ đề** (`n=4` S3), `157,444` tokens đủ cho **`~9` chủ đề** (hoàn tất `4` S3 còn lại + `~5` S2; thiếu `~78k` nếu chạy đủ cả `14` lượt mà không điều phối phần dư `76,205` của Task 4).
-   - **Task 6 (`Legacy Roadmap`):** Còn nguyên **`40,000 / 40,000`** tokens (`RM_02`, `RM_03`).
-2. **Ngân sách còn lại:** **`313,649 / 650,000` tokens** (`273,649` khả dụng + `40,000` dự phòng **KHÓA**), **`171 / 320` calls**. Ca kế tiếp: **`state3_e5_frozen::quiz::QZ_S4_05_Dijkstra`**.
-3. **Gói Human QA hợp nhất:** `.local-qa/state4/STATE4_FINAL_HUMAN_QA_PACKAGE.md` (đầy đủ `82/82` Candidate Chat kèm `Mandatory KUs` & toàn văn chunk trích dẫn, Quiz BST `INCOMPLETE`, `9/9` HTTP confirmed).
+1. **Khả thi ngân sách (Option B + Điều phối Option A đã phê duyệt — KHÔNG mở khóa `40,000` reserve):**
+   - **Task 4 (`Chat` + `RAGChecker`):** **100% HOÀN TẤT** (`243,875 / 255,000`, dư `11,125` tokens).
+   - **Task 5 (`Quiz A/B` + `2 Probes`):** **100% HOÀN TẤT** (`282,519 / 315,000`, dư `32,481` tokens).
+   - **Task 6 (`Legacy Roadmap`):** Còn nguyên **`40,000 / 40,000`** tokens cho **`2` kịch bản duy nhất còn lại (`RM_02`, `RM_03`)** (ước tính `~32k–38k` tokens, dư khả năng hoàn tất trong `1` phiên ngắn ngày UTC `2026-12-10`).
+2. **Ngân sách còn lại:** **`123,606 / 650,000` tokens** (`83,606` khả dụng + `40,000` dự phòng **KHÓA**), **`156 / 320` calls**. Ca nối tiếp chính xác: **`state3_e5_frozen::roadmap::RM_02`**.
+3. **Gói Human QA hợp nhất:** `.local-qa/state4/STATE4_FINAL_HUMAN_QA_PACKAGE.md` & `.local-qa/state4/STATE4_CONSOLIDATED_QA.jsonl` (`166` đơn vị QA đã hợp nhất trước Day 4 + `33` câu Quiz mới sinh Day 4 chờ semantic QA).

@@ -39,11 +39,14 @@ load_dotenv(REPO / "backend" / ".env")
 load_dotenv(REPO / ".env")
 
 import openai
+import app.generation.quiz_generator as _quiz_gen_mod
 from app.core.config import settings
 from app.core.telemetry import StudyMetrics, study_metrics
 from app.generation.quiz_generator import generate_quiz
 from app.generation.rag_engine import build_chat_response
+from app.generation.revision_generator import generate_roadmap
 from app.orchestration.request_flow import (
+    inventory_for_roadmap,
     resolve_quiz_concepts,
     retrieve_for_quiz,
     retrieve_for_study,
@@ -51,7 +54,7 @@ from app.orchestration.request_flow import (
 )
 from app.retrieval.config import RetrievalConfig
 from app.retrieval.hybrid_search import RetrievalEngine
-from app.schemas.contracts import ChatRequest, ChatTurn, QuizRequest
+from app.schemas.contracts import ChatRequest, ChatTurn, QuizRequest, RoadmapRequest
 
 from evaluation.state4.budget_ledger import BudgetCapError, State4BudgetLedger
 from evaluation.state4.live_eval_runner import State4EvaluationRunner
@@ -286,13 +289,20 @@ def invoke_state3_chat(
     }
 
 
-def invoke_state3_quiz(engine: RetrievalEngine, case: dict[str, Any]) -> dict[str, Any]:
+def invoke_state3_quiz(
+    engine: RetrievalEngine,
+    case: dict[str, Any],
+    *,
+    workspace_id: str = E5_WORKSPACE,
+    corpus_id: str = E5_CORPUS,
+    disable_deterministic: bool = False,
+) -> dict[str, Any]:
     req = _make_fake_request(engine)
     body = QuizRequest(
         topic=case["topic"],
         num_questions=int(case.get("num_questions", 5)),
-        workspace_id=E5_WORKSPACE,
-        corpus_id=E5_CORPUS,
+        workspace_id=workspace_id,
+        corpus_id=corpus_id,
     )
     metrics = StudyMetrics()
     tok = study_metrics.set(metrics)
@@ -310,9 +320,13 @@ def invoke_state3_quiz(engine: RetrievalEngine, case: dict[str, Any]) -> dict[st
             )
             return resp
 
+    orig_det = _quiz_gen_mod.build_deterministic_questions
+    if disable_deterministic:
+        _quiz_gen_mod.build_deterministic_questions = lambda *a, **kw: []
     try:
         resp = asyncio.run(_run())
     finally:
+        _quiz_gen_mod.build_deterministic_questions = orig_det
         study_metrics.reset(tok)
 
     q_list = []
@@ -341,6 +355,48 @@ def invoke_state3_quiz(engine: RetrievalEngine, case: dict[str, Any]) -> dict[st
         "questions": q_list,
         "rejected_questions": [],
         "refill_attempts": int(metrics.content_retries),
+        "generation_error": resp.generation_error,
+        "provider_calls": max(1, int(metrics.provider_calls)) if tok_sum["total_tokens"] > 0 else 0,
+        "provider_token_usage": tok_sum,
+    }
+
+
+def invoke_state3_roadmap(
+    engine: RetrievalEngine,
+    case: dict[str, Any],
+    *,
+    workspace_id: str = E5_WORKSPACE,
+    corpus_id: str = E5_CORPUS,
+) -> dict[str, Any]:
+    req = _make_fake_request(engine)
+    body = RoadmapRequest(
+        topic=case["goal"],
+        workspace_id=workspace_id,
+        corpus_id=corpus_id,
+    )
+    metrics = StudyMetrics()
+    tok = study_metrics.set(metrics)
+
+    async def _run():
+        async with study_request_budget("revision"):
+            evidence, has_documents = await inventory_for_roadmap(body, req)
+            return generate_roadmap(body.topic, evidence, has_documents=has_documents)
+
+    try:
+        resp = asyncio.run(_run())
+    finally:
+        study_metrics.reset(tok)
+
+    tok_sum = _sum_token_usage(metrics.token_usage)
+    if tok_sum["total_tokens"] > 0:
+        time.sleep(22.0)
+    return {
+        "http_status": 200,
+        "items": [it.model_dump(mode="json") for it in (resp.items or [])],
+        "citations": [c.model_dump(mode="json") for c in (resp.citations or [])],
+        "warnings": list(resp.warnings or []),
+        "uncovered_topics": list(resp.uncovered_topics or []),
+        "generation_mode": resp.generation_mode or "llm",
         "generation_error": resp.generation_error,
         "provider_calls": max(1, int(metrics.provider_calls)) if tok_sum["total_tokens"] > 0 else 0,
         "provider_token_usage": tok_sum,
@@ -598,13 +654,86 @@ def main() -> int:
                 print(f"  RAGChecker halted cleanly on budget cap: {exc}", flush=True)
             print("  Ledger snap:", ledger.snapshot(), flush=True)
 
-    print("=== 5. PRIORITY 3: STATE 3 8-TOPIC HYBRID QUIZ (IF DAILY BUDGET REMAINS) ===", flush=True)
+    print("=== 5. PRIORITY 3: STATE 3 8-TOPIC HYBRID QUIZ ===", flush=True)
     r_qz = runner.run_quiz_cases(
         quiz_cases,
         invoke_quiz=lambda c: invoke_state3_quiz(engine, c),
         estimated_tokens_per_case=19000,
     )
     print("  Quiz S3 result:", r_qz, flush=True)
+    print("  Ledger snap:", ledger.snapshot(), flush=True)
+
+    provider_halted = bool(
+        r_qz.get("halt_reason")
+        and ("provider_quota_exceeded" in str(r_qz["halt_reason"]) or "provider_authentication" in str(r_qz["halt_reason"]))
+    )
+
+    r_s2_qz: dict[str, Any] = {"halted": True, "halt_reason": r_qz.get("halt_reason")}
+    if not r_qz["halted"]:
+        print("=== 5B. PRIORITY 3B: STATE 2 8-TOPIC PAIRED QUIZ (LLM-ONLY, state2_minilm_frozen) ===", flush=True)
+        s2_quiz_cases = [
+            {
+                "case_id": f"QZ_S4_{i:02d}_{t.replace(' ', '_')}",
+                "topic": t,
+                "num_questions": 5,
+            }
+            for i, t in enumerate(opt_b["frozen_task5_quiz_matrix"]["eight_topics_ab"], start=1)
+        ]
+        r_s2_qz = s2_runner.run_quiz_cases(
+            s2_quiz_cases,
+            invoke_quiz=lambda c: invoke_state3_quiz(
+                s2_engine,
+                c,
+                workspace_id=MINILM_WORKSPACE,
+                corpus_id=MINILM_CORPUS,
+                disable_deterministic=True,
+            ),
+            estimated_tokens_per_case=19000,
+        )
+        print("  Quiz S2 result:", r_s2_qz, flush=True)
+        print("  Ledger snap:", ledger.snapshot(), flush=True)
+        if r_s2_qz.get("halt_reason") and (
+            "provider_quota_exceeded" in str(r_s2_qz["halt_reason"])
+            or "provider_authentication" in str(r_s2_qz["halt_reason"])
+        ):
+            provider_halted = True
+
+    r_probes: dict[str, Any] = {"halted": True, "halt_reason": r_s2_qz.get("halt_reason")}
+    if not r_qz["halted"] and not r_s2_qz["halted"]:
+        print("=== 5C. PRIORITY 3C: STATE 3 TRANSFERRED QUIZ PROBES (QZ_08, QZ_03_RAW_VALIDATION) ===", flush=True)
+        probe_quiz_cases = [
+            {"case_id": "QZ_08", "topic": "Algorithm Design Techniques", "num_questions": 5},
+            {"case_id": "QZ_03_RAW_VALIDATION", "topic": "Tree, BST & AVL", "num_questions": 5},
+        ]
+        r_probes = runner.run_quiz_cases(
+            probe_quiz_cases,
+            invoke_quiz=lambda c: invoke_state3_quiz(engine, c),
+            estimated_tokens_per_case=19000,
+        )
+        print("  Quiz Probes result:", r_probes, flush=True)
+        print("  Ledger snap:", ledger.snapshot(), flush=True)
+        if r_probes.get("halt_reason") and (
+            "provider_quota_exceeded" in str(r_probes["halt_reason"])
+            or "provider_authentication" in str(r_probes["halt_reason"])
+        ):
+            provider_halted = True
+
+    if not provider_halted:
+        print("=== 6. PRIORITY 4: LEGACY ROADMAP SCENARIOS (RM_02, RM_03 on state3_e5_frozen) ===", flush=True)
+        roadmap_cases = [
+            {"scenario_id": "RM_02", "goal": "Ôn cây: binary tree, BST, AVL, heap"},
+            {"scenario_id": "RM_03", "goal": "Ôn đồ thị: biểu diễn, BFS, DFS, đường đi ngắn nhất"},
+        ]
+        try:
+            r_rm = runner.run_roadmap_cases(
+                roadmap_cases,
+                invoke_roadmap=lambda c: invoke_state3_roadmap(engine, c),
+                estimated_tokens_per_case=19000,
+            )
+            print("  Roadmap S3 result:", r_rm, flush=True)
+        except BudgetCapError as exc:
+            print(f"  Roadmap halted cleanly on budget cap: {exc}", flush=True)
+
     print("  Final Ledger snap:", json.dumps(ledger.snapshot(), ensure_ascii=False, indent=2), flush=True)
     return 0
 
