@@ -124,9 +124,11 @@ describe("Interactive Quiz workflow", () => {
     // 2. Empty quiz (abstained)
     await user.clear(input);
     await user.type(input, "Segment Tree");
+    expect(screen.getByLabelText("Số câu hỏi")).toHaveValue("5");
     await user.click(screen.getByRole("button", { name: /Tạo bài trắc nghiệm/i }));
     await waitFor(() => {
-      expect(screen.getByText(/Chưa tạo được câu hỏi cho chủ đề "Segment Tree" \(0\/5\)/i)).toBeInTheDocument();
+      expect(screen.getByText('Chưa thể tạo câu hỏi cho "Segment Tree"')).toBeInTheDocument();
+      expect(screen.queryAllByRole("radio")).toHaveLength(0);
     });
 
     // 3. Quota exhausted (unavailable)

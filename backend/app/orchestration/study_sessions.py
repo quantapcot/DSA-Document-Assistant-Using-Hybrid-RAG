@@ -23,6 +23,7 @@ from .debug_chunks import remove_debug_workspace
 SESSION_CORPUS = "study-sessions"
 _WORKSPACE = re.compile(r"session-[0-9a-f]{32}\Z")
 _TOKEN = re.compile(r"[A-Za-z0-9_-]{43}\Z")
+_JWT_SHAPE = re.compile(r"[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\Z")
 logger = logging.getLogger(__name__)
 
 
@@ -134,12 +135,23 @@ def resolve_scope(request, workspace=None, corpus=None, *, require_session=False
     workspaces = [str(value).strip() for value in (workspace, request.headers.get("X-Workspace-Id"))
                   if value is not None]
     corpora = [str(value).strip() for value in (corpus, request.headers.get("X-Corpus-Id")) if value is not None]
-    auth = request.headers.get("Authorization")
+    auth_headers = request.headers.getlist("Authorization")
+    study_headers = request.headers.getlist("X-Study-Session-Token")
+    if len(auth_headers) > 1 or len(study_headers) > 1:
+        raise _denied()
+    auth = next(iter(auth_headers), None)
+    study_token = next(iter(study_headers), None)
     if auth is not None:
-        scheme, _, token = auth.partition(" ")
+        scheme, _, bearer = auth.partition(" ")
         if scheme.casefold() != "bearer":
             raise _denied()
-        actual = request.app.state.study_sessions.authenticate(token)
+        if study_token is None:
+            study_token = bearer
+        elif bearer != study_token and not _JWT_SHAPE.fullmatch(bearer):
+            raise _denied()
+        # An account JWT can accompany an explicit Study token. Only the Study token grants scope.
+    if study_token is not None:
+        actual = request.app.state.study_sessions.authenticate(study_token)
         if any(value != actual for value in workspaces) or any(value != SESSION_CORPUS for value in corpora):
             raise HTTPException(403, "Yêu cầu không thuộc phiên học hiện tại.")
         return actual, SESSION_CORPUS

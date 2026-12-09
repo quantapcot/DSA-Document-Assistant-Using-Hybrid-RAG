@@ -1,5 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { AuthProvider } from "@/auth/context";
+import { AccountPage, ForgotPasswordPage, LoginPage, RegisterPage, ResetPasswordPage, VerifyEmailPage } from "@/auth/pages";
 import { AppShell } from "@/components/shared/AppShell";
 import { ChatPage } from "@/pages/ChatPage";
 import { DocumentsPage } from "@/pages/DocumentsPage";
@@ -31,6 +33,12 @@ export function AppRoutes() {
       <Route path="/chat" element={<ChatPage />} />
       <Route path="/quiz" element={<QuizPage />} />
       <Route path="/study-topics" element={<StudyTopicsPage />} />
+      <Route path="/login" element={<LoginPage />} />
+      <Route path="/register" element={<RegisterPage />} />
+      <Route path="/verify-email" element={<VerifyEmailPage />} />
+      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+      <Route path="/reset-password" element={<ResetPasswordPage />} />
+      <Route path="/account" element={<AccountPage />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );
@@ -42,13 +50,15 @@ export function AppProviders({ queryClient }: { queryClient?: QueryClient }) {
     <ThemeProvider>
       <ToastProvider>
         <QueryClientProvider client={client}>
-          <SessionProvider>
-            <StudyWorkspaceStoreProvider>
-              <AppShell>
-                <AppRoutes />
-              </AppShell>
-            </StudyWorkspaceStoreProvider>
-          </SessionProvider>
+          <AuthProvider>
+            <SessionProvider>
+              <StudyWorkspaceStoreProvider>
+                <AppShell>
+                  <AppRoutes />
+                </AppShell>
+              </StudyWorkspaceStoreProvider>
+            </SessionProvider>
+          </AuthProvider>
         </QueryClientProvider>
       </ToastProvider>
     </ThemeProvider>

@@ -1,0 +1,47 @@
+x-smoke-image: &smoke-image
+  image: ${AUTH_SMOKE_IMAGE:?Set a project-specific backend image}
+  build:
+    context: ./backend
+    dockerfile: Dockerfile
+
+x-smoke-database: &smoke-database
+  AUTH_DATABASE_URL: postgresql+psycopg://dsa_auth:${AUTH_POSTGRES_PASSWORD:?Set a smoke password}@postgres:5432/dsa_auth
+
+x-smoke-auth: &smoke-auth
+  <<: *smoke-database
+  ENV: test
+  AUTH_SECRET_KEY: ${AUTH_SMOKE_SECRET_KEY:?Set a smoke JWT key}
+  AUTH_EMAIL_OUTBOX_KEY: ${AUTH_SMOKE_OUTBOX_KEY:?Set a smoke outbox key}
+  AUTH_COOKIE_SECURE: "false"
+  AUTH_SMTP_HOST: mailpit
+  AUTH_SMTP_PORT: "1025"
+  AUTH_SMTP_MODE: plain
+  AUTH_SMTP_FROM: dsa@example.com
+
+services:
+  auth-migrate:
+    <<: *smoke-image
+    command: ["alembic", "upgrade", "head"]
+    environment: *smoke-database
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  auth-email-worker:
+    <<: *smoke-image
+    command: ["python", "-m", "app.auth.email_worker"]
+    environment: *smoke-auth
+    depends_on:
+      auth-migrate:
+        condition: service_completed_successfully
+      mailpit:
+        condition: service_started
+
+  auth-smoke:
+    <<: *smoke-image
+    command: ["uvicorn", "app.auth.application:create_auth_app", "--factory", "--host", "0.0.0.0"]
+    depends_on:
+      auth-email-worker:
+        condition: service_started
+    environment: *smoke-auth
+    ports: ["127.0.0.1:${AUTH_SMOKE_API_PORT:?Set an API smoke port}:8000"]

@@ -1,0 +1,10 @@
+node_modules
+dist
+.env*
+*.local
+*.tsbuildinfo
+*.log
+coverage
+playwright-report
+test-results
+public/mockServiceWorker.js

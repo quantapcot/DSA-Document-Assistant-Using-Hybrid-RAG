@@ -7,7 +7,7 @@ test.describe("DSA Study Workspace — Mock Mode Browser E2E", () => {
 
     await page.goto("/");
 
-    await expect(page.getByTestId("backend-status-badge")).toContainText("Mock API sẵn sàng");
+    await expect(page.getByTestId("backend-status-badge")).toContainText("Chế độ thử nghiệm");
     await expect(page.getByTestId("document-availability-badge")).toContainText("2 tài liệu sẵn sàng");
     await expect(page.getByRole("heading", { name: "Tổng quan phiên học" })).toBeVisible();
 
@@ -61,7 +61,7 @@ test.describe("DSA Study Workspace — Mock Mode Browser E2E", () => {
     ]);
 
     await expect(page.getByText("Chỉ hỗ trợ định dạng .pdf và .docx.")).toBeVisible();
-    await page.getByRole("button", { name: /Nạp vào hệ thống/i }).click();
+    await page.getByRole("button", { name: "Tải lên" }).click();
 
     await expect(page.getByTestId("document-availability-badge")).toContainText("3 tài liệu sẵn sàng");
     await expect(page.getByText("03_QuickSort_Lab.pdf").first()).toBeVisible();
@@ -126,15 +126,15 @@ test.describe("DSA Study Workspace — Mock Mode Browser E2E", () => {
     await expect(page.getByTestId("topics-total-count")).toHaveText("7");
 
     // Legacy Roadmap secondary tab
-    await page.getByRole("tab", { name: /Lộ trình ôn tập \(Legacy Roadmap\)/i }).click();
+    await page.getByRole("tab", { name: "Lộ trình ôn tập" }).click();
     await page.getByLabel(/Chủ đề muốn lập lộ trình/i).fill("Tree");
     await page.getByRole("button", { name: "Tạo lộ trình ôn tập" }).click();
     await expect(page.getByText(/Bước 1 — Binary Search Tree \(BST\)/i)).toBeVisible();
 
     // Back to Study Topics and launch Quiz on supported Dijkstra (returns partial 3/5)
-    await page.getByRole("tab", { name: /Chủ đề học tập \(Study Topics\)/i }).click();
+    await page.getByRole("tab", { name: "Chủ đề học tập" }).click();
     await page.getByLabel(/Lọc theo tên khái niệm/i).fill("Dijkstra");
-    await page.getByRole("button", { name: "Áp dụng lọc" }).click();
+    await page.getByRole("button", { name: "Lọc" }).click();
     await expect(page.getByTestId("topics-total-count")).toHaveText("1");
 
     await page.getByRole("button", { name: "Tạo Quiz" }).click();

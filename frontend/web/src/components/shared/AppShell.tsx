@@ -8,7 +8,9 @@ import {
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { NavLink } from "react-router-dom";
+import { NavLink, useLocation } from "react-router-dom";
+import { AccountActions } from "@/auth/AccountActions";
+import { ACCOUNT_PATHS } from "@/auth/pages";
 import { apiClient, USE_MOCK_API } from "@/api/client";
 import { BackendStatusBadge } from "@/components/shared/BackendStatusBadge";
 import { SessionStatusBar } from "@/components/shared/SessionStatusBar";
@@ -28,6 +30,7 @@ const NAV_ITEMS = [
 ];
 
 export function AppShell({ children }: { children: ReactNode }) {
+  const isAccountPage = ACCOUNT_PATHS.has(useLocation().pathname.replace(/\/+$/, "").toLowerCase());
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const { theme, toggleTheme } = useTheme();
   const { session, status, notice, clearNotice, errorMessage, startNewSession, isBusy } = useSession();
@@ -165,6 +168,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             ) : (
               <Badge variant="outline">Chưa có phiên hoạt động</Badge>
             )}
+            <AccountActions />
           </div>
         </header>
 
@@ -175,7 +179,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         )}
 
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6">
-          {notice && (
+          {!isAccountPage && notice && (
             <div
               role="status"
               className={cn(
@@ -198,7 +202,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             </div>
           )}
 
-          {status === "error" && !session && (
+          {!isAccountPage && status === "error" && !session && (
             <div className="mb-5 rounded-xl border border-[var(--danger-border)] bg-[var(--danger-bg)] p-5 text-sm text-[var(--danger-text)]">
               <p className="font-semibold">Không thể khởi tạo phiên học với Backend</p>
               <p className="mt-1">{errorMessage || "Vui lòng kiểm tra kết nối FastAPI Backend rồi thử lại."}</p>
@@ -215,7 +219,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             </div>
           )}
 
-          {status === "deleted" && !session ? (
+          {!isAccountPage && status === "deleted" && !session ? (
             <div className="flex flex-col items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface)] px-6 py-12 text-center">
               <h2 className="text-lg font-semibold">Phiên học đã kết thúc</h2>
               <p className="mt-1.5 max-w-md text-sm text-[var(--text-muted)]">

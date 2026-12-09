@@ -6,10 +6,11 @@ import os
 import logging
 from pathlib import Path
 from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
 from app.api.routes import health, chat, quiz, revision, study_topics, upload, documents, sessions
 from app.api.middleware.observability import ObservabilityMiddleware
+from app.auth.application import auth_lifespan, install_auth
+from app.auth.config import AuthSettings
 from app.retrieval.config import RetrievalConfig
 from app.retrieval.hybrid_search import RetrievalEngine
 from app.orchestration.study_sessions import SessionRegistry
@@ -77,7 +78,7 @@ def _warmup_models(retrieval_config: RetrievalConfig) -> None:
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI):
+async def study_lifespan(app: FastAPI):
     logging.basicConfig(level=logging.INFO)
     # Khởi tạo RetrievalEngine Singleton một lần duy nhất khi ứng dụng khởi động
     logger.info("Initializing Retrieval Engine Singleton...")
@@ -112,6 +113,13 @@ async def lifespan(app: FastAPI):
             app.state.retrieval_engine.client.close()
 
 
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    async with auth_lifespan(app), study_lifespan(app):
+        yield
+
+
+
 app = FastAPI(
     title=settings.APP_NAME,
     description="Backend API Server cho Trợ lý Học tập môn DSA (Track C)",
@@ -120,14 +128,7 @@ app = FastAPI(
 )
 app.state.study_sessions = SessionRegistry(settings.SESSION_RUNTIME_DIR, settings.SESSION_TTL_SECONDS)
 
-# Cấu hình CORS cho phép Streamlit Frontend (Port 8501) kết nối sang
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+install_auth(app, AuthSettings())
 
 # Tích hợp Observability Middleware
 app.add_middleware(ObservabilityMiddleware)

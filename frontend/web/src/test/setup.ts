@@ -43,6 +43,17 @@ if (typeof window !== "undefined") {
   if (typeof Element !== "undefined" && !Element.prototype.scrollIntoView) {
     Element.prototype.scrollIntoView = () => {};
   }
+  if (!window.navigator.locks) {
+    let tail = Promise.resolve<unknown>(undefined);
+    Object.defineProperty(window.navigator, "locks", {
+      configurable: true,
+      value: { request: <T>(_name: string, work: () => Promise<T>) => {
+        const result = tail.then(work);
+        tail = result.catch(() => undefined);
+        return result;
+      } },
+    });
+  }
 }
 
 beforeAll(() => {

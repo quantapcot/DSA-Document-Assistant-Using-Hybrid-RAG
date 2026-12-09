@@ -1,0 +1,53 @@
+# Test overrides for docker-compose.yml. All state belongs to the smoke project.
+x-smoke-database: &smoke-database
+  AUTH_DATABASE_URL: postgresql+psycopg://dsa_auth:${AUTH_POSTGRES_PASSWORD:?Set a smoke password}@postgres:5432/dsa_auth
+x-smoke-auth: &smoke-auth
+  <<: *smoke-database
+  AUTH_SECRET_KEY: ${AUTH_SMOKE_SECRET_KEY:?Set a smoke JWT key}
+  AUTH_EMAIL_OUTBOX_KEY: ${AUTH_SMOKE_OUTBOX_KEY:?Set a smoke outbox key}
+  AUTH_COOKIE_SECURE: "false"
+  AUTH_APP_URL: ${AUTH_SMOKE_APP_URL:-http://127.0.0.1:5173}
+  AUTH_CORS_ORIGINS: ${AUTH_SMOKE_ORIGINS:?Set the smoke browser and HTTP client origins}
+  AUTH_SMTP_HOST: mailpit
+  AUTH_SMTP_PORT: "1025"
+  AUTH_SMTP_MODE: plain
+  AUTH_SMTP_FROM: dsa@example.com
+
+services:
+  qdrant:
+    container_name: !reset null
+
+  auth-migrate:
+    image: ${AUTH_SMOKE_IMAGE:?Set a project-specific backend image}
+    env_file: !reset []
+    environment: *smoke-database
+
+  auth-email-worker:
+    image: ${AUTH_SMOKE_IMAGE:?Set a project-specific backend image}
+    env_file: !reset []
+    environment: *smoke-auth
+    depends_on:
+      mailpit:
+        condition: service_started
+
+  backend:
+    image: ${AUTH_SMOKE_IMAGE:?Set a project-specific backend image}
+    container_name: !reset null
+    env_file: !reset []
+    volumes:
+      - smoke_runtime:/app/data/runtime
+    depends_on:
+      mailpit:
+        condition: service_started
+    environment:
+      <<: *smoke-auth
+      GROQ_API_KEY: ""
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      HF_HUB_DISABLE_PROGRESS_BARS: "1"
+
+  mailpit:
+    # The browser container shares Nginx's network for localhost and reads SMTP capture directly.
+    networks: [default, gateway]
+
+volumes:
+  smoke_runtime:

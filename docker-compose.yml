@@ -7,11 +7,62 @@
 # Dừng & xóa container:
 #   docker compose down
 #
-# Dừng & xóa container + volume (reset database):
-#   docker compose down -v
 # ============================================================
 
+x-backend-image: &backend-image
+  image: dsa-backend:local
+  build:
+    context: ./backend
+    dockerfile: Dockerfile
+
+x-backend-env-files: &backend-env-files
+  - path: ./.env
+    required: false
+  - path: ./backend/.env
+    required: false
+
 services:
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${AUTH_POSTGRES_DB:-dsa_auth}
+      POSTGRES_USER: ${AUTH_POSTGRES_USER:-dsa_auth}
+      POSTGRES_PASSWORD: ${AUTH_POSTGRES_PASSWORD:?Set AUTH_POSTGRES_PASSWORD in the root .env}
+    volumes:
+      - auth_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", 'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 5s
+      timeout: 4s
+      retries: 12
+
+  auth-migrate:
+    <<: *backend-image
+    command: ["alembic", "upgrade", "head"]
+    env_file: *backend-env-files
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  auth-email-worker:
+    <<: *backend-image
+    command: ["python", "-m", "app.auth.email_worker"]
+    env_file: *backend-env-files
+    environment:
+      ENV: ${DSA_BACKEND_ENV:-docker-local}
+    restart: unless-stopped
+    stop_grace_period: 60s
+    depends_on:
+      auth-migrate:
+        condition: service_completed_successfully
+
+  mailpit:
+    image: axllent/mailpit:v1.34.1
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${AUTH_MAILPIT_UI_PORT:-8025}:8025"
 
   # ──────────────────────────────────────────────────────────
   # 1. Qdrant Vector Database (chạy ở chế độ server)
@@ -20,11 +71,8 @@ services:
     image: qdrant/qdrant:v1.20.3
     container_name: dsa_qdrant
     restart: unless-stopped
-    ports:
-      - "127.0.0.1:6333:6333"  # Host-only debug; Backend uses Docker network
-      - "127.0.0.1:6334:6334"
     volumes:
-      - qdrant_data:/qdrant/storage
+      - qdrant_data_v1203:/qdrant/storage
     environment:
       QDRANT__SERVICE__HTTP_PORT: 6333
     healthcheck:
@@ -47,16 +95,17 @@ services:
   # 2. Backend — FastAPI + Hybrid RAG Engine
   # ──────────────────────────────────────────────────────────
   backend:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
+    <<: *backend-image
     container_name: dsa_backend
     restart: unless-stopped
-    ports:
-      - "127.0.0.1:8000:8000"  # Streamlit calls Backend inside Docker network
+    networks: [default, gateway]
     depends_on:
       qdrant:
         condition: service_healthy
+      auth-migrate:
+        condition: service_completed_successfully
+      auth-email-worker:
+        condition: service_started
     environment:
       # Trỏ tới Qdrant container trong Docker network
       QDRANT_MODE: server
@@ -64,12 +113,9 @@ services:
       RETRIEVAL_CONFIG_PATH: /app/configs/retrieval.mvp.yaml
       SESSION_RUNTIME_DIR: /app/data/runtime
       HF_HOME: /root/.cache/huggingface
-      ENV: production
-    env_file:
-      - path: ./.env
-        required: false
-      - path: ./backend/.env
-        required: false
+      ENV: ${DSA_BACKEND_ENV:-docker-local}
+      FORWARDED_ALLOW_IPS: ${WEB_PROXY_IP:-172.31.250.2}
+    env_file: *backend-env-files
     volumes:
       # Keep session registry and temporary uploads across backend restarts.
       - ./data/runtime:/app/data/runtime
@@ -83,28 +129,60 @@ services:
       start_period: 300s
 
   # ──────────────────────────────────────────────────────────
-  # 3. Frontend — Streamlit UI
+  # 3. Frontend — React build and same-origin API gateway
   # ──────────────────────────────────────────────────────────
   frontend:
     build:
-      context: ./frontend
-      dockerfile: Dockerfile
-    container_name: dsa_frontend
+      context: ./frontend/web
     restart: unless-stopped
     ports:
-      - "8501:8501"
+      - "127.0.0.1:${WEB_PORT:-8080}:80"
+    networks:
+      gateway:
+        ipv4_address: ${WEB_PROXY_IP:-172.31.250.2}
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/nginx-health"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+
+  streamlit:
+    profiles: [legacy]
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${LEGACY_PORT:-8501}:8501"
     depends_on:
       backend:
         condition: service_healthy
     environment:
-      # Trỏ tới Backend container trong Docker network
       BACKEND_URL: http://backend:8000
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8501/_stcore/health', timeout=3).read()"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+networks:
+  gateway:
+    ipam:
+      config:
+        - subnet: ${WEB_PROXY_SUBNET:-172.31.250.0/28}
+          # Reserve Nginx's static address outside the dynamic allocation pool.
+          ip_range: ${WEB_PROXY_DYNAMIC_RANGE:-172.31.250.8/29}
 
 # ──────────────────────────────────────────────────────────
 # Named Volumes
 # ──────────────────────────────────────────────────────────
 volumes:
-  qdrant_data:
+  auth_postgres_data:
+  # Keep pre-1.20 data in its original volume. This version starts from a reindexed corpus.
+  qdrant_data_v1203:
     driver: local
   hf_cache:
     driver: local

@@ -1,6 +1,7 @@
 # dsa_ai_agent/backend/app/api/routes/health.py
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
+from sqlalchemy.exc import SQLAlchemyError
 from app.core.config import settings
 import logging
 
@@ -23,7 +24,7 @@ async def health_check():
 
 @router.get("/ready", tags=["System Health"])
 async def readiness_check(request: Request):
-    """Return 503 when the Retrieval engine or its Qdrant backend is unavailable."""
+    """Return 503 when a configured backend dependency is unavailable."""
     engine = getattr(request.app.state, "retrieval_engine", None)
     if engine is None or getattr(engine, "client", None) is None:
         raise HTTPException(503, detail="retrieval_unavailable")
@@ -32,6 +33,13 @@ async def readiness_check(request: Request):
     except Exception as exc:
         logger.warning("Qdrant readiness failed: %s", type(exc).__name__)
         raise HTTPException(503, detail="qdrant_unavailable") from None
+    auth = getattr(request.app.state, "auth_service", None)
+    if auth is not None:
+        try:
+            await run_in_threadpool(auth.check_connection)
+        except SQLAlchemyError as exc:
+            logger.warning("Authentication readiness failed: %s", type(exc).__name__)
+            raise HTTPException(503, detail="auth_unavailable") from None
     config = getattr(engine, "config", None)
     return {"status": "ready", "retrieval": "ready", "qdrant": "ready",
             "reranker_configured": bool(getattr(config, "reranker_model", None))}
