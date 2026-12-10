@@ -1,6 +1,7 @@
 import os
 import re
 import subprocess
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import uuid4
@@ -231,7 +232,8 @@ def apply_practice_grants(content, roles):
         db.exec_driver_sql(re.sub(r""":(["'])(practice_\w+_role)\1""", substitute, grants))
 
 
-def test_catalog_role_permissions_through_separate_logins(practice_roles, postgres_database, migrate):
+@contextmanager
+def practice_role_connections(practice_roles, postgres_database, migrate):
     roles, password = practice_roles
     database = make_url(postgres_database)
     admin = auth_engine(database.render_as_string(hide_password=False))
@@ -248,6 +250,16 @@ def test_catalog_role_permissions_through_separate_logins(practice_roles, postgr
         result = apply_practice_grants(engines["content"], roles)
         if result is not None:
             assert result.returncode == 0, result.stderr
+        yield admin, engines
+    finally:
+        for engine in engines.values():
+            engine.dispose()
+        admin.dispose()
+
+
+def test_catalog_role_permissions_through_separate_logins(practice_roles, postgres_database, migrate):
+    roles, _ = practice_roles
+    with practice_role_connections(practice_roles, postgres_database, migrate) as (admin, engines):
         with engines["content"].begin() as db:
             owner = db.scalar(text("SELECT nspowner::regrole::text FROM pg_namespace WHERE nspname = 'practice'"))
             assert owner == roles["content"]
@@ -324,7 +336,3 @@ def test_catalog_role_permissions_through_separate_logins(practice_roles, postgr
                     raw = db.connection.driver_connection
                     db.exec_driver_sql(sql.SQL("REVOKE {} FROM {}").format(group, member).as_string(raw))
                     db.exec_driver_sql(f"REVOKE {privileges} ON {relation} FROM {group.as_string(raw)}")
-    finally:
-        for engine in engines.values():
-            engine.dispose()
-        admin.dispose()

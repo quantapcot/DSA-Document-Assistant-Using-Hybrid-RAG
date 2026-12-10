@@ -1,8 +1,8 @@
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import CheckConstraint, ForeignKey, ForeignKeyConstraint, Index, String, Text, UniqueConstraint, func
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy import CheckConstraint, ForeignKey, ForeignKeyConstraint, Index, String, Text, UniqueConstraint, and_, func
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.auth.models import Base
 
@@ -25,6 +25,17 @@ class Problem(Base):
     published_version_id: Mapped[UUID | None]
     archived_at: Mapped[datetime | None]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    published_version: Mapped["ProblemVersion | None"] = relationship(
+        "ProblemVersion",
+        primaryjoin=lambda: and_(
+            Problem.id == ProblemVersion.problem_id,
+            Problem.published_version_id == ProblemVersion.id,
+            ProblemVersion.published_at.is_not(None),
+        ),
+        foreign_keys=lambda: (Problem.id, Problem.published_version_id),
+        viewonly=True,
+        lazy="raise",
+    )
 
 
 class ProblemVersion(Base):
