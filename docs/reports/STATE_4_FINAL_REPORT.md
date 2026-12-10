@@ -1,10 +1,13 @@
-# STATE 4 — BÁO CÁO TỔNG HỢP THỰC NGHIỆM (DAY 5 FINAL LIVE COMPLETION & CLOSURE PREPARATION DRAFT)
+# STATE 4 — BÁO CÁO TỔNG HỢP THỰC NGHIỆM & SẴN SÀNG ĐÓNG PHẠM VI (FINAL CLOSURE READINESS & HANDOVER REPORT)
 
 **Ngày lập:** 2026-12-10 (UTC `2026-12-10`)
 **Nhánh làm việc:** `feat/state-4-re-evaluation`
 **Ứng viên đóng băng:** `state3_e5_frozen` (`58ee069e35382efc26edaf1f773bad3ba2990bb6`) — không tinh chỉnh.
-**Trạng thái thực thi live:** **`100%` CÁC CA LIVE ĐỦ ĐIỀU KIỆN ĐÃ HOÀN TẤT** (`82/82` Candidate Chat + `35/35` S2 Paired Chat + `12/12` RAGChecker + `9/9` HTTP + `8/8` S3 Quiz + `8/8` S2 Paired Quiz + `2/2` Quiz Probes + `2/2` Legacy Roadmap `RM_02`, `RM_03`).
-**Quyết định kỹ thuật hiện tại:** **`NO-GO — CHƯA ĐÓNG CHÍNH THỨC STATE 4`** *(chờ Semantic QA cho `RM_02`, `RM_03` và phê duyệt đóng phạm vi có điều kiện của Project Owner)*.
+**Trạng thái cuối cùng:**
+- **Eligible live evaluation:** **`COMPLETED`** (`158/158` ca đủ điều kiện; `5` negative controls chưa xác thực GT bị loại trừ có kiểm toán với `0` tokens).
+- **Semantic review:** **`COMPLETED WITH KNOWN EVIDENCE LIMITATIONS`** (`199` đơn vị trong `STATE4_CONSOLIDATED_QA.jsonl` theo schema 6 chiều đóng băng + `2` đơn vị Roadmap trong `STATE4_ROADMAP_SEMANTIC_QA_ADJUDICATIONS.json` = **`201` tổng đơn vị QA**: `34` `human_direct_confirmed`, `150` `ai_assisted_authorized`, `17` `pending`).
+- **Quality acceptance:** **`NO-GO`** *(bảo toàn toàn bộ cổng `FAIL`, mục tiêu nghiên cứu `NOT MET` và hạng mục `PENDING`; không hạ ngưỡng)*.
+- **Formal State 4 closure:** **`AWAITING PROJECT OWNER APPROVAL`** *(không tự đóng State 4 và không merge `main` trước khi có phê duyệt chính thức)*.
 
 ---
 
@@ -72,7 +75,11 @@ Toàn bộ phán quyết xác nhận của Project Owner từ 03 tệp CSV đã 
   - **Preflight Day 5 (`openai/gpt-oss-120b`):** `HTTP 200 OK`, `90` tokens (`1,355.0 ms`; `999/1000` requests còn lại, `7,910/8,000` TPM còn lại).
   - **`RM_02`** (`Ôn cây: binary tree, BST, AVL, heap`): `status=completed`, `HTTP 200`, `llm`, `generation_error=None`, **`13` mục**, **`15` citations** (`15/15` phân giải được toàn văn chunk E5), **`12` inner provider calls**, **`18,912` tokens** (`13,463` prompt + `5,449` completion), **`192.34s`** (so với baseline S2 đóng băng ngày `2026-12-06`: `13` mục, `15` citations, `12` calls, `19,794` tok, `238.9s`). Kiểm định tự động: `100%` DAG prerequisite hợp lệ, `12/13` `support_quote` khớp nguyên văn (`T10` lệch), **`AVL` bị lọt sang `uncovered_topics`** (`Binary Tree/BST/Heap` có mặt trong items), `6/66` tiêu đề nhiễu PDF/slide trong `uncovered_topics`.
   - **`RM_03`** (`Ôn đồ thị: biểu diễn, BFS, DFS, đường đi ngắn nhất`): `status=completed`, `HTTP 200`, `llm`, `generation_error=None`, **`13` mục**, **`16` citations** (`16/16` phân giải được toàn văn chunk E5), **`12` inner provider calls**, **`19,178` tokens** (`14,015` prompt + `5,163` completion), **`191.29s`** (so với baseline S2 ngày `2026-12-06`: `11` mục, `13` citations, `12` calls, `19,181` tok, `229.6s`). Kiểm định tự động: `100%` DAG prerequisite hợp lệ, `12/13` `support_quote` khớp nguyên văn (`T10` lệch), **`BFS` bị lọt sang `uncovered_topics`** (`Graph Representation/DFS/Shortest Path` có mặt trong items), `5/23` tiêu đề nhiễu PDF/slide trong `uncovered_topics`.
-  - **Semantic QA Roadmap (`RM_02`, `RM_03`):** Gói bằng chứng đầy đủ (`31/31` chunk toàn văn) đã xuất tại `.local-qa/state4/STATE4_FINAL_ROADMAP_QA_PACKAGE.md` (bản sao `Downloads`, `66,035` bytes, SHA-256 `44850faeb24417fefd0072e3853c4ea3f087c5b56393eb77f1f3d7cb84129a26`); **Semantic Correctness & Grounding giữ trạng thái `PENDING`** chờ rà soát.
+  - **Semantic QA Roadmap (`RM_02`, `RM_03` — ĐÃ IMPORT, `ai_assisted_authorized`, lưu tại `STATE4_ROADMAP_SEMANTIC_QA_ADJUDICATIONS.json`):**
+    - Nguồn xác minh: `.local-qa/state4/STATE4_FINAL_ROADMAP_QA_PACKAGE.md` (`66,035` bytes, SHA-256 `44850faeb24417fefd0072e3853c4ea3f087c5b56393eb77f1f3d7cb84129a26`).
+    - **`RM_02` (`state3_e5_frozen::roadmap::RM_02`):** Semantic Correctness = **`FAIL`**, Semantic Grounding = **`FAIL`**, cả 5 chiều rubric bổ trợ định tính = **`FAIL`** (`KU1: PARTIAL`, `KU2: PARTIAL`, `KU3: FAIL — thiếu AVL`, `KU4: PARTIAL`). Lý do chính: thiếu AVL, duyệt cây nhị phân/thao tác BST chưa đầy đủ, thiếu heapify/extract/đầy đủ tính chất heap; lỗi trình tự sư phạm (`T10` weighted-tree nâng cao lại là tiên quyết của `T2` Tree Fundamentals); scope drift (`T8–T11`); trùng lắp `T1`/`T4`; `T17` thiếu ngữ cảnh chứng minh; `T18` không phân biệt rõ explicit-key vs implicit-key Treap; `T10` lệch `support_quote` verbatim (dù ý nghĩa cốt lõi được hỗ trợ); `uncovered_topics` chứa mục trùng, ngoài phạm vi và boilerplate.
+    - **`RM_03` (`state3_e5_frozen::roadmap::RM_03`):** Semantic Correctness = **`FAIL`**, Semantic Grounding = **`FAIL`**, cả 5 chiều rubric bổ trợ định tính = **`FAIL`** (`KU1: PARTIAL`, `KU2: FAIL — thiếu BFS`, `KU3: PASS`, `KU4: PARTIAL`). Lý do chính: thiếu BFS, biểu diễn đồ thị chưa đầy đủ, thiếu điều kiện áp dụng đường đi ngắn nhất; nội dung DFS/shortest-path nâng cao thiếu tiên quyết nền tảng; trùng lặp Fibonacci Heap (`T5`/`T9`); `T18` chủ yếu dựa mục lục; scope drift (`T12`/`T13` độ phức tạp tính toán); `T11` không phân biệt liệt kê mọi đường đi vs cây đường đi ngắn nhất; `T16` thiếu điều kiện & ký hiệu nhất quán; **`T21` không phân biệt FIFO Queue, Stack và Priority Queue do chính nguồn trích dẫn chứa phát biểu gây hiểu nhầm (ghi nhận rõ là lỗi chất lượng tài liệu corpus, không chỉ là ảo giác LLM)**; `T10` lệch `support_quote` verbatim; `uncovered_topics` chứa boilerplate và mục đã phủ một phần.
+    - **Bảo toàn kết quả kiểm định cấu trúc độc lập:** `HTTP 2/2`, `DAG tiên quyết hợp lệ về mặt cấu trúc 2/2` *(không đồng nhất với chất lượng tiên quyết sư phạm)*, `31/31` citations phân giải toàn văn, `24/26` `support_quote` verbatim. Các nhãn 5 chiều & KU là phán quyết định tính bổ trợ, không tạo thêm cổng số lượng chính thức mới.
 
 ---
 
@@ -87,12 +94,12 @@ Toàn bộ phán quyết xác nhận của Project Owner từ 03 tệp CSV đã 
      - `task6_roadmap`: **`38,090 / 40,000`** (dư `1,910`) — **100% hoàn tất**.
      - `reserve`: **`0 / 40,000`** — **KHÓA**.
    - **Ledger Calls vs Actual Provider HTTP Requests:** **`167 / 320` ledger calls** (cấp ca/lượt chạy) so với **`292` yêu cầu HTTP nội bộ thực tế tới Groq** (`8` preflight + `75` S3 Chat có token + `6` S3 Chat `quota_exceeded` Day 1 + `32` S2 Paired Chat + `12` RAGChecker + `76` S3 Quiz/Probes + `59` S2 Paired Quiz + `24` S3 Roadmap `RM_02`/`RM_03`).
-2. **Tách bạch nghiêm ngặt các tầng bằng chứng (bảo toàn `199`-unit QA ledger):**
-   - *Live execution coverage:* **`100%`** ca đủ điều kiện (`158` completed case IDs; `5` negative controls chưa xác thực GT giữ loại trừ `0` tokens).
-   - *Automated structural / citation checks:* `48/48` Quiz hợp lệ cấu trúc, `65/69 (94.20%)` Chat citation-label valid, `26/26` Roadmap items có cấu trúc & DAG hợp lệ (`24/26` `support_quote` verbatim). **KHÔNG** thay thế cho đánh giá ngữ nghĩa.
+2. **Tách bạch nghiêm ngặt các tầng bằng chứng (`199` đơn vị schema đóng băng + `2` đơn vị Roadmap đồng hành = `201` tổng đơn vị QA):**
+   - *Live execution coverage:* **`158/158` (`100%`)** ca đủ điều kiện (`5` negative controls chưa xác thực GT giữ loại trừ `0` tokens).
+   - *Automated structural / citation checks:* `48/48` Quiz hợp lệ cấu trúc, `65/69 (94.20%)` Chat citation-label valid, `2/2` Roadmap `HTTP 200` & `DAG cấu trúc hợp lệ` (`31/31` citations phân giải toàn văn, `24/26` `support_quote` verbatim). **KHÔNG** thay thế cho đánh giá ngữ nghĩa hay chất lượng sư phạm.
    - *Independent human judgments (`34` units):* `20` S3 HO20 (`8/20 PASS`), `5` S3 Q001–Q005, `9` HTTP edge cases (`9/9 PASS` status/expected scope).
-   - *AI-assisted authorized proposals (`148` units):* `92` Chat (`Q006–Q040`, `ROB 22`, `S2 Paired 35`), `48` Quiz (`38/48` đúng, `28/48` grounding, `26/48` Joint PASS), `4` Study Topics, `4` Retrieval contextual proposals *(tách biệt khỏi `4` dòng mù gốc `PENDING`)*.
-   - *Unresolved `PENDING` (`17` units trong sổ 199 + `2` Roadmap mới):* `5` negative controls GT, `12` concept inventory, `4` original blind retrieval rows, `2` Roadmap (`RM_02`, `RM_03`), và các trace nội bộ `NOT_PERSISTED`.
+   - *AI-assisted authorized proposals (`150` tổng = `148` trong `STATE4_CONSOLIDATED_QA.jsonl` + `2` trong `STATE4_ROADMAP_SEMANTIC_QA_ADJUDICATIONS.json`):* `92` Chat (`Q006–Q040`, `ROB 22`, `S2 Paired 35`), `48` Quiz (`38/48` đúng, `28/48` grounding, `26/48` Joint PASS), `4` Study Topics, `4` Retrieval contextual proposals *(tách biệt khỏi `4` dòng mù gốc `PENDING`)*, và **`2` Roadmap (`RM_02` FAIL/FAIL, `RM_03` FAIL/FAIL)**. Không bao giờ gán nhãn các đề xuất AI-assisted thành phán quyết độc lập của con người.
+   - *Unresolved `PENDING` & Evidence Limitations (`17` units trong sổ + `4` dòng mù retrieval gốc + traces `NOT_PERSISTED`):* `5` negative controls GT (`ROB_UNANS_01..04`, `NEG-HO10`), `12` concept inventory, `4` original blind retrieval rows (`Q025` #30/#33, `Q037` #38/#43), lỗi chất lượng corpus ở `RM_03.T21`, và các trace nội bộ `NOT_PERSISTED`. **Không tuyên bố các bằng chứng chưa giải quyết này đã được giải quyết.**
 
 ---
 
@@ -112,9 +119,9 @@ Toàn bộ phán quyết xác nhận của Project Owner từ 03 tệp CSV đã 
 4. **Quiz Generation, Verification & Answer Uniqueness (`G4-12 FAIL 1/8`, `G4-13 FAIL 13/40 Joint PASS`):**
    - *[CONFIRMED]:* Tỷ lệ bộ sạch `5/5` rất thấp (`1/8` ở cả S3 và S2) do vòng checker loại mạnh nhưng không hội tụ; xuất hiện câu hỏi có **2 phương án cùng đúng** (`#03`, `#28`), **thiếu tiền điều kiện thuật toán** (`#02` loại heap, `#05` BFS đỉnh nguồn, `#23` DFS, `#27` hash), và **giải thích tính toán sai** (`#10` BST insert, `#15` `log2` vs `log^2`); chủ đề rộng (`QZ_08`) thất bại `0/5` vì `missing_question_context`.
    - *[PROPOSED]:* Bổ sung quy tắc kiểm tra tính duy nhất đáp án & chế độ độ phức tạp (average vs worst case), chuẩn hóa ràng buộc tiền điều kiện trong prompt sinh câu hỏi, và kiểm chứng số học cho câu hỏi truy vết.
-5. **Study Topics Extraction & Legacy Roadmap Noise (`G4-15 FAIL`, biên trên Recall `72.62% < 90%`):**
-   - *[CONFIRMED]:* Bỏ sót ít nhất `23` khái niệm `supported` đã xác nhận; Legacy Roadmap tiếp tục lọt tiêu đề rác PDF/slide (`"Scan to open on Studeersnel"`, `"ĐỗBích Diệp - Khoa CNTT"`, `"Become A Better Developer"`, `"G NGHỆ THÔNG TIN - ĐHQG-HCM"`) vào `uncovered_topics` và bỏ sót tiểu chủ đề người dùng yêu cầu (`AVL` ở `RM_02`, `BFS` ở `RM_03`).
-   - *[PROPOSED]:* Xây bộ lọc tiền xử lý boilerplate/slide-header khi trích xuất mục lục tài liệu, mở rộng nhận diện alias song ngữ Việt–Anh, và ưu tiên bao phủ trực tiếp các từ khóa mục tiêu người dùng trong `generate_roadmap`.
+5. **Study Topics Extraction & Legacy Roadmap Quality (`G4-15 FAIL`, `RM_02` & `RM_03` Semantic QA `FAIL`):**
+   - *[CONFIRMED OBSERVATIONS]:* Bỏ sót `23` khái niệm `supported` trong Study Topics; trên Roadmap: (a) **Thiếu chủ đề bắt buộc** (`RM_02` thiếu `AVL`, duyệt cây nhị phân/BST/Heapify chưa đủ; `RM_03` thiếu `BFS`, biểu diễn đồ thị & điều kiện đường đi ngắn nhất chưa đủ); (b) **Lỗi trình tự tiên quyết sư phạm dù DAG cấu trúc hợp lệ** (`RM_02 T10` weighted-tree nâng cao đặt trước `T2` Tree Fundamentals; `RM_03` thiếu tiên quyết nền tảng cho DFS/shortest-path); (c) **Scope drift & trùng lặp chủ đề** (`RM_02` lệch `T8–T11` & trùng `T1`/`T4`; `RM_03` trùng Fibonacci Heap `T5`/`T9`, `T18` dựa mục lục, lệch `T12`/`T13`); (d) **Lỗi suy diễn trích dẫn & `support_quote`** (`RM_02 T17`/`T18`, `RM_03 T11`/`T16`, và `T10` lệch verbatim ở cả 2 ca); (e) **Lỗi chất lượng nguồn corpus** (`RM_03 T21` lẫn lộn FIFO Queue/Stack/Priority Queue bắt nguồn từ chính tài liệu nguồn gây hiểu nhầm); (f) **Nhiễu boilerplate** trong `uncovered_topics` (`Studeersnel`, tiêu đề tác giả/khoa, `Tips`, mục trùng).
+   - *[PROPOSED ROOT CAUSES & FIXES]:* Áp đặt ràng buộc bao phủ bắt buộc các tiểu chủ đề mục tiêu người dùng trước khi cắt budget; bổ sung kiểm định tầng độ khó/tiên quyết sư phạm ngoài kiểm tra chu trình DAG; khử trùng ngữ nghĩa & lọc lạc đề; chuẩn hóa kiểm tra entailment & trích dẫn verbatim; kiểm duyệt/loại bỏ hoặc gắn cờ tài liệu nguồn kém chất lượng trong quy trình corpus hygiene; xây bộ lọc boilerplate/slide-header và alias Việt–Anh cho Study Topics & Roadmap.
 6. **Token Efficiency (`R4-01 NOT MET`: `+6.63%` thô / `-9.06%` sạch trên 6 chủ đề):**
    - *[CONFIRMED]:* Deterministic solver chỉ kích hoạt trên `3/8` chủ đề (`5/22` câu S3), không đủ bù chi phí nhiều vòng refill LLM (`4–9` inner calls/bộ, trung bình `~16k–20k` tok/bộ Quiz và `~19k` tok/bộ Roadmap).
    - *[PROPOSED]:* Mở rộng độ phủ template deterministic sang các chủ đề còn lại (AVL, Dijkstra, BFS/DFS, Hash Table, Stack/Queue) và giảm số vòng retry lặp lại context dài; đánh giá lại tỷ lệ tiết kiệm trong State 6/7.
@@ -127,6 +134,6 @@ Toàn bộ phán quyết xác nhận của Project Owner từ 03 tệp CSV đã 
 
 ---
 
-## 6. Công việc Còn lại Trước khi Đóng Chính thức State 4
-1. Hoàn tất **Semantic QA** cho 2 kịch bản Roadmap (`RM_02`, `RM_03`) dựa trên [STATE4_FINAL_ROADMAP_QA_PACKAGE.md](file:///d:/DSA-State2-Review/.local-qa/state4/STATE4_FINAL_ROADMAP_QA_PACKAGE.md).
-2. Trình **Project Owner** xem xét kết luận kỹ thuật **`NO-GO`** (bảo lưu `7` cổng `FAIL`, `1` mục tiêu nghiên cứu `NOT MET`, `4` hạng mục `PENDING`/còn giới hạn GT/concept/retrieval) và phê duyệt **đóng phạm vi State 4 với các hạn chế đã biết** để chính thức bàn giao backlog sang State 6.
+## 6. Trạng thái Sẵn sàng Đóng State 4 & Bước Phê duyệt Cuối cùng
+- **Đã hoàn tất toàn bộ thực thi live (`158/158`) và toàn bộ rà soát ngữ nghĩa trong phạm vi được ủy quyền (`201` tổng đơn vị QA = `199` sổ schema đóng băng + `2` tệp đồng hành Roadmap; `0` ca live còn lại; không chạy thêm Groq).**
+- **Hành động duy nhất còn lại để đóng State 4:** Trình **Project Owner** phê duyệt chính thức đóng State 4 dưới trạng thái **`CLOSED WITH KNOWN LIMITATIONS — TECHNICAL NO-GO`** (bảo lưu `7` cổng `FAIL`, `Task 6 Legacy Roadmap` `0/2` semantic QA `FAIL`, `R4-01 NOT MET`, các hạng mục `PENDING` & giới hạn bằng chứng `NOT_PERSISTED`/corpus quality), và quyết định thời điểm tích hợp nhánh & khởi động State 6.
