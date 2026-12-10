@@ -1,13 +1,19 @@
-# STATE 4 — BÁO CÁO TỔNG HỢP THỰC NGHIỆM & SẴN SÀNG ĐÓNG PHẠM VI (FINAL CLOSURE READINESS & HANDOVER REPORT)
+# STATE 4 — BÁO CÁO TỔNG HỢP THỰC NGHIỆM & ĐÓNG PHẠM VI CHÍNH THỨC (FORMAL CLOSURE REPORT)
 
-**Ngày lập:** 2026-12-10 (UTC `2026-12-10`)
-**Nhánh làm việc:** `feat/state-4-re-evaluation`
+**Ngày đóng chính thức (Closure date):** `2026-12-10` (UTC `2026-12-10`)
+**Nhánh làm việc:** `feat/state-4-re-evaluation` | **Tag đóng:** `state-4-evaluation-closed-v1`
 **Ứng viên đóng băng:** `state3_e5_frozen` (`58ee069e35382efc26edaf1f773bad3ba2990bb6`) — không tinh chỉnh.
-**Trạng thái cuối cùng:**
+**Phê duyệt đóng phạm vi:** Project Owner chính thức phê duyệt đóng State 4 dưới trạng thái **`CLOSED WITH KNOWN LIMITATIONS — QUALITY NO-GO`**.
+> **Phân biệt bắt buộc giữa Hoàn tất Đánh giá và Chấp nhận Chất lượng:** Hoàn tất 100% tập đánh giá live đủ điều kiện (`158/158`) chỉ khép lại giai đoạn đo kiểm State 4; kết luận kỹ thuật vẫn giữ nguyên **`QUALITY NO-GO`** (không sẵn sàng sản xuất, không miễn trừ bất kỳ ngưỡng chất lượng nào, không chuyển bằng chứng `PENDING` thành `PASS`).
+
+**Trạng thái chính thức cuối cùng:**
 - **Eligible live evaluation:** **`COMPLETED`** (`158/158` ca đủ điều kiện; `5` negative controls chưa xác thực GT bị loại trừ có kiểm toán với `0` tokens).
-- **Semantic review:** **`COMPLETED WITH KNOWN EVIDENCE LIMITATIONS`** (`199` đơn vị trong `STATE4_CONSOLIDATED_QA.jsonl` theo schema 6 chiều đóng băng + `2` đơn vị Roadmap trong `STATE4_ROADMAP_SEMANTIC_QA_ADJUDICATIONS.json` = **`201` tổng đơn vị QA**: `34` `human_direct_confirmed`, `150` `ai_assisted_authorized`, `17` `pending`).
-- **Quality acceptance:** **`NO-GO`** *(bảo toàn toàn bộ cổng `FAIL`, mục tiêu nghiên cứu `NOT MET` và hạng mục `PENDING`; không hạ ngưỡng)*.
-- **Formal State 4 closure:** **`AWAITING PROJECT OWNER APPROVAL`** *(không tự đóng State 4 và không merge `main` trước khi có phê duyệt chính thức)*.
+- **Semantic review:** **`COMPLETED WITH KNOWN EVIDENCE LIMITATIONS`** (`201` tổng đơn vị QA = `199` bản ghi chuẩn schema 6 chiều `STATE4_CONSOLIDATED_QA.jsonl` + `2` bản ghi đồng hành Roadmap `STATE4_ROADMAP_SEMANTIC_QA_ADJUDICATIONS.json`: `34` `human_direct_confirmed`, `150` `ai_assisted_authorized`, `17` `pending`).
+- **Quality acceptance:** **`NO-GO`**.
+- **Research objective R4-01:** **`NOT MET`**.
+- **State 4 formal status:** **`CLOSED WITH KNOWN LIMITATIONS`**.
+- **Closure date:** **`2026-12-10`**.
+- **Tài liệu bàn giao kỹ thuật chính thức cho State 6 & State 7:** `docs/reports/STATE_4_TO_STATE_6_7_HANDOVER.md`.
 
 ---
 
@@ -134,6 +140,7 @@ Toàn bộ phán quyết xác nhận của Project Owner từ 03 tệp CSV đã 
 
 ---
 
-## 6. Trạng thái Sẵn sàng Đóng State 4 & Bước Phê duyệt Cuối cùng
-- **Đã hoàn tất toàn bộ thực thi live (`158/158`) và toàn bộ rà soát ngữ nghĩa trong phạm vi được ủy quyền (`201` tổng đơn vị QA = `199` sổ schema đóng băng + `2` tệp đồng hành Roadmap; `0` ca live còn lại; không chạy thêm Groq).**
-- **Hành động duy nhất còn lại để đóng State 4:** Trình **Project Owner** phê duyệt chính thức đóng State 4 dưới trạng thái **`CLOSED WITH KNOWN LIMITATIONS — TECHNICAL NO-GO`** (bảo lưu `7` cổng `FAIL`, `Task 6 Legacy Roadmap` `0/2` semantic QA `FAIL`, `R4-01 NOT MET`, các hạng mục `PENDING` & giới hạn bằng chứng `NOT_PERSISTED`/corpus quality), và quyết định thời điểm tích hợp nhánh & khởi động State 6.
+## 6. Ghi nhận Đóng Chính thức State 4 & Chuyển giao sang State 6 / State 7
+- **Quyết định chính thức (ngày `2026-12-10`):** State 4 được đóng dưới trạng thái **`CLOSED WITH KNOWN LIMITATIONS — QUALITY NO-GO`** theo phê duyệt của Project Owner, gắn tag Git có chú thích `state-4-evaluation-closed-v1` trên nhánh `feat/state-4-re-evaluation`.
+- **Bảo toàn tuyệt đối:** Toàn bộ `201` đơn vị QA (`34` human_direct_confirmed, `150` ai_assisted_authorized, `17` pending), `7` cổng `FAIL`, `Task 6 Legacy Roadmap` `0/2` semantic QA `FAIL`, `R4-01 NOT MET`, `564,574 / 650,000` tokens (`40,000` reserve khóa chưa dùng), `167 / 320` ledger calls (`292` inner HTTP requests), và `23/23` offline tests PASS được bảo toàn làm đường cơ sở đóng băng (frozen baseline).
+- **Bàn giao chính thức:** Toàn bộ danh sách lỗi đã xác nhận, nguyên nhân gốc đề xuất, backlog ưu tiên `P0`/`P1`, tệp mã nguồn liên quan, bộ regression tests bắt buộc, tiêu chí nghiệm thu và chiến lược tích hợp nhánh được ban hành tại **`docs/reports/STATE_4_TO_STATE_6_7_HANDOVER.md`**. Việc tích hợp nhánh vào `main` và khởi động State 6 sẽ được thực hiện theo chỉ thị riêng của Project Owner.

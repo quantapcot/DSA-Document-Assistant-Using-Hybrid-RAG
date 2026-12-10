@@ -1,14 +1,19 @@
-# STATE 4 — MA TRẬN NGHIỆM THU HỢP NHẤT (FINAL CLOSURE READINESS SNAPSHOT)
+# STATE 4 — MA TRẬN NGHIỆM THU HỢP NHẤT (FORMAL CLOSURE RECORD)
 
-**Ngày cập nhật:** 2026-12-10 (UTC `2026-12-10`)
-**Nhánh làm việc:** `feat/state-4-re-evaluation`
-**Trạng thái tổng thể cuối cùng:**
-- **Eligible live evaluation:** **`COMPLETED`** (`158/158` ca đủ điều kiện; `5` negative controls chưa xác thực GT giữ loại trừ `0` tokens)
-- **Semantic review:** **`COMPLETED WITH KNOWN EVIDENCE LIMITATIONS`** (`199` đơn vị trong sổ schema đóng băng `STATE4_CONSOLIDATED_QA.jsonl` + `2` đơn vị Roadmap trong tệp đồng hành `STATE4_ROADMAP_SEMANTIC_QA_ADJUDICATIONS.json` = **`201` tổng đơn vị QA**: `34` `human_direct_confirmed`, `150` `ai_assisted_authorized`, `17` `pending`, kèm `4` phán quyết retrieval ngữ cảnh tách biệt)
+**Ngày đóng chính thức (Closure date):** `2026-12-10` (UTC `2026-12-10`)
+**Nhánh làm việc:** `feat/state-4-re-evaluation` | **Tag đóng:** `state-4-evaluation-closed-v1`
+**Phê duyệt đóng phạm vi:** Project Owner chính thức phê duyệt đóng State 4 dưới trạng thái **`CLOSED WITH KNOWN LIMITATIONS — QUALITY NO-GO`**.
+> **Phân biệt bắt buộc:** Phê duyệt này chỉ đóng **giai đoạn đánh giá (State 4)**; việc hoàn tất thực thi đánh giá (`158/158`) **KHÔNG** đồng nghĩa với chấp nhận chất lượng hệ thống (`NO-GO`) hay sẵn sàng triển khai sản phẩm (production readiness).
+
+**Trạng thái chính thức cuối cùng:**
+- **Eligible live evaluation:** **`COMPLETED`** (`158/158` ca đủ điều kiện; `5` negative controls chưa xác thực GT bị loại trừ có kiểm toán với `0` tokens)
+- **Semantic review:** **`COMPLETED WITH KNOWN EVIDENCE LIMITATIONS`** (`201` tổng đơn vị QA = `199` bản ghi chuẩn schema `STATE4_CONSOLIDATED_QA.jsonl` + `2` bản ghi đồng hành Roadmap `STATE4_ROADMAP_SEMANTIC_QA_ADJUDICATIONS.json`: `34` `human_direct_confirmed`, `150` `ai_assisted_authorized`, `17` `pending`, kèm `4` phán quyết retrieval ngữ cảnh tách biệt)
 - **Quality acceptance:** **`NO-GO`**
-- **Formal State 4 closure:** **`AWAITING PROJECT OWNER APPROVAL`**
+- **Research objective R4-01:** **`NOT MET`**
+- **State 4 formal status:** **`CLOSED WITH KNOWN LIMITATIONS`**
+- **Closure date:** **`2026-12-10`**
 
-**Ngân sách cuối cùng:** **`564,574 / 650,000` tokens** (`Task 4 = 243,965 / 255,000`, `Task 5 = 282,519 / 315,000`, `Task 6 Roadmap = 38,090 / 40,000`; dư khả dụng **`45,426`**, dự phòng **`40,000` KHÓA**, tổng còn lại **`85,426`**) | **`167 / 320` ledger calls** (**`292` yêu cầu HTTP nội bộ tới Groq**) | `inflight = {}` | **1 worker**.
+**Ngân sách cuối cùng:** **`564,574 / 650,000` tokens** (`Task 4 = 243,965 / 255,000`, `Task 5 = 282,519 / 315,000`, `Task 6 Roadmap = 38,090 / 40,000`; dư khả dụng **`45,426`**, dự phòng **`40,000` KHÓA chưa sử dụng**, tổng còn lại **`85,426`**) | **`167 / 320` ledger calls** (**`292` yêu cầu HTTP nội bộ tới Groq**) | `inflight = {}` | **`23/23` offline tests PASS** | **1 worker**.
 
 > **Nguyên tắc nghiệm thu:** Không miễn trừ bất kỳ cổng bắt buộc nào; không chuyển `PENDING` thành `PASS`; không tự động tuyên bố `GO` hoặc đóng State 4 khi còn thực nghiệm live chưa hoàn tất và chưa có Human QA cuối cùng.
 
