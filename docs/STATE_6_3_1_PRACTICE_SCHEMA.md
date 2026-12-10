@@ -18,7 +18,9 @@ psql --single-transaction --set=ON_ERROR_STOP=1 \
   --file=backend/alembic/practice_grants.sql
 ```
 
-The API role reads catalog metadata, starter code, and the `practice.practice_public_test_cases` view. It has no access to the testcase table or the reference source column. The worker role can read testcase inputs and expected outputs for both visibilities and the version’s checker and limits. Both roles lack write grants to catalog data. The grant script rejects role configurations that let the API read private content. Verify permissions using the actual runtime credentials before enabling Practice. [PostgreSQL view privilege rules](https://www.postgresql.org/docs/16/rules-privileges.html).
+The API role reads catalog metadata, starter code, and the `practice.practice_public_test_cases` view. It has no access to the testcase table or the reference source column. The worker role can read testcase inputs and expected outputs for both visibilities and the version’s checker and limits. The grant script rejects prohibited access, including catalog writes by either role, API reads of the testcase table, access to reference source, and worker reads of Auth tables. It checks both inherited grants and privileges reachable through `SET ROLE`. Verify permissions using the actual runtime credentials before enabling Practice. [PostgreSQL view privilege rules](https://www.postgresql.org/docs/16/rules-privileges.html) · [PostgreSQL role privilege checks](https://www.postgresql.org/docs/16/functions-info.html).
+
+For PostgreSQL integration tests, point `AUTH_TEST_POSTGRES_URL` at an isolated test cluster using a login that can create databases and roles. Set `PRACTICE_TEST_PSQL` to the client binary path to exercise the documented `psql` command with the test logins.
 
 ## Deployment and recovery
 

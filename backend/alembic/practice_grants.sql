@@ -16,21 +16,39 @@ BEGIN
         OR pg_has_role(worker_role, current_user, 'MEMBER')
         OR pg_has_role(api_role, worker_role, 'MEMBER')
         OR pg_has_role(worker_role, api_role, 'MEMBER')
-        OR has_schema_privilege(api_role, 'practice', 'CREATE')
-        OR has_schema_privilege(worker_role, 'practice', 'CREATE')
-        OR has_any_column_privilege(api_role, 'practice.practice_test_cases', 'SELECT')
-        OR has_column_privilege(api_role, 'practice.practice_version_languages', 'reference_source', 'SELECT')
-        OR has_column_privilege(worker_role, 'practice.practice_version_languages', 'reference_source', 'SELECT')
         OR EXISTS (
-            SELECT 1 FROM pg_roles
-            WHERE pg_has_role(api_role, oid, 'MEMBER')
-              AND (
-                  has_any_column_privilege(oid, 'practice.practice_test_cases', 'SELECT')
-                  OR has_column_privilege(oid, 'practice.practice_version_languages', 'reference_source', 'SELECT')
-              )
+            -- Each privilege check includes inherited grants. Also check roles the login can switch to.
+            WITH reachable_roles AS (
+                SELECT runtime.kind, role.oid
+                FROM (VALUES ('api', api_role), ('worker', worker_role)) AS runtime(kind, login_name)
+                JOIN pg_roles AS role
+                  ON role.rolname = runtime.login_name OR pg_has_role(runtime.login_name, role.oid, 'SET')
+            )
+            SELECT 1 FROM reachable_roles AS runtime
+            WHERE has_schema_privilege(runtime.oid, 'practice', 'CREATE')
+               OR has_column_privilege(
+                   runtime.oid, 'practice.practice_version_languages', 'reference_source', 'SELECT'
+               )
+               OR (runtime.kind = 'api'
+                   AND has_any_column_privilege(runtime.oid, 'practice.practice_test_cases', 'SELECT'))
+               OR EXISTS (
+                   SELECT 1
+                   FROM pg_class AS relation
+                   JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace
+                   WHERE relation.relkind IN ('r', 'p', 'v')
+                     AND (
+                         (namespace.nspname = 'practice' AND (
+                             has_any_column_privilege(runtime.oid, relation.oid, 'INSERT, UPDATE')
+                             OR has_table_privilege(runtime.oid, relation.oid, 'DELETE, TRUNCATE, TRIGGER')
+                         ))
+                         OR (runtime.kind = 'worker' AND namespace.nspname = 'public'
+                             AND starts_with(relation.relname, 'auth_')
+                             AND has_any_column_privilege(runtime.oid, relation.oid, 'SELECT'))
+                     )
+               )
         )
     THEN
-        RAISE EXCEPTION 'Practice roles must be separate and have no inherited access to private content';
+        RAISE EXCEPTION 'Practice roles must be separate and lack prohibited catalog or Auth privileges';
     END IF;
 END
 $$;
