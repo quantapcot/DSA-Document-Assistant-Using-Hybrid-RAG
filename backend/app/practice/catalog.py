@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from .models import Problem, ProblemVersion, Topic, VersionLanguage, VersionTopic
 from .schemas import (
-    ProblemDetail, ProblemListItem, ProblemListQuery, ProblemPage, ProblemTopic, PublicTestcase, StarterCode,
+    ProblemDetail, ProblemListItem, ProblemListQuery, ProblemPage, ProblemTopic, PublicTestcase, StarterCode, TopicSummary,
 )
 
 
@@ -116,6 +116,19 @@ class CatalogService:
             languages=[StarterCode.model_validate(language) for language in languages],
             examples=[PublicTestcase.model_validate(example) for example in examples],
         )
+
+    def list_topics(self) -> list[TopicSummary]:
+        current_versions = _CURRENT_PROBLEMS.with_only_columns(ProblemVersion.id).subquery()
+        rows = self.session.execute(
+            select(Topic.slug, Topic.label, func.count().label("problem_count"))
+            .select_from(current_versions)
+            .join(VersionTopic, VersionTopic.version_id == current_versions.c.id)
+            .join(Topic, Topic.id == VersionTopic.topic_id)
+            .group_by(Topic.slug, Topic.label)
+            .order_by(Topic.slug)
+            .execution_options(autoflush=False),
+        ).mappings()
+        return [TopicSummary.model_validate(row) for row in rows]
 
     def _topics_for(self, version_ids: list[UUID]) -> dict[UUID, list[ProblemTopic]]:
         topics: dict[UUID, list[ProblemTopic]] = defaultdict(list)

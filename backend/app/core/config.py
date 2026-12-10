@@ -16,6 +16,7 @@ class Settings(BaseSettings):
 
     # ── Vector DB ────────────────────────────────────────────────────────────
     QDRANT_URL: str = "http://localhost:6333"
+    PRACTICE_API_DATABASE_URL: SecretStr | None = None
 
     GROQ_API_KEY: SecretStr | None = None
     GROQ_BASE_URL: str = "https://api.groq.com/openai/v1"

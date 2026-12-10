@@ -24,11 +24,15 @@ PageSize = Annotated[int, Field(ge=1, le=50)]
 class ProblemListQuery(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    q: Annotated[str, StringConstraints(strip_whitespace=True, max_length=100, pattern=r"^[^\x00]*$")] | None = None
-    difficulty: Difficulty | None = None
-    topic: Annotated[str, StringConstraints(max_length=64, pattern=r"^[a-z0-9]+(-[a-z0-9]+)*$")] | None = None
-    page: PositiveInt = 1
-    page_size: PageSize = 20
+    q: Annotated[str, StringConstraints(strip_whitespace=True, max_length=100, pattern=r"^[^\x00]*$")] | None = Field(
+        default=None, description="Case-insensitive literal search in the title or slug.",
+    )
+    difficulty: Difficulty | None = Field(default=None, description="Published problem difficulty.")
+    topic: Annotated[str, StringConstraints(max_length=64, pattern=r"^[a-z0-9]+(-[a-z0-9]+)*$")] | None = Field(
+        default=None, description="Topic slug, as returned by the topics endpoint.",
+    )
+    page: PositiveInt = Field(default=1, description="One-based page number.")
+    page_size: PageSize = Field(default=20, description="Maximum number of problems per page.")
 
 
 class CatalogResponse(BaseModel):
@@ -38,6 +42,10 @@ class CatalogResponse(BaseModel):
 class ProblemTopic(CatalogResponse):
     slug: str
     label: str
+
+
+class TopicSummary(ProblemTopic):
+    problem_count: PositiveInt
 
 
 class ProblemListItem(CatalogResponse):
