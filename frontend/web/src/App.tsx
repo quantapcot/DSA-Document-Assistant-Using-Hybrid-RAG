@@ -1,11 +1,15 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
-import { AuthProvider } from "@/auth/context";
+import { AuthProvider, useAuth } from "@/auth/context";
+import type { AuthStore } from "@/auth/store";
 import { AccountPage, ForgotPasswordPage, LoginPage, RegisterPage, ResetPasswordPage, VerifyEmailPage } from "@/auth/pages";
 import { AppShell } from "@/components/shared/AppShell";
 import { ChatPage } from "@/pages/ChatPage";
 import { DocumentsPage } from "@/pages/DocumentsPage";
 import { OverviewPage } from "@/pages/OverviewPage";
+import { PracticeBankPage } from "@/pages/PracticeBankPage";
+import { PracticeProblemPage } from "@/pages/PracticeProblemPage";
 import { QuizPage } from "@/pages/QuizPage";
 import { StudyTopicsPage } from "@/pages/StudyTopicsPage";
 import { SessionProvider } from "@/session/SessionContext";
@@ -25,6 +29,22 @@ function makeQueryClient() {
   });
 }
 
+function PracticeAuthCacheSync() {
+  const queryClient = useQueryClient();
+  const { user } = useAuth();
+  const prevUserIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const nextUserId = user?.id ?? null;
+    if (prevUserIdRef.current !== null && prevUserIdRef.current !== nextUserId) {
+      queryClient.removeQueries({ queryKey: ["practice"] });
+    }
+    prevUserIdRef.current = nextUserId;
+  }, [queryClient, user?.id]);
+
+  return null;
+}
+
 export function AppRoutes() {
   return (
     <Routes>
@@ -33,6 +53,8 @@ export function AppRoutes() {
       <Route path="/chat" element={<ChatPage />} />
       <Route path="/quiz" element={<QuizPage />} />
       <Route path="/study-topics" element={<StudyTopicsPage />} />
+      <Route path="/practice" element={<PracticeBankPage />} />
+      <Route path="/practice/:slug" element={<PracticeProblemPage />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
       <Route path="/verify-email" element={<VerifyEmailPage />} />
@@ -44,13 +66,20 @@ export function AppRoutes() {
   );
 }
 
-export function AppProviders({ queryClient }: { queryClient?: QueryClient }) {
+export function AppProviders({
+  queryClient,
+  authStore,
+}: {
+  queryClient?: QueryClient;
+  authStore?: AuthStore;
+}) {
   const client = queryClient ?? makeQueryClient();
   return (
     <ThemeProvider>
       <ToastProvider>
         <QueryClientProvider client={client}>
-          <AuthProvider>
+          <AuthProvider store={authStore}>
+            <PracticeAuthCacheSync />
             <SessionProvider>
               <StudyWorkspaceStoreProvider>
                 <AppShell>

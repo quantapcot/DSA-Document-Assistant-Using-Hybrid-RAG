@@ -201,4 +201,62 @@ describe("Auth lifecycle and API errors", () => {
     expect(revokeAll).toHaveBeenCalledOnce();
     expect(store.getSnapshot().status).toBe("anonymous");
   });
+
+  it("executes requestWithAccess using in-memory JWT, refreshes on expiry or 401 once, and protects against session change", async () => {
+    const refresh = vi.fn(() => HttpResponse.json({
+      ...token(900),
+      access_token: "fresh.access.jwt",
+    }));
+    server.use(
+      http.post(authEndpoint("login"), () => HttpResponse.json(token(900))),
+      http.post(authEndpoint("refresh"), refresh),
+      http.post(authEndpoint("logout"), () => empty()),
+    );
+    const store = new AuthStore(createAuthApi());
+    await store.login(email, password);
+
+    // Snapshot never exposes accessToken
+    expect("accessToken" in store.getSnapshot()).toBe(false);
+    expect(JSON.stringify(store.getSnapshot())).not.toContain("example.access.jwt");
+
+    // Retries once when custom unauthorized predicate matches 401
+    const seenTokens: string[] = [];
+    const result = await store.requestWithAccess(
+      async (jwt) => {
+        seenTokens.push(jwt);
+        if (seenTokens.length === 1) throw { status: 401 };
+        return "ok";
+      },
+      (err) => typeof err === "object" && err !== null && "status" in err && (err as { status: number }).status === 401,
+    );
+    expect(result).toBe("ok");
+    expect(seenTokens).toEqual(["example.access.jwt", "fresh.access.jwt"]);
+    expect(refresh).toHaveBeenCalledTimes(1);
+
+    // Non-401 error does NOT clear auth state
+    await expect(
+      store.requestWithAccess(async () => { throw new Error("server_down"); }),
+    ).rejects.toThrow("server_down");
+    expect(store.getSnapshot().status).toBe("authenticated");
+
+    // Unrecoverable 401 clears auth state without infinite retry
+    await expect(
+      store.requestWithAccess(
+        async () => { throw { status: 401 }; },
+        (err) => typeof err === "object" && err !== null && "status" in err && (err as { status: number }).status === 401,
+      ),
+    ).rejects.toEqual({ status: 401 });
+    expect(refresh).toHaveBeenCalledTimes(2);
+    expect(store.getSnapshot().status).toBe("anonymous");
+
+    // Rejects stale in-flight response if user logs out before completion
+    await store.login(email, password);
+    let resolveWork!: (val: string) => void;
+    const workPromise = new Promise<string>((resolve) => { resolveWork = resolve; });
+    const inflight = store.requestWithAccess(() => workPromise);
+    await store.logout();
+    resolveWork("stale-data");
+    await expect(inflight).rejects.toMatchObject({ status: 401, code: "session_changed" });
+    expect(store.getSnapshot().status).toBe("anonymous");
+  });
 });
