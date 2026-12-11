@@ -4,7 +4,7 @@ Intelligent Document Workspace là trợ lý học DSA dùng tài liệu của t
 
 ## Chạy bằng Docker Compose
 
-Cấu hình `.env` theo [hướng dẫn State 6](docs/STATE_6_LOCAL_DOCKER_GUIDE.md), sau đó chạy `docker compose up -d --build --wait`. Mở [React tại localhost:8080](http://localhost:8080). PostgreSQL, Qdrant, Alembic, worker email và Mailpit chạy cùng stack. Dùng `docker compose --profile legacy up -d --build --wait` để chạy thêm Streamlit tại [localhost:8501](http://localhost:8501).
+Thành viên mới bắt đầu với [Member Quick Start](docs/STATE_6_MEMBER_QUICKSTART.md) để cài môi trường, chạy local và kiểm tra Coding Practice. Khi cần chạy toàn bộ stack, xem [Docker Handoff](docs/STATE_6_LOCAL_DOCKER_GUIDE.md) và mở React tại <http://localhost:8080>.
 
 ## Chạy trên máy local
 
@@ -33,7 +33,7 @@ Set-Location frontend
 
 Hai lệnh trên chạy Streamlit tại [localhost:8501](http://localhost:8501) và tài liệu FastAPI tại [localhost:8000/docs](http://localhost:8000/docs). Thư mục `data/runtime` giữ registry phiên và file tạm qua restart backend.
 
-Để chạy React/Vite trực tiếp, xem [hướng dẫn vận hành Authentication](docs/STATE_6_1_AUTH_SETUP.md) và [hướng dẫn tích hợp Authentication](docs/STATE_6_1_FRONTEND_AUTH_INTEGRATION.md).
+Để chạy React/Vite trực tiếp với FastAPI, xem [Member Quick Start](docs/STATE_6_MEMBER_QUICKSTART.md#local-development-mode). [Hướng dẫn vận hành Authentication](docs/STATE_6_1_AUTH_SETUP.md) mô tả thêm các tác vụ quản trị Auth.
 
 ## Demo
 
