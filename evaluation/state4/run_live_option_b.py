@@ -39,11 +39,14 @@ load_dotenv(REPO / "backend" / ".env")
 load_dotenv(REPO / ".env")
 
 import openai
+import app.generation.quiz_generator as _quiz_gen_mod
 from app.core.config import settings
 from app.core.telemetry import StudyMetrics, study_metrics
 from app.generation.quiz_generator import generate_quiz
 from app.generation.rag_engine import build_chat_response
+from app.generation.revision_generator import generate_roadmap
 from app.orchestration.request_flow import (
+    inventory_for_roadmap,
     resolve_quiz_concepts,
     retrieve_for_quiz,
     retrieve_for_study,
@@ -51,7 +54,7 @@ from app.orchestration.request_flow import (
 )
 from app.retrieval.config import RetrievalConfig
 from app.retrieval.hybrid_search import RetrievalEngine
-from app.schemas.contracts import ChatRequest, ChatTurn, QuizRequest
+from app.schemas.contracts import ChatRequest, ChatTurn, QuizRequest, RoadmapRequest
 
 from evaluation.state4.budget_ledger import BudgetCapError, State4BudgetLedger
 from evaluation.state4.live_eval_runner import State4EvaluationRunner
@@ -69,6 +72,12 @@ E5_WORKSPACE = "eval_state3"
 E5_CORPUS = "e5_small_recursive_512"
 S3_CODE_SHA = "58ee069e35382efc26edaf1f773bad3ba2990bb6"
 S3_DOC_SHA = "2f32ff8bdf2d5d51c3d7e8cb9126a0161845e9de"
+
+MINILM_QDRANT_DIR = REPO / ".local-qa" / "round3" / "qdrant_eval_reconstructed"
+MINILM_COLLECTION = "eval_dsa_chunks_v1"
+MINILM_WORKSPACE = "evaluation"
+MINILM_CORPUS = "eval-recursive-512-v1"
+S2_CODE_SHA = "23f96bea87c89ba6358a6efd32849e44ef9046d6"
 
 
 def _load_jsonl(path: Path) -> list[dict[str, Any]]:
@@ -183,19 +192,41 @@ def build_e5_engine() -> RetrievalEngine:
     return RetrievalEngine(config=cfg)
 
 
+def build_minilm_engine() -> RetrievalEngine:
+    cfg = RetrievalConfig(
+        embedding_model="sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
+        reranker_model="BAAI/bge-reranker-v2-m3",
+        collection=MINILM_COLLECTION,
+        qdrant_mode="local",
+        qdrant_path=str(MINILM_QDRANT_DIR),
+        candidate_top_k=30,
+        final_top_k=5,
+        reranker_max_length=512,
+        embedding_device="cpu",
+        reranker_device="cpu",
+    )
+    return RetrievalEngine(config=cfg)
+
+
 def _make_fake_request(engine: RetrievalEngine) -> Any:
     app_state = SimpleNamespace(retrieval_engine=engine)
     return SimpleNamespace(app=SimpleNamespace(state=app_state), headers={})
 
 
-def invoke_state3_chat(engine: RetrievalEngine, case: dict[str, Any]) -> dict[str, Any]:
+def invoke_state3_chat(
+    engine: RetrievalEngine,
+    case: dict[str, Any],
+    *,
+    workspace_id: str = E5_WORKSPACE,
+    corpus_id: str = E5_CORPUS,
+) -> dict[str, Any]:
     req = _make_fake_request(engine)
     hist_raw = case.get("conversation_history") or []
     turns = [ChatTurn(role=t["role"], content=t["content"]) for t in hist_raw]
     body = ChatRequest(
         query=case["query"],
-        workspace_id=E5_WORKSPACE,
-        corpus_id=E5_CORPUS,
+        workspace_id=workspace_id,
+        corpus_id=corpus_id,
         history=turns,
     )
     metrics = StudyMetrics()
@@ -242,7 +273,7 @@ def invoke_state3_chat(engine: RetrievalEngine, case: dict[str, Any]) -> dict[st
 
     tok_sum = _sum_token_usage(metrics.token_usage)
     if tok_sum["total_tokens"] > 0:
-        time.sleep(8.0)
+        time.sleep(22.0)
     return {
         "http_status": 200,
         "rewritten_query": plan.query if plan.query != case["query"] else None,
@@ -258,13 +289,20 @@ def invoke_state3_chat(engine: RetrievalEngine, case: dict[str, Any]) -> dict[st
     }
 
 
-def invoke_state3_quiz(engine: RetrievalEngine, case: dict[str, Any]) -> dict[str, Any]:
+def invoke_state3_quiz(
+    engine: RetrievalEngine,
+    case: dict[str, Any],
+    *,
+    workspace_id: str = E5_WORKSPACE,
+    corpus_id: str = E5_CORPUS,
+    disable_deterministic: bool = False,
+) -> dict[str, Any]:
     req = _make_fake_request(engine)
     body = QuizRequest(
         topic=case["topic"],
         num_questions=int(case.get("num_questions", 5)),
-        workspace_id=E5_WORKSPACE,
-        corpus_id=E5_CORPUS,
+        workspace_id=workspace_id,
+        corpus_id=corpus_id,
     )
     metrics = StudyMetrics()
     tok = study_metrics.set(metrics)
@@ -282,9 +320,13 @@ def invoke_state3_quiz(engine: RetrievalEngine, case: dict[str, Any]) -> dict[st
             )
             return resp
 
+    orig_det = _quiz_gen_mod.build_deterministic_questions
+    if disable_deterministic:
+        _quiz_gen_mod.build_deterministic_questions = lambda *a, **kw: []
     try:
         resp = asyncio.run(_run())
     finally:
+        _quiz_gen_mod.build_deterministic_questions = orig_det
         study_metrics.reset(tok)
 
     q_list = []
@@ -307,7 +349,7 @@ def invoke_state3_quiz(engine: RetrievalEngine, case: dict[str, Any]) -> dict[st
 
     tok_sum = _sum_token_usage(metrics.token_usage)
     if tok_sum["total_tokens"] > 0:
-        time.sleep(8.0)
+        time.sleep(22.0)
     return {
         "http_status": 200,
         "questions": q_list,
@@ -319,14 +361,135 @@ def invoke_state3_quiz(engine: RetrievalEngine, case: dict[str, Any]) -> dict[st
     }
 
 
+def invoke_state3_roadmap(
+    engine: RetrievalEngine,
+    case: dict[str, Any],
+    *,
+    workspace_id: str = E5_WORKSPACE,
+    corpus_id: str = E5_CORPUS,
+) -> dict[str, Any]:
+    req = _make_fake_request(engine)
+    body = RoadmapRequest(
+        topic=case["goal"],
+        workspace_id=workspace_id,
+        corpus_id=corpus_id,
+    )
+    metrics = StudyMetrics()
+    tok = study_metrics.set(metrics)
+
+    async def _run():
+        async with study_request_budget("revision"):
+            evidence, has_documents = await inventory_for_roadmap(body, req)
+            return generate_roadmap(body.topic, evidence, has_documents=has_documents)
+
+    try:
+        resp = asyncio.run(_run())
+    finally:
+        study_metrics.reset(tok)
+
+    tok_sum = _sum_token_usage(metrics.token_usage)
+    if tok_sum["total_tokens"] > 0:
+        time.sleep(22.0)
+    return {
+        "http_status": 200,
+        "items": [it.model_dump(mode="json") for it in (resp.items or [])],
+        "citations": [c.model_dump(mode="json") for c in (resp.citations or [])],
+        "warnings": list(resp.warnings or []),
+        "uncovered_topics": list(resp.uncovered_topics or []),
+        "generation_mode": resp.generation_mode or "llm",
+        "generation_error": resp.generation_error,
+        "provider_calls": max(1, int(metrics.provider_calls)) if tok_sum["total_tokens"] > 0 else 0,
+        "provider_token_usage": tok_sum,
+    }
+
+
+def invoke_ragchecker_llm(case: dict[str, Any]) -> dict[str, Any]:
+    """Claim-level LLM entailment judge (openai/gpt-oss-120b, temperature=0.0) for RAGChecker 12-case sample."""
+    api_key = os.environ.get("GROQ_API_KEY") or settings.GROQ_API_KEY
+    model = os.environ.get("GROQ_MODEL") or settings.LLM_MODEL or "openai/gpt-oss-120b"
+    sys_prompt = (
+        "You are a strict RAG faithfulness and ground-truth recall evaluator. "
+        "Decompose the candidate answer into atomic factual claims (3-8 claims). "
+        "For each claim, judge whether it is strictly entailed by the provided retrieved passages "
+        "(entailment_verdict: 'entailed', 'neutral', or 'contradicted') and whether it aligns with/covers "
+        "the reference ground truth (ground_truth_covered: true/false). "
+        "Return ONLY valid JSON with keys: claims (list of {claim_id, claim_text, relevant_context_chunk_ids, "
+        "entailment_verdict, ground_truth_covered, judge_rationale}), faithfulness_score (0..1), ground_truth_recall_score (0..1)."
+    )
+    user_payload = json.dumps({
+        "case_id": case["case_id"],
+        "query": case["query"],
+        "reference_answer": case["reference_answer"],
+        "candidate_answer": case["candidate_answer"],
+        "retrieved_passages": case["retrieved_passages"],
+    }, ensure_ascii=False)
+    with openai.OpenAI(api_key=api_key, timeout=60, max_retries=0, base_url=settings.GROQ_BASE_URL) as client:
+        resp = client.chat.completions.create(
+            model=model,
+            messages=[
+                {"role": "system", "content": sys_prompt},
+                {"role": "user", "content": user_payload},
+            ],
+            temperature=0.0,
+            max_completion_tokens=2048,
+            response_format={"type": "json_object"},
+            extra_body={"reasoning_effort": "low"},
+        )
+    usage = resp.usage
+    tok_usage = {
+        "prompt_tokens": int(getattr(usage, "prompt_tokens", 0) or 0),
+        "completion_tokens": int(getattr(usage, "completion_tokens", 0) or 0),
+        "total_tokens": int(getattr(usage, "total_tokens", 0) or 0),
+    }
+    parsed = json.loads(resp.choices[0].message.content or "{}")
+    raw_claims = parsed.get("claims") or []
+    clean_claims = []
+    for i, cl in enumerate(raw_claims, start=1):
+        verdict = str(cl.get("entailment_verdict") or "unverified").strip().lower()
+        if verdict not in {"entailed", "neutral", "contradicted", "unverified"}:
+            verdict = "unverified"
+        clean_claims.append({
+            "claim_id": str(cl.get("claim_id") or f"C{i}"),
+            "claim_text": str(cl.get("claim_text") or "N/A").strip() or "N/A",
+            "relevant_context_chunk_ids": [str(x) for x in (cl.get("relevant_context_chunk_ids") or [])],
+            "entailment_verdict": verdict,
+            "ground_truth_covered": bool(cl.get("ground_truth_covered")) if cl.get("ground_truth_covered") is not None else None,
+            "judge_rationale": str(cl.get("judge_rationale") or "").strip(),
+        })
+    if not clean_claims:
+        clean_claims = [{
+            "claim_id": "C1",
+            "claim_text": "Candidate abstained or produced no verifiable factual claims.",
+            "relevant_context_chunk_ids": [],
+            "entailment_verdict": "unverified",
+            "ground_truth_covered": False,
+            "judge_rationale": "Empty claim list returned by judge.",
+        }]
+    entailed_n = sum(1 for c in clean_claims if c["entailment_verdict"] == "entailed")
+    faith = float(parsed.get("faithfulness_score")) if parsed.get("faithfulness_score") is not None else round(entailed_n / len(clean_claims), 4)
+    gt_rec = float(parsed.get("ground_truth_recall_score")) if parsed.get("ground_truth_recall_score") is not None else 0.0
+    time.sleep(22.0)
+    return {
+        "judge_model": model,
+        "judge_config": {"temperature": 0.0, "reasoning_effort": "low"},
+        "claims": clean_claims,
+        "faithfulness_score": max(0.0, min(1.0, faith)),
+        "ground_truth_recall_score": max(0.0, min(1.0, gt_rec)),
+        "provider_token_usage": tok_usage,
+    }
+
+
 def main() -> int:
     LIVE_OUT.mkdir(parents=True, exist_ok=True)
+    opt_b_cfg = json.loads(OPTION_B_PATH.read_text(encoding="utf-8"))
+    hb = opt_b_cfg["hard_budget_limits"]
     ledger = State4BudgetLedger(
         LEDGER_PATH,
-        max_total_tokens=650_000,
-        max_total_calls=320,
-        daily_utc_token_cap=80_000,
-        max_concurrent_workers=1,
+        max_total_tokens=int(hb["total_tokens_including_reserve"]),
+        max_total_calls=int(hb["max_provider_calls"]),
+        daily_utc_token_cap=int(hb["max_daily_utc_tokens"]),
+        task_caps=dict(hb["task_caps"]),
+        max_concurrent_workers=int(hb["max_concurrent_workers"]),
     )
 
     print("=== 0. PREFLIGHT GROQ QUOTA PROBE ===", flush=True)
@@ -389,7 +552,7 @@ def main() -> int:
             "query": r.get("sent_input") or r.get("query"),
             "conversation_history": r.get("conversation_history") or [],
             "expected_answer": r.get("expected_answer"),
-            "mandatory_knowledge_units": r.get("required_knowledge_units") or [],
+            "mandatory_knowledge_units": _format_kus(r.get("required_knowledge_units")),
         }
         for r in rob27_raw
     ]
@@ -411,22 +574,166 @@ def main() -> int:
     print("  HO20 result:", r_ho, flush=True)
     print("  Ledger snap:", ledger.snapshot(), flush=True)
 
-    print("=== 4. PRIORITY 2: STATE 3 8-TOPIC HYBRID QUIZ ===", flush=True)
-    r_qz = runner.run_quiz_cases(
-        quiz_cases,
-        invoke_quiz=lambda c: invoke_state3_quiz(engine, c),
-        estimated_tokens_per_case=18000,
-    )
-    print("  Quiz S3 result:", r_qz, flush=True)
-    print("  Ledger snap:", ledger.snapshot(), flush=True)
-
-    print("=== 5. PRIORITY 3: STATE 3 BENCHMARK 40Q + ROBUSTNESS 27 (UNTIL 80k UTC CAP) ===", flush=True)
+    print("=== 4. PRIORITY 2: STATE 3 BENCHMARK 40Q (Q002..Q040) + ROBUSTNESS 27 (UNTIL 80k UTC CAP) ===", flush=True)
     r_q40 = runner.run_chat_cases(
         q40_cases + rob27_cases,
         invoke_chat=lambda c: invoke_state3_chat(engine, c),
         estimated_tokens_per_case=2500,
     )
     print("  Q40+Rob result:", r_q40, flush=True)
+    print("  Ledger snap:", ledger.snapshot(), flush=True)
+
+    if not r_q40["halted"]:
+        print("=== 4B. PRIORITY 2B: STATE 2 PAIRED SUBSET (35 CASES, state2_minilm_frozen) ===", flush=True)
+        s2_spec = opt_b["frozen_state2_paired_subset_35"]
+        s2_ids = list(s2_spec["heldout_20"]) + list(s2_spec["benchmark_40_subset_10"]) + list(s2_spec["robustness_subset_5"])
+        all_cases_by_id = {c["case_id"]: c for c in (ho20_cases + q40_cases + rob27_cases)}
+        s2_cases = [all_cases_by_id[cid] for cid in s2_ids if cid in all_cases_by_id]
+        s2_engine = build_minilm_engine()
+        s2_runner = State4EvaluationRunner(
+            run_id="s4_live_optb_s2_paired_20261208",
+            system_arm="state2_minilm_frozen",
+            executable_code_sha=S2_CODE_SHA,
+            doc_commit_sha=S2_CODE_SHA,
+            retrieval_config={
+                "embedding": "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
+                "reranker": "BAAI/bge-reranker-v2-m3",
+                "collection": MINILM_COLLECTION,
+                "workspace_id": MINILM_WORKSPACE,
+                "corpus_id": MINILM_CORPUS,
+                "candidate_top_k": 30,
+                "reranker_max_length": 512,
+                "chunking": "recursive_512_100",
+            },
+            output_dir=LIVE_OUT,
+            ledger=ledger,
+            dataset_manifest_path=MANIFEST_PATH,
+            allow_mock_unvalidated=False,
+            allow_partial_confirmed_eligibility=True,
+        )
+        r_s2 = s2_runner.run_chat_cases(
+            s2_cases,
+            invoke_chat=lambda c: invoke_state3_chat(s2_engine, c, workspace_id=MINILM_WORKSPACE, corpus_id=MINILM_CORPUS),
+            estimated_tokens_per_case=2500,
+        )
+        print("  S2 Paired 35 result:", r_s2, flush=True)
+        print("  Ledger snap:", ledger.snapshot(), flush=True)
+
+        if not r_s2["halted"]:
+            print("=== 4C. PRIORITY 2C: RAGCHECKER 12-CASE SAMPLE (state3_e5_frozen) ===", flush=True)
+            rc_spec = opt_b["frozen_ragchecker_sample_12"]
+            rc_ids = list(rc_spec["benchmark_40_8"]) + list(rc_spec["heldout_20_4"])
+            s3_chat_rows = {
+                r["case_id"]: r
+                for r in _load_jsonl(LIVE_OUT / "chat_state3_e5_frozen.jsonl")
+                if r.get("status") == "completed"
+            }
+            rc_cases = []
+            for cid in rc_ids:
+                cr = s3_chat_rows.get(cid)
+                if not cr:
+                    continue
+                rc_cases.append({
+                    "case_id": cid,
+                    "query": cr["original_query"],
+                    "reference_answer": cr.get("expected_answer") or "",
+                    "candidate_answer": cr.get("full_response") or "",
+                    "retrieved_passages": [
+                        {"chunk_id": ch["chunk_id"], "excerpt": ch["excerpt"]}
+                        for ch in (cr.get("retrieved_chunks") or [])[:6]
+                    ],
+                })
+            try:
+                r_rc = runner.run_ragchecker_cases(
+                    rc_cases,
+                    invoke_judge=invoke_ragchecker_llm,
+                    estimated_tokens_per_case=3500,
+                )
+                print("  RAGChecker 12 result:", r_rc, flush=True)
+            except BudgetCapError as exc:
+                print(f"  RAGChecker halted cleanly on budget cap: {exc}", flush=True)
+            print("  Ledger snap:", ledger.snapshot(), flush=True)
+
+    print("=== 5. PRIORITY 3: STATE 3 8-TOPIC HYBRID QUIZ ===", flush=True)
+    r_qz = runner.run_quiz_cases(
+        quiz_cases,
+        invoke_quiz=lambda c: invoke_state3_quiz(engine, c),
+        estimated_tokens_per_case=19000,
+    )
+    print("  Quiz S3 result:", r_qz, flush=True)
+    print("  Ledger snap:", ledger.snapshot(), flush=True)
+
+    provider_halted = bool(
+        r_qz.get("halt_reason")
+        and ("provider_quota_exceeded" in str(r_qz["halt_reason"]) or "provider_authentication" in str(r_qz["halt_reason"]))
+    )
+
+    r_s2_qz: dict[str, Any] = {"halted": True, "halt_reason": r_qz.get("halt_reason")}
+    if not r_qz["halted"]:
+        print("=== 5B. PRIORITY 3B: STATE 2 8-TOPIC PAIRED QUIZ (LLM-ONLY, state2_minilm_frozen) ===", flush=True)
+        s2_quiz_cases = [
+            {
+                "case_id": f"QZ_S4_{i:02d}_{t.replace(' ', '_')}",
+                "topic": t,
+                "num_questions": 5,
+            }
+            for i, t in enumerate(opt_b["frozen_task5_quiz_matrix"]["eight_topics_ab"], start=1)
+        ]
+        r_s2_qz = s2_runner.run_quiz_cases(
+            s2_quiz_cases,
+            invoke_quiz=lambda c: invoke_state3_quiz(
+                s2_engine,
+                c,
+                workspace_id=MINILM_WORKSPACE,
+                corpus_id=MINILM_CORPUS,
+                disable_deterministic=True,
+            ),
+            estimated_tokens_per_case=19000,
+        )
+        print("  Quiz S2 result:", r_s2_qz, flush=True)
+        print("  Ledger snap:", ledger.snapshot(), flush=True)
+        if r_s2_qz.get("halt_reason") and (
+            "provider_quota_exceeded" in str(r_s2_qz["halt_reason"])
+            or "provider_authentication" in str(r_s2_qz["halt_reason"])
+        ):
+            provider_halted = True
+
+    r_probes: dict[str, Any] = {"halted": True, "halt_reason": r_s2_qz.get("halt_reason")}
+    if not r_qz["halted"] and not r_s2_qz["halted"]:
+        print("=== 5C. PRIORITY 3C: STATE 3 TRANSFERRED QUIZ PROBES (QZ_08, QZ_03_RAW_VALIDATION) ===", flush=True)
+        probe_quiz_cases = [
+            {"case_id": "QZ_08", "topic": "Algorithm Design Techniques", "num_questions": 5},
+            {"case_id": "QZ_03_RAW_VALIDATION", "topic": "Tree, BST & AVL", "num_questions": 5},
+        ]
+        r_probes = runner.run_quiz_cases(
+            probe_quiz_cases,
+            invoke_quiz=lambda c: invoke_state3_quiz(engine, c),
+            estimated_tokens_per_case=19000,
+        )
+        print("  Quiz Probes result:", r_probes, flush=True)
+        print("  Ledger snap:", ledger.snapshot(), flush=True)
+        if r_probes.get("halt_reason") and (
+            "provider_quota_exceeded" in str(r_probes["halt_reason"])
+            or "provider_authentication" in str(r_probes["halt_reason"])
+        ):
+            provider_halted = True
+
+    if not provider_halted:
+        print("=== 6. PRIORITY 4: LEGACY ROADMAP SCENARIOS (RM_02, RM_03 on state3_e5_frozen) ===", flush=True)
+        roadmap_cases = [
+            {"scenario_id": "RM_02", "goal": "Ôn cây: binary tree, BST, AVL, heap"},
+            {"scenario_id": "RM_03", "goal": "Ôn đồ thị: biểu diễn, BFS, DFS, đường đi ngắn nhất"},
+        ]
+        try:
+            r_rm = runner.run_roadmap_cases(
+                roadmap_cases,
+                invoke_roadmap=lambda c: invoke_state3_roadmap(engine, c),
+                estimated_tokens_per_case=19000,
+            )
+            print("  Roadmap S3 result:", r_rm, flush=True)
+        except BudgetCapError as exc:
+            print(f"  Roadmap halted cleanly on budget cap: {exc}", flush=True)
+
     print("  Final Ledger snap:", json.dumps(ledger.snapshot(), ensure_ascii=False, indent=2), flush=True)
     return 0
 

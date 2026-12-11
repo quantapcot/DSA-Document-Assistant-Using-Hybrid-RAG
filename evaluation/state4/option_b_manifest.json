@@ -9,16 +9,23 @@
     "locked_reserve_tokens": 40000,
     "operational_tokens_without_reserve": 610000,
     "max_provider_calls": 320,
-    "max_daily_utc_tokens": 80000,
+    "max_daily_utc_tokens": 200000,
     "max_concurrent_workers": 1,
     "task_caps": {
       "task1_3": 0,
-      "task4": 320000,
-      "task5": 250000,
+      "task4": 255000,
+      "task5": 315000,
       "task6_study_topics": 0,
       "task6_roadmap": 40000,
       "reserve": 40000,
       "task7": 0
+    },
+    "reallocation_option_a_approved": {
+      "approved_date_utc": "2026-12-08",
+      "transfer_tokens": 65000,
+      "from": "task4 (320,000 -> 255,000)",
+      "to": "task5 (250,000 -> 315,000)",
+      "quiz_conservative_reservation": 19000
     }
   },
   "overhead_and_headroom_check": {

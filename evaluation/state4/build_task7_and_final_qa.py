@@ -100,9 +100,14 @@ def main() -> int:
     chunks_by_id = {c["chunk_id"]: c for c in _load_jsonl(CHUNKS_PATH)}
 
     # Parse and save imported Human QA (strictly separating confirmed Human verdicts vs unconfirmed AI proposals)
-    # Directive: Treat HO4-01 and HO4-14 as false-abstention FAIL for answer quality (NOT N/A),
-    # while keeping citation applicability strictly separate as `not_applicable_abstention`.
-    qa_parsed = _parse_live_qa_md(LIVE_QA_MD)
+    # Guard: if Downloads MD file is unavailable, preserve existing persisted confirmed_live_human_qa_20261206.json!
+    confirmed_qa_path = S4_LOCAL / "confirmed_live_human_qa_20261206.json"
+    if LIVE_QA_MD.exists():
+        qa_parsed = _parse_live_qa_md(LIVE_QA_MD)
+    elif confirmed_qa_path.exists():
+        qa_parsed = json.loads(confirmed_qa_path.read_text(encoding="utf-8")).get("records") or {"chat": {}, "quiz": {}, "http": {}, "reviewer": None, "date": None}
+    else:
+        qa_parsed = {"chat": {}, "quiz": {}, "http": {}, "reviewer": None, "date": None}
     for fa_id in ("HO4-01", "HO4-14"):
         if fa_id in qa_parsed["chat"]:
             qa_parsed["chat"][fa_id]["human_verdict"] = "FAIL (false_abstention)"
@@ -138,7 +143,10 @@ def main() -> int:
 
     ho_completed = [r for r in reconciled_chats if r["case_id"].startswith("HO4-") and r["status"] == "completed"]
     q40_completed = [r for r in reconciled_chats if r["case_id"].startswith("Q") and r["status"] == "completed"]
-    all_completed_chats = ho_completed + q40_completed
+    rob_completed = [r for r in reconciled_chats if (not r["case_id"].startswith("HO4-") and not r["case_id"].startswith("Q")) and r["status"] == "completed"]
+    all_completed_chats = ho_completed + q40_completed + rob_completed
+    rob27_by_id = {r["case_id"]: r for r in _load_jsonl(DATASETS_DIR / "robustness_v3.jsonl")}
+    s2_chats = [r for r in _load_jsonl(LIVE_DIR / "chat_state2_minilm_frozen.jsonl") if r["status"] == "completed"]
 
     modes = Counter(r.get("generation_mode") for r in ho_completed)
     cit_statuses = Counter((r.get("citation_validation") or {}).get("status") for r in ho_completed)
@@ -155,7 +163,15 @@ def main() -> int:
     rem_task5_cap = 250_000 - int(ledger["task_committed_tokens"]["task5"])
     rem_task6_rm_cap = 40_000 - int(ledger["task_committed_tokens"]["task6_roadmap"])
     rem_q40 = 40 - len(q40_completed)
-    est_rem_task4_tok = int(round((rem_q40 + 22 + 35) * obs_chat_mean + 12 * 3500))
+    q40_modes = Counter(r.get("generation_mode") for r in q40_completed)
+    q40_non_abs = [r for r in q40_completed if r.get("generation_mode") != "abstained"]
+    q40_cit_valid = sum(1 for r in q40_non_abs if (r.get("citation_validation") or {}).get("status") == "valid")
+    q40_cit_invalid_ids = [r["case_id"] for r in q40_non_abs if (r.get("citation_validation") or {}).get("status") != "valid"]
+    q40_abstained_ids = [r["case_id"] for r in q40_completed if r.get("generation_mode") == "abstained"]
+    q40_tokens = [int((r.get("provider_token_usage") or {}).get("total_tokens", 0)) for r in q40_completed]
+    rem_rob_elig = 22 - len(rob_completed)
+    rem_s2_paired = 35 - len(s2_chats)
+    est_rem_task4_tok = int(round((rem_q40 + rem_rob_elig + rem_s2_paired) * obs_chat_mean + 12 * 3500))
     est_rem_task5_orig_15k = 16 * 15000 + 2 * 10000
     est_rem_task5_cons_18k = 16 * 18000 + 2 * 10000
 
@@ -221,8 +237,24 @@ def main() -> int:
         "task4_live_q40_state3": {
             "completed_cases": len(q40_completed),
             "target_cases": 40,
-            "completed_case_ids": [r["case_id"] for r in q40_completed],
-            "citation_valid_count": sum(1 for r in q40_completed if (r.get("citation_validation") or {}).get("status") == "valid"),
+            "generation_modes": dict(q40_modes),
+            "non_abstained_citation_validity": f"{q40_cit_valid}/{len(q40_non_abs)} ({round(q40_cit_valid / max(1, len(q40_non_abs)), 4)})",
+            "invalid_citation_case_ids": q40_cit_invalid_ids,
+            "false_abstentions_on_answerable_q40": q40_abstained_ids,
+            "total_tokens": sum(q40_tokens),
+            "mean_tokens_per_query": round(mean(q40_tokens), 1) if q40_tokens else 0.0,
+        },
+        "task4_live_robustness_state3": {
+            "completed_cases": len(rob_completed),
+            "eligible_target_cases": 22,
+            "pending_excluded_cases": ["ROB_UNANS_01", "ROB_UNANS_02", "ROB_UNANS_03", "ROB_UNANS_04", "NEG-HO10"],
+            "completed_case_ids": [r["case_id"] for r in rob_completed],
+        },
+        "task4_live_state2_paired_35": {
+            "completed_cases": len(s2_chats),
+            "target_cases": 35,
+            "completed_case_ids": [r["case_id"] for r in s2_chats],
+            "next_unfinished_case": "state2_minilm_frozen::chat::Q021" if len(s2_chats) == 25 else None,
         },
         "task4_http_edge_cases": {"passed": http_res["passed"], "total": http_res["total"]},
     }
@@ -245,7 +277,7 @@ def main() -> int:
         "",
         "---",
         "",
-        "## 1. Task 4 — Kết quả Live Chat (`20/20` HO20 + `1/40` Q001, kèm Mandatory KUs & Toàn văn Chunk Trích dẫn)",
+        f"## 1. Task 4 — Kết quả Live Chat (`{len(ho_completed)}/20` HO20 + `{len(q40_completed)}/40` Q40 + `{len(rob_completed)}/22` Robustness hợp lệ, kèm Mandatory KUs & Toàn văn Chunk Trích dẫn)",
         "",
     ]
 
@@ -254,14 +286,15 @@ def main() -> int:
         cv = r.get("citation_validation") or {}
         tok = (r.get("provider_token_usage") or {}).get("total_tokens", 0)
         is_q40 = cid.startswith("Q")
-        ds_row = q40_by_id.get(cid) if is_q40 else ho20_by_id.get(cid)
-        ver_lbl = "v3" if is_q40 else "v2"
+        is_rob = cid.startswith("ROB_")
+        ds_row = q40_by_id.get(cid) if is_q40 else (rob27_by_id.get(cid) if is_rob else ho20_by_id.get(cid))
+        ver_lbl = "v3" if (is_q40 or is_rob) else "v2"
         kus = (
-            (ds_row.get("required_knowledge_units_v3") if is_q40 else ds_row.get("required_knowledge_units_v2"))
+            (ds_row.get("required_knowledge_units_v3") if is_q40 else (ds_row.get("required_knowledge_units") if is_rob else ds_row.get("required_knowledge_units_v2")))
             if ds_row else (r.get("mandatory_knowledge_units") or [])
         ) or []
         exp_ans = (
-            (ds_row.get("reference_answer_v3") if is_q40 else ds_row.get("reference_answer_v2"))
+            (ds_row.get("reference_answer_v3") if is_q40 else (ds_row.get("expected_answer") if is_rob else ds_row.get("reference_answer_v2")))
             if ds_row else r.get("expected_answer")
         )
         qa_info = qa_parsed["chat"].get(cid, {})
