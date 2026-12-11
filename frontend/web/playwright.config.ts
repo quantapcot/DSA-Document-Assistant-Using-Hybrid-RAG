@@ -14,6 +14,9 @@ export default defineConfig({
   use: {
     baseURL,
     trace: realStack ? "off" : "on-first-retry",
+    ...(process.env.PLAYWRIGHT_CHANNEL
+      ? { channel: process.env.PLAYWRIGHT_CHANNEL as "msedge" | "chrome" }
+      : {}),
   },
   webServer: externalWebUrl ? undefined : {
     command: process.platform === "win32" ? "npm.cmd run dev -- --port 4173" : "npm run dev -- --port 4173",

@@ -196,4 +196,137 @@ test.describe("DSA Study Workspace — Mock Mode Browser E2E", () => {
     await page.getByRole("button", { name: "Xác nhận xóa phiên" }).click();
     await expect(page.getByRole("status").filter({ hasText: /HTTP 202/i }).first()).toBeVisible();
   });
+
+  test("Coding Practice bank & problem detail responsive layout without horizontal overflow", async ({ page }) => {
+    const account = {
+      id: "11c23af9-00d1-4b95-8b61-a66128754ced",
+      email: "student@example.com",
+      role: "user",
+      status: "active",
+      verified_at: "2026-12-08T03:00:00Z",
+      created_at: "2026-12-08T02:55:00Z",
+      updated_at: "2026-12-08T03:00:00Z",
+    };
+
+    await page.context().route(/\/api\/auth\/refresh$/, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          access_token: "e2e.access.jwt",
+          token_type: "Bearer",
+          expires_in: 900,
+          user: account,
+        }),
+      });
+    });
+
+    await page.context().route(/\/api\/practice\/topics$/, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify([
+          { slug: "array", label: "Array", problem_count: 2 },
+          { slug: "hash-table", label: "Hash Table", problem_count: 1 },
+        ]),
+      });
+    });
+
+    await page.context().route(/\/api\/practice\/problems(\?.*)?$/, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          items: [
+            {
+              id: "00000000-0000-4000-8000-000000000001",
+              slug: "two-sum",
+              title: "Two Sum",
+              difficulty: "easy",
+              topics: [
+                { slug: "array", label: "Array" },
+                { slug: "hash-table", label: "Hash Table" },
+              ],
+            },
+          ],
+          total: 1,
+          page: 1,
+          page_size: 20,
+        }),
+      });
+    });
+
+    await page.context().route(/\/api\/practice\/problems\/two-sum$/, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          id: "00000000-0000-4000-8000-000000000001",
+          version_id: "10000000-0000-4000-8000-000000000001",
+          version: 1,
+          slug: "two-sum",
+          title: "Two Sum",
+          difficulty: "easy",
+          topics: [
+            { slug: "array", label: "Array" },
+            { slug: "hash-table", label: "Hash Table" },
+          ],
+          description_md: "Tìm hai chỉ số $i < j$ sao cho $a[i] + a[j] = target$.",
+          input_md: "Dòng đầu gồm $n$ và $target$.",
+          output_md: "In hai chỉ số $i$ và $j$.",
+          constraints_md: "- $2 \\le n \\le 100\\,000$.",
+          cpu_limit_ms: 2000,
+          memory_limit_kib: 262144,
+          languages: [
+            {
+              language: "cpp17",
+              source_code:
+                "std::pair<int, int> solve_with_very_long_signature_for_horizontal_overflow_safety_check(const std::vector<long long>& values, long long target) { return {-1, -1}; }\n",
+            },
+            {
+              language: "python3",
+              source_code: "def solve(values, target):\n    return (-1, -1)\n",
+            },
+          ],
+          examples: [
+            {
+              position: 1,
+              stdin: "4 5\n4 8 -1 6\n",
+              expected_stdout: "2 3\n",
+              explanation_md: "Tổng của `-1` và `6` là `5`.",
+            },
+          ],
+        }),
+      });
+    });
+
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "Tổng quan phiên học" })).toBeVisible();
+    const menuBtn = page.getByRole("button", { name: "Mở menu điều hướng" });
+    if (await menuBtn.isVisible()) {
+      await menuBtn.click();
+    }
+    await page.getByRole("navigation", { name: "Điều hướng chính" }).getByRole("link", { name: "Luyện Code" }).click();
+    await expect(page).toHaveURL(/\/practice$/);
+    await expect(page.getByRole("heading", { name: "Luyện Code DSA" })).toBeVisible();
+    await expect(page.getByText("Two Sum")).toBeVisible();
+
+    const bankOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    );
+    expect(bankOverflow).toBe(false);
+
+    await page.getByRole("link", { name: "Two Sum" }).click();
+    await expect(page).toHaveURL(/\/practice\/two-sum$/);
+    await expect(page.getByRole("heading", { name: "Two Sum" })).toBeVisible();
+    await expect(page.getByRole("tab", { name: "C++17" })).toHaveAttribute("aria-selected", "true");
+
+    const detailOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    );
+    expect(detailOverflow).toBe(false);
+
+    await page.getByRole("tab", { name: "Python 3" }).click();
+    await expect(page.getByTestId("starter-code-pre")).toContainText("def solve");
+  });
 });

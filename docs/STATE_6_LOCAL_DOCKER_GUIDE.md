@@ -1,5 +1,7 @@
 # Chạy State 6 bằng Docker local
 
+Thành viên mới xem [Member Quick Start](STATE_6_MEMBER_QUICKSTART.md) để chạy FastAPI và Vite trên Windows hoặc kiểm tra full Docker. Hướng dẫn này bổ sung các thao tác vận hành Compose.
+
 ## Cấu hình
 
 Dùng Docker Engine cho Linux containers và Docker Compose v2.24 trở lên để hỗ trợ `env_file.required` và các override của smoke test. Lần chạy đầu cần mạng tải dependencies và model vào cache Hugging Face. Dùng cùng Compose project name của lần chạy trước để gắn đúng các volume hiện hữu. [Docker Compose environment files](https://docs.docker.com/compose/how-tos/environment-variables/set-environment-variables/).
@@ -27,28 +29,30 @@ Khi cần gọi mô hình Groq, đặt `GROQ_API_KEY` và `GROQ_TOKENS_PER_MINUT
 Với project đã chuyển Qdrant sang 1.20.3 và tách runtime Study Session, dùng `docker compose -f docker-compose.yml -f docker-compose.qdrant-v1203.yml up -d --build --wait --wait-timeout 360`. Dùng cùng hai tệp Compose khi chạy lại `up` để giữ `data/runtime/qdrant-v1203`. [Báo cáo chuyển đổi](reports/QDRANT_1_20_3_MIGRATION_REPORT.md).
 
 ```powershell
-docker compose config --quiet
-docker compose build
-docker compose up -d --wait --wait-timeout 360
-docker compose ps -a
+$composeFiles = @('-f', 'docker-compose.yml', '-f', 'docker-compose.qdrant-v1203.yml')
+docker compose @composeFiles config --quiet
+docker compose @composeFiles up -d --build --wait --wait-timeout 360
+docker compose @composeFiles ps -a
 ```
 
-Mở [React](http://localhost:8080) để dùng Auth và các chức năng học tập. `/ready` trên cùng origin kiểm tra các dependency. Lần tải model đầu, backend có thể đã ready trong lúc warmup còn chạy. Theo dõi `docker compose logs -f backend` cho tới khi thấy `Models preloaded (warmup) successfully.`.
+Mở [React](http://localhost:8080) để dùng Auth và các chức năng học tập. `/ready` trên cùng origin kiểm tra các dependency. Lần tải model đầu, backend có thể đã ready trong lúc warmup còn chạy. Theo dõi `docker compose @composeFiles logs -f backend` cho tới khi thấy `Models preloaded (warmup) successfully.`.
+
+Compose chạy migration. Chuẩn bị các login và grants riêng, cấu hình `PRACTICE_API_DATABASE_URL` dùng host `postgres:5432` và seed Golden vào database của chính stack này. [Thiết lập Practice cho Full Docker](STATE_6_MEMBER_QUICKSTART.md#full-docker-mode)
 
 Đăng ký bằng React rồi mở [Mailpit](http://127.0.0.1:8025). Mở liên kết trong thư để xác minh email hoặc đặt lại mật khẩu. Mailpit là inbox local. SMTP được worker gọi trong mạng Compose. `AUTH_MAILPIT_UI_PORT` đổi cổng giao diện inbox khi cần.
 
-Để chạy thêm Streamlit, dùng `docker compose --profile legacy up -d --build --wait`. Mở [Streamlit](http://localhost:8501). `LEGACY_PORT` đổi cổng host. Nếu nâng cấp một project đã chạy Streamlit mặc định, Compose cập nhật container service `frontend` sang Nginx khi chạy `up`. Sau đó profile `legacy` có thể mở lại cổng 8501.
+Để chạy thêm Streamlit, dùng `docker compose @composeFiles --profile legacy up -d --build --wait`. Mở [Streamlit](http://localhost:8501). `LEGACY_PORT` đổi cổng host. Nếu nâng cấp một project đã chạy Streamlit mặc định, Compose cập nhật container service `frontend` sang Nginx khi chạy `up`. Sau đó profile `legacy` có thể mở lại cổng 8501.
 
 ## Migration, stop và restart
 
-Compose tự chạy `auth-migrate` sau khi PostgreSQL healthy. Có thể theo dõi bằng `docker compose logs auth-migrate`. Sau khi sao lưu và khi cần chạy migration riêng, dùng `docker compose run --rm auth-migrate`. Kiểm tra revision bằng `docker compose exec backend alembic current`. Bản State 6 hiện dùng `6a02`. [Backup và rollback Auth](STATE_6_1_AUTH_SETUP.md#migration-backup-và-rollback).
+Compose tự chạy `auth-migrate` sau khi PostgreSQL healthy. Có thể theo dõi bằng `docker compose @composeFiles logs auth-migrate`. Sau khi sao lưu và khi cần chạy migration riêng, dùng `docker compose @composeFiles run --rm auth-migrate`. So sánh `docker compose @composeFiles exec backend alembic current` với `docker compose @composeFiles exec backend alembic heads`. Nhánh Coding Practice hiện dùng `6a03`. [Backup và rollback Auth](STATE_6_1_AUTH_SETUP.md#migration-backup-và-rollback)
 
 ```powershell
-docker compose stop
-docker compose up -d --wait
-docker compose restart backend
-docker compose restart frontend
-docker compose down
+docker compose @composeFiles stop
+docker compose @composeFiles up -d --wait --wait-timeout 360
+docker compose @composeFiles restart backend
+docker compose @composeFiles restart frontend
+docker compose @composeFiles down
 ```
 
 `stop` giữ container. `down` tháo container và network, giữ các named volume và bind mount. Thêm `--profile legacy` nếu muốn thao tác cùng Streamlit. Trước khi đổi project name, kiểm tra các volume hiện có bằng `docker volume ls`. Với migration hoặc thay đổi hạ tầng có rủi ro, sao lưu PostgreSQL, snapshot Qdrant và sao lưu `data/runtime` riêng. Giữ `hf_cache` để tái sử dụng model weights và giữ các khóa Auth ngoài bản sao lưu DB.
@@ -57,10 +61,10 @@ docker compose down
 
 | Triệu chứng | Kiểm tra |
 | --- | --- |
-| `frontend` chờ hoặc Nginx trả 502/503 | Kiểm tra `docker compose ps -a`, `docker compose logs auth-migrate backend qdrant postgres` và `/ready`. Sau khi thay Backend, cho Docker DNS và cache của Nginx cập nhật. |
-| Trùng subnet Docker hoặc VPN | Chọn `WEB_PROXY_SUBNET` khác, đặt `WEB_PROXY_DYNAMIC_RANGE` bên trong subnet đó và dành `WEB_PROXY_IP` ngoài dynamic range. Chạy lại `docker compose config --quiet` rồi tạo lại network bằng `docker compose down` và `docker compose up -d --wait`. |
-| Login hoặc refresh trả CSRF 403 | Mở đúng URL loopback, kiểm tra `AUTH_CORS_ORIGINS` có đúng scheme, host và port. Kiểm tra `Origin` và `X-CSRF-Protection: 1`. Nếu đổi biến môi trường, dùng `docker compose up -d` để Compose cập nhật container. |
-| Không có thư trong Mailpit | Kiểm tra `docker compose logs auth-email-worker mailpit` và `docker compose exec backend python -m app.auth.cli outbox-status`. Kiểm tra `AUTH_APP_URL` khi link trong inbox dẫn sai cổng. |
+| `frontend` chờ hoặc Nginx trả 502/503 | Kiểm tra `docker compose @composeFiles ps -a`, `docker compose @composeFiles logs auth-migrate backend qdrant postgres` và `/ready`. Sau khi thay Backend, cho Docker DNS và cache của Nginx cập nhật. |
+| Trùng subnet Docker hoặc VPN | Chọn `WEB_PROXY_SUBNET` khác, đặt `WEB_PROXY_DYNAMIC_RANGE` bên trong subnet đó và dành `WEB_PROXY_IP` ngoài dynamic range. Chạy lại `docker compose @composeFiles config --quiet` rồi dùng các lệnh `down` và `up` ở trên để tạo lại network. |
+| Login hoặc refresh trả CSRF 403 | Mở đúng URL loopback, kiểm tra `AUTH_CORS_ORIGINS` có đúng scheme, host và port. Kiểm tra `Origin` và `X-CSRF-Protection: 1`. Nếu đổi biến môi trường, dùng `docker compose @composeFiles up -d` để Compose cập nhật container. |
+| Không có thư trong Mailpit | Kiểm tra `docker compose @composeFiles logs auth-email-worker mailpit` và `docker compose @composeFiles exec backend python -m app.auth.cli outbox-status`. Kiểm tra `AUTH_APP_URL` khi link trong inbox dẫn sai cổng. |
 | Upload trả 413 | Kiểm tra file PDF/DOCX tối đa 15 MiB. Giới hạn tổng request multipart tại Nginx là 16 MiB. |
 | Chat, Quiz hoặc Roadmap thông báo provider | Kiểm tra key và `GROQ_TOKENS_PER_MINUTE` trong môi trường backend. Kiểm tra log model warmup nếu tài liệu chưa lập chỉ mục được. |
 

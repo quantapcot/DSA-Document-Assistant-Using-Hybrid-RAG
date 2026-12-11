@@ -1,4 +1,5 @@
 import {
+  Code2,
   FileText,
   Menu,
   Moon,
@@ -27,10 +28,14 @@ const NAV_ITEMS = [
   { to: "/chat", label: "Hỏi đáp AI", end: false },
   { to: "/quiz", label: "Trắc nghiệm", end: false },
   { to: "/study-topics", label: "Chủ đề học tập", end: false },
+  { to: "/practice", label: "Luyện Code", end: false },
 ];
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const isAccountPage = ACCOUNT_PATHS.has(useLocation().pathname.replace(/\/+$/, "").toLowerCase());
+  const normalizedPath = useLocation().pathname.replace(/\/+$/, "").toLowerCase();
+  const isAccountPage = ACCOUNT_PATHS.has(normalizedPath);
+  const isPracticePage = normalizedPath === "/practice" || normalizedPath.startsWith("/practice/");
+  const bypassStudySessionOverlay = isAccountPage || isPracticePage;
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const { theme, toggleTheme } = useTheme();
   const { session, status, notice, clearNotice, errorMessage, startNewSession, isBusy } = useSession();
@@ -85,6 +90,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               }
             >
               <span className="flex items-center gap-2.5">
+                {to === "/practice" && <Code2 className="h-4 w-4 shrink-0" aria-hidden="true" />}
                 <span>{label}</span>
               </span>
               {to === "/documents" && session && (
@@ -179,7 +185,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         )}
 
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6">
-          {!isAccountPage && notice && (
+          {!bypassStudySessionOverlay && notice && (
             <div
               role="status"
               className={cn(
@@ -202,7 +208,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             </div>
           )}
 
-          {!isAccountPage && status === "error" && !session && (
+          {!bypassStudySessionOverlay && status === "error" && !session && (
             <div className="mb-5 rounded-xl border border-[var(--danger-border)] bg-[var(--danger-bg)] p-5 text-sm text-[var(--danger-text)]">
               <p className="font-semibold">Không thể khởi tạo phiên học với Backend</p>
               <p className="mt-1">{errorMessage || "Vui lòng kiểm tra kết nối FastAPI Backend rồi thử lại."}</p>
@@ -219,7 +225,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             </div>
           )}
 
-          {!isAccountPage && status === "deleted" && !session ? (
+          {!bypassStudySessionOverlay && status === "deleted" && !session ? (
             <div className="flex flex-col items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface)] px-6 py-12 text-center">
               <h2 className="text-lg font-semibold">Phiên học đã kết thúc</h2>
               <p className="mt-1.5 max-w-md text-sm text-[var(--text-muted)]">

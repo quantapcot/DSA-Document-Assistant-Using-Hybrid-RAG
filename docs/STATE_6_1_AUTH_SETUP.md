@@ -1,5 +1,7 @@
 # Vận hành Authentication State 6.1
 
+Để chạy Auth cùng FastAPI, email worker, React và Coding Practice, dùng [Member Quick Start](STATE_6_MEMBER_QUICKSTART.md). Các bước dưới đây cũng hỗ trợ chạy riêng Auth API khi cần chẩn đoán.
+
 ## Phát triển local
 
 1. Cài backend từ thư mục gốc bằng `python -m pip install -r backend/requirements.txt`. Nếu đã có `.env` hoặc `backend/.env`, bổ sung các biến mới vào bản hiện tại. Dùng các tệp `.env.example` làm mẫu.
@@ -69,7 +71,7 @@ docker compose exec -T postgres pg_dump --username=dsa_auth --dbname=dsa_auth --
 docker compose cp postgres:/tmp/auth-before-migration.dump D:/secure-backups/auth-before-migration.dump
 ```
 
-2. Thử restore vào database staging mới trước khi nâng cấp production. Chạy `python -m alembic -c backend/alembic.ini upgrade head`, kiểm tra `current` là `6a02` và chạy smoke. Với Compose chính, `docker compose run --rm auth-migrate` chạy riêng migration. Để rollback riêng outbox, dừng backend và worker, xử lý các job chờ, sao lưu rồi downgrade về `6a01` và dùng image backend tương thích. Downgrade này xóa hàng đợi outbox.
+2. Thử restore vào database staging mới trước khi nâng cấp production. Chạy `python -m alembic -c backend/alembic.ini upgrade head`, đối chiếu `current` với `heads` của checkout và chạy smoke. Nhánh Coding Practice dùng `6a03`. Với Compose, chạy riêng migration bằng `docker compose run --rm auth-migrate` với cùng các file override và project name đang dùng. Downgrade từ `6a03` xuống `6a02` xóa catalog Practice. Downgrade tiếp xuống `6a01` cũng xóa Auth outbox. Cần sao lưu và thử restore trên staging trước khi thực hiện các bước này.
 3. Để rollback ứng dụng khi schema còn tương thích, dừng phiên bản đang chạy và triển khai lại image đã xác minh. Giữ snapshot và database hiện tại. Khi rollback schema thực sự cần tháo State 6, dùng `python -m alembic -c backend/alembic.ini downgrade base` sau khi backup và xác minh trên staging. Lệnh này xoá toàn bộ bảng Auth cùng tài khoản và session. Lệnh tương ứng trong Compose là `docker compose run --rm auth-migrate alembic downgrade base`.
 4. Để khôi phục dữ liệu, tạo database rỗng riêng rồi chạy `pg_restore --exit-on-error --no-owner --dbname=dsa_auth_restored auth-before-migration.dump`. Xác minh dữ liệu, grants, revision Alembic và khởi động với DSN mới. Sau restore snapshot Auth, thu hồi session và xóa email challenge còn lưu trước khi mở traffic để tránh khôi phục credential đã dùng hoặc đã thu hồi sau thời điểm backup. Ví dụ dùng SQL quản trị trong transaction.
 

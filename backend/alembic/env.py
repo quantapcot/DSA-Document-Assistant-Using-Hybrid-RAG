@@ -5,6 +5,7 @@ from pydantic_settings import BaseSettings
 from app.auth.database import auth_engine
 from app.auth.models import Base
 from app.core.config import Settings
+from app.practice import models as practice_models  # noqa: F401 — register catalog metadata
 
 
 class MigrationSettings(BaseSettings):
@@ -14,16 +15,25 @@ class MigrationSettings(BaseSettings):
     AUTH_MIGRATION_DATABASE_URL: SecretStr | None = None
 
 
+def include_name(name, type_, parent_names):
+    return type_ != "schema" or name in (None, "practice")
+
+
 def run_migrations() -> None:
+    metadata_options = {
+        "target_metadata": Base.metadata,
+        "include_schemas": True,
+        "include_name": include_name,
+    }
     connection = context.config.attributes.get("connection")
     if connection is not None:
-        context.configure(connection=connection, target_metadata=Base.metadata)
+        context.configure(connection=connection, **metadata_options)
         with context.begin_transaction():
             context.run_migrations()
         return
 
     if context.is_offline_mode():
-        context.configure(dialect_name="postgresql", target_metadata=Base.metadata)
+        context.configure(dialect_name="postgresql", **metadata_options)
         with context.begin_transaction():
             context.run_migrations()
         return
@@ -35,7 +45,7 @@ def run_migrations() -> None:
     engine = auth_engine(url.get_secret_value())
     try:
         with engine.connect() as connection:
-            context.configure(connection=connection, target_metadata=Base.metadata)
+            context.configure(connection=connection, **metadata_options)
             with context.begin_transaction():
                 context.run_migrations()
     finally:

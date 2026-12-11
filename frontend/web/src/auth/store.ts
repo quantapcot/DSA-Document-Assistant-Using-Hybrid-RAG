@@ -107,14 +107,14 @@ export class AuthStore {
     return this.refreshFlight;
   };
 
-  private async mutate(run: (epoch: number) => Promise<void>, clearFirst = false) {
+  private async mutate<T>(run: (epoch: number) => Promise<T>, clearFirst = false): Promise<T> {
     const epoch = ++this.epoch;
     this.mutations += 1;
     if (clearFirst) this.clear();
     try {
-      await this.cookieLock(async () => {
+      return await this.cookieLock(async () => {
         this.check(epoch);
-        await run(epoch);
+        return await run(epoch);
       });
     } catch (error) {
       if (epoch === this.epoch && (clearFirst || isUnauthorized(error))) this.fail(error);
@@ -124,17 +124,24 @@ export class AuthStore {
     }
   }
 
-  login = (email: string, password: string) => this.mutate(async (epoch) => {
-    const session = await this.api.login(email, password);
-    this.check(epoch);
-    this.accept(session);
-    this.emit("signed-in");
-  });
+  login = async (email: string, password: string) => {
+    const session = await this.mutate(async (epoch) => {
+      const next = await this.api.login(email, password);
+      this.check(epoch);
+      this.session = next;
+      return next;
+    });
+    if (this.session === session) {
+      this.accept(session);
+      this.emit("signed-in");
+    }
+  };
 
   private async withAccess<T>(
     initial: AccessSession | null,
     renew: () => Promise<AccessSession>,
     request: (accessToken: string) => Promise<T>,
+    unauthorized: (error: unknown) => boolean = isUnauthorized,
   ): Promise<T> {
     if (!initial) throw invalidAccess();
     async function sameAccount(session: Promise<AccessSession>) {
@@ -146,10 +153,38 @@ export class AuthStore {
     try {
       return await request(initial.accessToken);
     } catch (error) {
-      if (!isUnauthorized(error)) throw error;
+      if (!isUnauthorized(error) && !unauthorized(error)) throw error;
       return request((await sameAccount(renew())).accessToken);
     }
   }
+
+  requestWithAccess = async <T>(
+    request: (accessToken: string) => Promise<T>,
+    unauthorized: (error: unknown) => boolean = isUnauthorized,
+  ): Promise<T> => {
+    if (this.mutations) throw sessionChanged();
+    const epoch = this.epoch;
+    const initial = this.session;
+    try {
+      const result = await this.withAccess(
+        initial,
+        () => {
+          this.check(epoch);
+          return this.session && this.session !== initial && !expired(this.session)
+            ? Promise.resolve(this.session)
+            : this.refresh();
+        },
+        request,
+        unauthorized,
+      );
+      this.check(epoch);
+      if (!this.session || this.session.user.id !== initial?.user.id) throw sessionChanged();
+      return result;
+    } catch (error) {
+      if (initial && epoch === this.epoch && (isUnauthorized(error) || unauthorized(error))) this.clear();
+      throw error;
+    }
+  };
 
   loadProfile = async (): Promise<Account> => {
     if (this.mutations) throw sessionChanged();
