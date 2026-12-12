@@ -40,6 +40,9 @@ export interface DocumentRecord {
   file_type: string;
   size_kb: number | null;
   uploaded_at: string | null;
+  document_sha256?: string | null;
+  embedding_model?: string | null;
+  source_quality_warning_count?: number;
 }
 
 export interface DocumentsListResponse {
@@ -47,6 +50,19 @@ export interface DocumentsListResponse {
   total: number;
   workspace_id: string;
   corpus_id: string;
+}
+
+export interface CleaningAuditStats {
+  pages_total?: number;
+  empty_pages_skipped?: number;
+  repeated_headers_footers_removed?: number;
+  page_number_lines_removed?: number;
+  boilerplate_lines_removed?: number;
+  toc_lines_removed?: number;
+  duplicate_lines_removed?: number;
+  code_blocks_preserved?: number;
+  chars_before?: number;
+  chars_after?: number;
 }
 
 export interface UploadResponse {
@@ -61,6 +77,10 @@ export interface UploadResponse {
   stored_as: string;
   size_kb: number;
   replaced: boolean;
+  duplicate_content?: boolean;
+  document_sha256?: string;
+  cleaning_audit?: CleaningAuditStats;
+  source_quality_warning_count?: number;
   message: string;
 }
 
@@ -72,12 +92,13 @@ export interface DeleteDocumentResponse {
   corpus_id: string;
   deleted_chunks: number;
   deleted_physical_files: string[];
+  pending_file_cleanup?: string[];
   message: string;
 }
 
 export interface Citation {
   filename: string;
-  page: number;
+  page: number | null;
   section: string | null;
   snippet: string;
   label: number | null;
@@ -216,4 +237,205 @@ export interface RoadmapResponse extends RAGResponse {
   items: RoadmapItem[];
   uncovered_topics: string[];
   warnings: string[];
+}
+
+export interface AccountWorkspaceResponse {
+  workspace_id: string;
+  corpus_id: string;
+  user_id: string;
+  persistent: boolean;
+  created_at: string | null;
+}
+
+export type QuizMode = "exam" | "practice";
+
+export interface QuizAnswerSubmission {
+  question_index: number;
+  selected_index: number | null;
+}
+
+export interface QuizAttemptQuestion {
+  question_index: number;
+  topic: string;
+  question: string;
+  options: string[];
+  evidence: Citation[];
+  correct_index: number | null;
+  explanation: string | null;
+  selected_index: number | null;
+  is_correct: boolean | null;
+}
+
+export interface QuizAttemptResponse {
+  attempt_id: string | null;
+  workspace_id: string;
+  topic: string;
+  mode: QuizMode;
+  status: "created" | "submitted" | "empty";
+  generation_status: string;
+  message: string | null;
+  requested_count: number;
+  generated_count: number;
+  answered_count: number;
+  correct_count: number;
+  score_percent: number | null;
+  created_at: string | null;
+  submitted_at: string | null;
+  idempotent_replay: boolean;
+  questions: QuizAttemptQuestion[];
+}
+
+export interface ConversationSummary {
+  conversation_id: string;
+  workspace_id: string;
+  title: string;
+  message_count?: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PersistedChatMessage {
+  message_id: string;
+  role: "user" | "assistant";
+  content: string;
+  citations: (Citation & { source_deleted?: boolean })[];
+  generation_mode: string | null;
+  generation_error: string | null;
+  provenance: string | null;
+  is_abstained: boolean;
+  created_at: string;
+}
+
+export interface ConversationDetail extends ConversationSummary {
+  messages: PersistedChatMessage[];
+}
+
+export interface PaginatedResponse<T> {
+  total: number;
+  limit: number;
+  offset: number;
+  items: T[];
+}
+
+export interface QuizHistoryItem {
+  attempt_id: string;
+  workspace_id: string;
+  topic: string;
+  mode: QuizMode;
+  status: "created" | "submitted";
+  requested_count: number;
+  generated_count: number;
+  answered_count: number;
+  correct_count: number;
+  score_percent: number | null;
+  created_at: string;
+  submitted_at: string | null;
+}
+
+export interface TutorInteractionItem {
+  interaction_id: string;
+  workspace_id: string;
+  problem_slug: string | null;
+  mode: string;
+  question_summary: string | null;
+  response_summary: string | null;
+  provenance: string;
+  generation_status: string;
+  source_code_stored: false;
+  created_at: string;
+}
+
+export interface TopicProgressItem {
+  canonical_topic: string;
+  display_topic: string;
+  assessment: {
+    quiz_attempts_count: number;
+    questions_graded: number;
+    questions_correct: number;
+    quiz_accuracy: number | null;
+    minimum_evidence_met: boolean;
+    minimum_evidence_threshold: number;
+  };
+  engagement: {
+    study_activities_count: number;
+    roadmap_items_completed: number;
+  };
+  estimated_mastery_level: "insufficient_evidence" | "needs_review" | "developing" | "proficient";
+  is_weak_topic: boolean;
+  last_activity_at: string;
+  updated_at: string;
+}
+
+export interface SavedRoadmapItem {
+  item_key: string;
+  position: number;
+  title: string;
+  objective: string;
+  prerequisites: string[];
+  key_knowledge: string[];
+  completed: boolean;
+  completed_at: string | null;
+}
+
+export interface SavedRoadmap {
+  roadmap_id: string;
+  workspace_id: string;
+  topic: string;
+  title: string;
+  version: number;
+  total_items: number;
+  completed_items: number;
+  completion_percent: number;
+  snapshot: Record<string, unknown>;
+  created_at: string;
+  updated_at: string;
+  items: SavedRoadmapItem[];
+}
+
+export interface LearningRecommendation {
+  rule_code: string;
+  priority: "high" | "medium" | "low";
+  topic: string;
+  canonical_topic: string | null;
+  title: string;
+  reason: string;
+  suggested_action: string;
+  roadmap_id?: string;
+  item_key?: string;
+}
+
+export interface PersonalDashboardResponse {
+  is_empty: boolean;
+  overview: {
+    tracked_topics_count: number;
+    total_exam_attempts: number;
+    total_questions_graded: number;
+    total_questions_correct: number;
+    overall_quiz_accuracy: number | null;
+    total_study_activities: number;
+    total_roadmap_items_completed: number;
+    weak_topics_count: number;
+    proficient_topics_count: number;
+    saved_roadmaps_count: number;
+    conversations_count: number;
+    tutor_interactions_count: number;
+  };
+  metric_definitions: Record<string, unknown>;
+  recent_quiz_attempts: QuizHistoryItem[];
+  weak_topics: TopicProgressItem[];
+  topic_progress: TopicProgressItem[];
+  saved_roadmaps: SavedRoadmap[];
+  recent_conversations: ConversationSummary[];
+  recent_tutor_interactions: TutorInteractionItem[];
+  recent_activities: Array<{
+    activity_id: string;
+    activity_type: string;
+    topic: string | null;
+    created_at: string;
+  }>;
+  recommendations: LearningRecommendation[];
+  coding_practice_integration: {
+    status: string;
+    message: string;
+  };
 }

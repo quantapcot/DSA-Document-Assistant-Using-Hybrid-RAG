@@ -41,5 +41,11 @@ async def readiness_check(request: Request):
             logger.warning("Authentication readiness failed: %s", type(exc).__name__)
             raise HTTPException(503, detail="auth_unavailable") from None
     config = getattr(engine, "config", None)
-    return {"status": "ready", "retrieval": "ready", "qdrant": "ready",
-            "reranker_configured": bool(getattr(config, "reranker_model", None))}
+    return {
+        "status": "ready",
+        "retrieval": "ready",
+        "qdrant": "ready",
+        "reranker_configured": bool(getattr(config, "reranker_model", None)),
+        "collection": getattr(config, "collection", None),
+        "embedding_model": getattr(config, "embedding_model", None),
+    }

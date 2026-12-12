@@ -1,0 +1,86 @@
+{
+  "ground_truth_version": "state7_v2",
+  "review_status": "PARTIAL_PENDING_REMAINING_HUMAN_VALIDATION",
+  "approval_provenance": "project_owner_approved_ai_assisted_review",
+  "independent_human_expert_annotation": false,
+  "source_state4_closure": {
+    "tag": "state-4-evaluation-closed-v1",
+    "commit": "b37e13c59c69d6f42ff48d34e6b389fdbde4060e"
+  },
+  "corpus_verified": {
+    "chunks_count": 6366,
+    "source_documents_count": 54,
+    "chunking": "recursive_512_100"
+  },
+  "source_hashes_sha256": {
+    "confirmed_concept_inventory_judgments.json": "130ce2ff12c86dca6a9f55a90e4c89c1cd05047f01811292f9a9bc04c6262fbd",
+    "confirmed_retrieval_judgments.jsonl": "52bffb2fbc5e22bc11cac6b3a2c49fedd722d19da7b49917f2e64296e353e938",
+    "chunks.jsonl": "b5f28a74548e7b1ab98d471cd25972293ce829b03993ca6f226374a90daaf3ce",
+    "robustness_v3.jsonl": "4d3a5822adc8b80c38c505b90c708edb8d99c66335d34da79963389aeaf6bf15"
+  },
+  "output_hashes_sha256": {
+    "concept_inventory_judgments_v2.json": "7158a28682239508faa47876a9cc53c74096e0773df8faedb8ad8f8fbcd65458",
+    "retrieval_judgments_v2.jsonl": "84e9f1fd8f278d8174e70a7d25cf3a7826211b0dc451737b445cc20dc4412e77",
+    "negative_control_adjudications_v2.json": "fd3209509a04e3d91e77e49f75b940a38c383b345b8f916f47fac110c45f64c2",
+    "concept_decomposition_mapping.json": "4a8523163a303d6871fa3a31c547993ed803e174c8003c7dcc91caba2cabff00",
+    "human_validation_decisions.json": "494b8a27c3c926bbe2494d5b12b23b0c7bb25d13f68d8720c3f1748c0553ed6d"
+  },
+  "counts_before_after": {
+    "concepts_before": {
+      "supported": 80,
+      "mentioned_only": 6,
+      "PENDING": 16
+    },
+    "concepts_after": {
+      "total": 107,
+      "supported": 91,
+      "mentioned_only": 8,
+      "PENDING": 8
+    },
+    "retrieval_total": 2219,
+    "retrieval_pending_before": 4,
+    "retrieval_pending_after": 0,
+    "negative_controls_total": 5,
+    "negative_controls_re_adjudication": 1,
+    "negative_controls_pending": 4
+  },
+  "pending_ids": {
+    "concepts": [
+      "REF-EX-57",
+      "REF-MC-02",
+      "REF-MC-03",
+      "REF-MC-10",
+      "REF-MC-12",
+      "REF-MC-14",
+      "REF-MC-16",
+      "REF-MC-17"
+    ],
+    "retrieval_pairs": [],
+    "negative_controls_re_adjudication": [
+      "ROB_UNANS_01"
+    ],
+    "negative_controls_pending": [
+      "ROB_UNANS_02",
+      "ROB_UNANS_03",
+      "ROB_UNANS_04",
+      "NEG-HO10"
+    ]
+  },
+  "decomposition_summary": {
+    "REF-IND-03": [
+      "REF-IND-03-A",
+      "REF-IND-03-B"
+    ],
+    "REF-IND-05": [
+      "REF-IND-05-A",
+      "REF-IND-05-B"
+    ],
+    "REF-IND-09": [
+      "REF-IND-09-A",
+      "REF-IND-09-B",
+      "REF-IND-09-C",
+      "REF-IND-09-D"
+    ]
+  },
+  "restricted_raw_text_included": false
+}

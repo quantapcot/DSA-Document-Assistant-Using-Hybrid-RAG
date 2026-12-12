@@ -7,13 +7,14 @@ import logging
 from pathlib import Path
 from fastapi import FastAPI
 from app.core.config import settings
-from app.api.routes import health, chat, practice, quiz, revision, study_topics, upload, documents, sessions
+from app.api.routes import health, chat, learning, practice, quiz, revision, study_topics, tutor, upload, documents, sessions
 from app.api.middleware.observability import ObservabilityMiddleware
 from app.auth.application import auth_lifespan, install_auth
 from app.auth.config import AuthSettings
 from app.practice.database import practice_lifespan
-from app.retrieval.config import RetrievalConfig
+from app.retrieval.config import RetrievalConfig, load_retrieval_config as _shared_load_retrieval_config
 from app.retrieval.hybrid_search import RetrievalEngine
+from app.tutor.rag_adapter import build_runtime_tutor_rag_adapter
 from app.orchestration.study_sessions import SessionRegistry
 
 logger = logging.getLogger("app.main")
@@ -33,32 +34,7 @@ async def _sweep_sessions(app, stopping):
 
 def load_retrieval_config() -> RetrievalConfig:
     """Honor a mounted config file and Docker Qdrant environment overrides."""
-    explicit = os.getenv("RETRIEVAL_CONFIG_PATH", "").strip()
-    if explicit:
-        path = Path(explicit).expanduser()
-        if not path.is_file():
-            raise FileNotFoundError(f"RETRIEVAL_CONFIG_PATH does not exist: {path}")
-    else:
-        config_dir = Path(__file__).resolve().parents[2] / "configs"
-        path = next((candidate for candidate in
-                     (config_dir / "retrieval.mvp.yaml", config_dir / "retrieval.example.yaml")
-                     if candidate.is_file()), None)
-    if path is None:
-        logger.warning("Retrieval YAML not found; using environment/defaults")
-        config = RetrievalConfig.from_env()
-    else:
-        logger.info("Loading retrieval config from: %s", path)
-        config = RetrievalConfig.from_yaml(path)
-    overrides = {}
-    if os.getenv("QDRANT_MODE"):
-        overrides["qdrant_mode"] = os.environ["QDRANT_MODE"]
-    if os.getenv("QDRANT_URL"):
-        overrides["qdrant_url"] = os.environ["QDRANT_URL"]
-    if overrides:
-        config = replace(config, **overrides)
-    if config.qdrant_mode == "server" and not config.qdrant_url:
-        raise ValueError("QDRANT_URL must be set when QDRANT_MODE=server")
-    return config
+    return _shared_load_retrieval_config(config_dir=Path(__file__).resolve().parents[2] / "configs")
 
 def _warmup_models(retrieval_config: RetrievalConfig) -> None:
     """Preload embedding and reranker weights in a background thread."""
@@ -86,10 +62,23 @@ async def study_lifespan(app: FastAPI):
     retrieval_config = load_retrieval_config()
 
     app.state.retrieval_config = retrieval_config
+    app.state.tutor_rag_adapter = None
     warmup_task = None
     try:
         app.state.retrieval_engine = RetrievalEngine(config=retrieval_config)
         logger.info("Retrieval Engine singleton initialized successfully.")
+
+        if settings.TUTOR_RAG_ENABLED:
+            try:
+                app.state.tutor_rag_adapter = build_runtime_tutor_rag_adapter(
+                    app.state.retrieval_engine,
+                    manifest_path=settings.TUTOR_SYSTEM_MANIFEST_PATH,
+                    enabled=True,
+                )
+                logger.info("Tutor HybridRAGAdapter activated (approved System KB verified).")
+            except Exception as rag_exc:
+                logger.warning("Tutor HybridRAGAdapter kept disabled (fail-closed): %s", rag_exc)
+                app.state.tutor_rag_adapter = None
 
         # Warmup models ở nền để server mở cổng và trả /ready ngay mà không bị
         # Docker healthcheck timeout khi tải weights lần đầu (~2.7 GB).
@@ -117,6 +106,28 @@ async def study_lifespan(app: FastAPI):
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     async with auth_lifespan(app), practice_lifespan(app, settings.PRACTICE_API_DATABASE_URL), study_lifespan(app):
+        auth_service = getattr(app.state, "auth_service", None)
+        auth_sessions = getattr(auth_service, "sessions", None)
+        db_engine = getattr(auth_sessions, "kw", {}).get("bind")
+        if db_engine is not None:
+            try:
+                from app.learning.schema import learning_schema_status
+                # C67: Runtime role performs read-only readiness check only (never executes DDL at startup).
+                status = await asyncio.to_thread(learning_schema_status, db_engine)
+                app.state.learning_schema_status = status
+                if status["ready"]:
+                    logger.info("Learning schema verified ready (version=%s).", status["current_version"])
+                else:
+                    logger.warning(
+                        "Learning schema not ready (current=%s, expected=%s, missing=%s). "
+                        "Run `python -m app.learning.schema upgrade` under the migration role.",
+                        status["current_version"],
+                        status["expected_version"],
+                        status["missing_tables"],
+                    )
+            except Exception as exc:
+                app.state.learning_schema_status = {"ready": False, "error": type(exc).__name__}
+                logger.warning("Learning schema readiness check notice: %s", type(exc).__name__)
         yield
 
 
@@ -144,6 +155,8 @@ app.include_router(upload.router)
 app.include_router(documents.router)
 app.include_router(sessions.router)
 app.include_router(practice.router)
+app.include_router(tutor.router)
+app.include_router(learning.router)
 
 @app.get("/", tags=["Root"])
 async def root():

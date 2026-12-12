@@ -1,0 +1,191 @@
+"""Real-stack Pre-Integration E2E Backend runner (Real PG16 + Real Qdrant v1.20.3 + Mocked LLM, 0 live calls)."""
+from __future__ import annotations
+
+import os
+import sys
+from datetime import UTC, datetime
+from pathlib import Path
+from uuid import uuid4
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO_ROOT / "backend"))
+
+# C70: Unconditionally forbid live Groq calls even when local .env defines GROQ_API_KEY
+os.environ["GROQ_API_KEY"] = ""
+os.environ.setdefault("ENV", "test")
+
+from alembic import command
+from alembic.config import Config
+from sqlalchemy.orm import Session
+import uvicorn
+
+from app.auth.config import AuthSettings
+from app.auth.database import auth_engine
+from app.auth.models import AccountStatus, Role, User
+from app.auth.security import hash_password
+from app.learning.schema import upgrade_learning_schema
+from app.schemas.contracts import Citation, QuizQuestion, QuizResponse, RAGResponse, RoadmapItem, RoadmapResponse
+
+
+def _bootstrap_db(db_url: str) -> None:
+    cfg = Config(str(REPO_ROOT / "backend" / "alembic.ini"))
+    cfg.set_main_option("script_location", str(REPO_ROOT / "backend" / "alembic"))
+    cfg.set_main_option("sqlalchemy.url", db_url)
+    engine = auth_engine(db_url)
+    try:
+        with engine.begin() as conn:
+            cfg.attributes["connection"] = conn
+            command.upgrade(cfg, "head")
+        upgrade_learning_schema(engine)
+        with Session(engine) as db:
+            for email in ("alice_e2e@example.com", "bob_e2e@example.com"):
+                exists = db.query(User).filter(User.email == email).first()
+                if not exists:
+                    db.add(
+                        User(
+                            id=uuid4(),
+                            email=email,
+                            password_hash=hash_password("PreIntPass#2026!"),
+                            role=Role.USER,
+                            status=AccountStatus.ACTIVE,
+                            verified_at=datetime.now(UTC),
+                        )
+                    )
+            db.commit()
+    finally:
+        engine.dispose()
+
+
+def _install_mocked_llm() -> None:
+    """Replace LLM generation functions and hard-block _call_groq (C70: 0 live calls even with .env key)."""
+    import app.api.routes.chat as chat_route
+    import app.api.routes.learning as learning_route
+    import app.api.routes.quiz as quiz_route
+    import app.api.routes.revision as revision_route
+    import app.core.config as cfg_mod
+    import app.generation.llm_client as llm_client
+
+    cfg_mod.settings.GROQ_API_KEY = ""
+
+    def _forbid_live_groq(*_args, **_kwargs):
+        raise RuntimeError("Live Groq provider calls are strictly blocked in pre-integration E2E runner.")
+
+    llm_client._call_groq = _forbid_live_groq
+
+    def _mock_chat(query, evidence, intent=None, *, coverage=None, **_kwargs):
+        cits = [
+            Citation(
+                label=1,
+                filename=getattr(evidence[0], "filename", None) or "avl_notes.md",
+                page=None,
+                section="AVL Tree",
+                snippet="AVL tree maintains balance factor in {-1, 0, 1} with O(log n) search.",
+            )
+        ] if evidence else []
+        return RAGResponse(
+            query=query,
+            answer="Cây AVL luôn cân bằng chiều cao nên độ phức tạp tìm kiếm là O(log n) [1].",
+            citations=cits,
+            confidence_score=0.92,
+            is_safe=True,
+            generation_mode="llm",
+            generation_error=None,
+        )
+
+    def _mock_quiz(topic, evidence, *, num_questions=3, workspace_empty=False, concept_names=None):
+        count = max(1, min(int(num_questions), 5))
+        questions = [
+            QuizQuestion(
+                topic=topic,
+                question=f"[{topic}] Câu hỏi kiểm chứng #{i + 1}: Độ phức tạp tìm kiếm trên cây AVL?",
+                options=["O(1)", "O(log n)", "O(n)", "O(n^2)"],
+                correct_index=1,
+                explanation=f"Cây AVL duy trì chiều cao O(log n) nên tìm kiếm đạt O(log n) (#{i + 1}).",
+                sources=[1],
+                evidence=[
+                    Citation(
+                        label=1,
+                        filename="avl_notes.md",
+                        page=None,
+                        section="AVL",
+                        snippet="AVL search complexity is O(log n).",
+                    )
+                ],
+            )
+            for i in range(count)
+        ]
+        return QuizResponse(
+            query=topic,
+            answer="",
+            citations=[],
+            confidence_score=0.95,
+            is_safe=True,
+            generation_mode="llm",
+            generation_error=None,
+            questions=questions,
+            requested_count=num_questions,
+            generated_count=count,
+        )
+
+    def _mock_roadmap(topic, evidence, *, workspace_empty=False, **_kwargs):
+        return RoadmapResponse(
+            query=topic,
+            answer=f"Lộ trình ôn tập cho {topic} gồm 2 bước có thứ tự tiên quyết rõ ràng.",
+            citations=[
+                Citation(
+                    label=1,
+                    filename="avl_notes.md",
+                    page=None,
+                    section="Trees",
+                    snippet="BST is the prerequisite for understanding AVL rotations.",
+                )
+            ],
+            confidence_score=0.91,
+            is_safe=True,
+            generation_mode="llm",
+            generation_error=None,
+            items=[
+                RoadmapItem(
+                    id="bst",
+                    title="Binary Search Tree",
+                    objective="Nắm vững cấu trúc và phép tìm kiếm trên BST.",
+                    key_knowledge=["Tính chất khóa trái < gốc < phải", "Tìm kiếm trung bình O(log n)"],
+                    sources=[1],
+                    support_quote="BST is the prerequisite for understanding AVL rotations.",
+                    prerequisites=[],
+                ),
+                RoadmapItem(
+                    id="avl",
+                    title="AVL Tree",
+                    objective="Hiểu hệ số cân bằng và các phép xoay đơn/kép.",
+                    key_knowledge=["Balance factor in {-1, 0, 1}", "Single and double rotations O(1)"],
+                    sources=[1],
+                    support_quote="BST is the prerequisite for understanding AVL rotations.",
+                    prerequisites=["bst"],
+                ),
+            ],
+            uncovered_topics=[],
+            warnings=[],
+        )
+
+    chat_route.build_chat_response = _mock_chat
+    quiz_route.generate_quiz = _mock_quiz
+    learning_route.generate_quiz = _mock_quiz
+    revision_route.generate_roadmap = _mock_roadmap
+
+
+def main() -> None:
+    db_url = os.environ["AUTH_DATABASE_URL"]
+    _bootstrap_db(db_url)
+    _install_mocked_llm()
+
+    import app.main as main_mod
+    # Skip slow 2.7GB model warmup thread during fast E2E smoke; real Qdrant + PG16 remain 100% live!
+    main_mod._warmup_models = lambda _cfg: None
+
+    port = int(os.environ.get("PORT", "18100"))
+    uvicorn.run(main_mod.app, host="127.0.0.1", port=port, log_level="warning")
+
+
+if __name__ == "__main__":
+    main()

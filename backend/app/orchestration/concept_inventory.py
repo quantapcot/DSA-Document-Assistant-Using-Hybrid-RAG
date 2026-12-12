@@ -16,26 +16,40 @@ from typing import Any
 
 from app.core.telemetry import study_metrics
 from app.generation.study_planner import _heading
-from app.orchestration.intent_router import concept_targets, match_text
+from app.orchestration.intent_router import (
+    _ALIASES as _ROUTER_ALIASES,
+    SearchTarget,
+    _fold_keep_underscore,
+    match_text,
+)
 from app.orchestration.study_evidence import normalized_text
 from app.retrieval.vector_store import scope_filter
 from app.schemas.contracts import ConceptRecord, ConceptSource, StudyTopicsResponse
 
 logger = logging.getLogger(__name__)
 
-EXTRACTION_VERSION = "state3-v1"
+EXTRACTION_VERSION = "state6.8.4-v2"
 _MAX_SOURCES_PER_CONCEPT = 5
 
 _TOC_INDICATORS = re.compile(
     r"(?:\.{4,}\s*\d+|^\s*(?:table of contents|contents|mục lục)\b|error!\s*bookmark not defined)",
     re.I | re.M,
 )
+_OUTLINE_OR_REVIEW = re.compile(
+    r"\b(?:course review|next steps|lecture schedule|syllabus|extension of 6\.\d+|"
+    r"học phần tiếp theo|đề cương môn học)\b",
+    re.I,
+)
 _SUBSTANTIVE_TEACHING = re.compile(
+    r"(?:Θ\([^)]+\)|Ω\([^)]+\)|O\([^)]+\)|"
     r"\b(?:is|are|uses?|works?|consists?|requires?|stores?|inserts?|deletes?|searches?|sorts?|"
-    r"traverses?|balances?|rotates?|hashes?|time complexity|space complexity|worst[- ]case|"
-    r"average[- ]case|amortized|algorithm|pseudocode|lifo|fifo|o\([^)]+\)|"
-    r"là|gồm|bao gồm|sử dụng|hoạt động|nguyên tắc|thao tác|độ phức tạp|thời gian|không gian|"
-    r"duyệt|chèn|xóa|tìm kiếm|sắp xếp|cân bằng|xoay|băm|đệ quy|quy hoạch động)\b",
+    r"traverses?|balances?|rotates?|hashes?|computes?|maintains?|represents?|relaxes?|"
+    r"time complexity|space complexity|worst[- ]case|average[- ]case|amortized|lower bound|"
+    r"algorithm|pseudocode|lifo|fifo|invariant|recurrence|subproblem|theorem|proof|memory|"
+    r"là|gồm|bao gồm|sử dụng|hoạt động|nguyên tắc|nguyên lý|thao tác|độ phức tạp|thời gian|không gian|"
+    r"duyệt|chèn|xóa|tìm kiếm|sắp xếp|cân bằng|xoay|băm|đệ quy|quy hoạch động|tiệm cận|tồn tại|"
+    r"hằng số|ký hiệu|cấu trúc|trường hợp xấu nhất|bộ nhớ|bài toán|công thức|chứng minh|định nghĩa|"
+    r"tính chất|giải thuật|thuật toán|trọng số|đụng độ|xung đột|tối ưu|điều kiện)\b)",
     re.I,
 )
 _BST_PHRASE = re.compile(r"\b(?:binary search trees?|bst|cây (?:nhị phân tìm kiếm|tìm kiếm nhị phân))\b", re.I)
@@ -43,26 +57,49 @@ _BST_PHRASE = re.compile(r"\b(?:binary search trees?|bst|cây (?:nhị phân tì
 _CATEGORY_BY_CONCEPT: dict[str, str] = {
     "Array": "Linear Structures",
     "Dynamic Array": "Linear Structures",
+    "Direct Access Array": "Linear Structures",
     "Linked List": "Linear Structures",
     "Singly Linked List": "Linear Structures",
     "Doubly Linked List": "Linear Structures",
+    "Circular Linked List": "Linear Structures",
     "Stack": "Linear Structures",
+    "Monotonic Stack": "Linear Structures",
+    "Call Stack": "Linear Structures",
     "Queue": "Linear Structures",
     "Deque": "Linear Structures",
+    "Two Pointers": "Linear Structures",
+    "Sliding Window": "Linear Structures",
+    "Prefix Sum": "Linear Structures",
     "Priority Queue": "Trees & Heaps",
     "Tree": "Trees & Heaps",
     "Binary Tree": "Trees & Heaps",
     "Binary Search Tree": "Trees & Heaps",
     "AVL": "Trees & Heaps",
     "Heap": "Trees & Heaps",
+    "Fibonacci Heap": "Trees & Heaps",
     "Trie": "Trees & Heaps",
+    "x-fast Trie": "Trees & Heaps",
+    "Treap": "Trees & Heaps",
+    "Subtree Augmentation": "Trees & Heaps",
+    "Least Common Ancestor": "Trees & Heaps",
     "Segment Tree": "Trees & Heaps",
     "Fenwick Tree": "Trees & Heaps",
     "B Tree": "Trees & Heaps",
+    "B+ Tree": "Trees & Heaps",
     "2-3 Tree": "Trees & Heaps",
     "red black tree": "Trees & Heaps",
     "splay tree": "Trees & Heaps",
     "Graph": "Graphs",
+    "Adjacency Matrix": "Graphs",
+    "Adjacency List": "Graphs",
+    "Directed Acyclic Graph": "Graphs",
+    "DAG Relaxation": "Graphs",
+    "Strongly Connected Components": "Graphs",
+    "Johnson's Algorithm": "Graphs",
+    "Disjoint Set": "Graphs",
+    "Bridges and Articulation Points": "Graphs",
+    "Eulerian Path": "Graphs",
+    "Hamiltonian Path": "Graphs",
     "Graph traversal": "Graphs",
     "BFS": "Graphs",
     "DFS": "Graphs",
@@ -84,10 +121,19 @@ _CATEGORY_BY_CONCEPT: dict[str, str] = {
     "Heap Sort": "Sorting & Searching",
     "Counting Sort": "Sorting & Searching",
     "Radix Sort": "Sorting & Searching",
+    "Shell Sort": "Sorting & Searching",
+    "Bucket Sort": "Sorting & Searching",
+    "Comparison Sorting Lower Bound": "Sorting & Searching",
     "Binary Search": "Sorting & Searching",
     "Linear Search": "Sorting & Searching",
     "Searching": "Sorting & Searching",
+    "KMP": "Strings",
+    "Rabin-Karp": "Strings",
+    "Suffix Array": "Strings",
+    "Suffix Tree": "Strings",
     "Hash Table": "Hashing",
+    "Universal Hashing": "Hashing",
+    "Hash Function & Collision": "Hashing",
     "Linear Probing": "Hashing",
     "Quadratic Probing": "Hashing",
     "Chaining": "Hashing",
@@ -96,11 +142,19 @@ _CATEGORY_BY_CONCEPT: dict[str, str] = {
     "Big O": "Algorithm Design & Complexity",
     "Big Omega": "Algorithm Design & Complexity",
     "Big Theta": "Algorithm Design & Complexity",
+    "Pseudopolynomial Time": "Algorithm Design & Complexity",
+    "Master Theorem": "Algorithm Design & Complexity",
     "Amortized Analysis": "Algorithm Design & Complexity",
     "Recursion": "Algorithm Design & Complexity",
     "Dynamic Programming": "Algorithm Design & Complexity",
+    "Memoization": "Algorithm Design & Complexity",
+    "Rod Cutting": "Algorithm Design & Complexity",
+    "Subset Sum": "Algorithm Design & Complexity",
+    "Knapsack": "Algorithm Design & Complexity",
     "Divide and Conquer": "Algorithm Design & Complexity",
+    "Fast Exponentiation": "Algorithm Design & Complexity",
     "Greedy": "Algorithm Design & Complexity",
+    "Huffman Coding": "Algorithm Design & Complexity",
     "Backtracking": "Algorithm Design & Complexity",
     "Branch and Bound": "Algorithm Design & Complexity",
     "Algorithm Design": "Algorithm Design & Complexity",
@@ -108,6 +162,123 @@ _CATEGORY_BY_CONCEPT: dict[str, str] = {
     "Longest Increasing Subsequence": "Algorithm Design & Complexity",
     "Skip List": "Linear Structures",
 }
+
+_STUDY_EXTRA_ALIASES: tuple[tuple[str, ...], ...] = (
+    ("Universal Hashing", "băm phổ quát", "hàm băm phổ quát"),
+    ("Hash Function & Collision", "hash function", "hash functions", "hash collision", "hash collisions", "collision resolution", "hàm băm", "xung đột băm", "đụng độ băm", "xử lý đụng độ"),
+    ("Pseudopolynomial Time", "pseudopolynomial", "pseudo polynomial", "thời gian giả đa thức"),
+    ("Master Theorem", "định lý thợ", "định lý master"),
+    ("Comparison Sorting Lower Bound", "decision tree", "decision trees", "comparison model", "comparison sort lower bound", "cây quyết định", "cận dưới sắp xếp so sánh"),
+    ("Memoization", "memoized", "memoize", "đệ quy có nhớ"),
+    ("Rod Cutting", "rod cutting problem", "bài toán cắt thanh"),
+    ("Subset Sum", "subset sum problem", "tổng tập con"),
+    ("Knapsack", "knapsack problem", "bài toán cái túi", "bài toán ba lô"),
+    ("Fast Exponentiation", "binary exponentiation", "exponentiation by squaring", "lũy thừa nhanh", "lũy thừa nhị phân"),
+    ("Huffman Coding", "huffman tree", "mã hóa huffman", "cây huffman"),
+    ("Two Pointers", "two pointer", "hai con trỏ", "kỹ thuật hai con trỏ"),
+    ("Sliding Window", "cửa sổ trượt"),
+    ("Prefix Sum", "prefix sums", "mảng cộng dồn"),
+    ("Monotonic Stack", "ngăn xếp đơn điệu"),
+    ("Call Stack", "stack vs heap memory", "stack and heap memory", "stack frame", "ngăn xếp gọi hàm", "bộ nhớ stack và heap"),
+    ("Direct Access Array", "direct access arrays", "direct address table", "mảng truy cập trực tiếp"),
+    ("Circular Linked List", "circular linked lists", "danh sách liên kết vòng"),
+    ("Adjacency Matrix", "adjacency matrices", "ma trận kề"),
+    ("Adjacency List", "adjacency lists", "danh sách kề"),
+    ("Directed Acyclic Graph", "directed acyclic graphs", "DAG", "đồ thị có hướng không chu trình"),
+    ("DAG Relaxation", "dag shortest path", "thư giãn trên dag"),
+    ("Strongly Connected Components", "strongly connected component", "SCC", "thành phần liên thông mạnh", "liên thông mạnh"),
+    ("Johnson's Algorithm", "johnson algorithm", "johnson's algorithm", "thuật toán johnson"),
+    ("Disjoint Set", "disjoint sets", "disjoint set union", "union find", "union-find", "DSU", "tập hợp rời nhau", "hệ tập hợp rời nhau"),
+    ("Bridges and Articulation Points", "articulation points", "cut vertices", "cầu và khớp", "đỉnh khớp", "cạnh cầu"),
+    ("Eulerian Path", "eulerian circuit", "eulerian cycle", "chu trình euler", "đường đi euler"),
+    ("Hamiltonian Path", "hamiltonian cycle", "chu trình hamilton", "đường đi hamilton"),
+    ("KMP", "knuth morris pratt", "string matching", "khớp chuỗi", "thuật toán kmp"),
+    ("Rabin-Karp", "rabin karp", "thuật toán rabin karp"),
+    ("Suffix Array", "suffix arrays", "mảng hậu tố"),
+    ("Suffix Tree", "suffix trees", "cây hậu tố"),
+    ("Shell Sort", "shellsort", "sắp xếp shell"),
+    ("Bucket Sort", "bucketsort", "sắp xếp theo thùng", "sắp xếp xô"),
+    ("x-fast Trie", "x fast trie", "x-fast tries"),
+    ("Treap", "treaps", "cây treap"),
+    ("Subtree Augmentation", "augmented tree", "augmented binary search tree", "augmented bst", "subtree property", "tăng cường cây con"),
+    ("Least Common Ancestor", "lowest common ancestor", "LCA", "tổ tiên chung gần nhất"),
+    ("Fibonacci Heap", "fibonacci heaps", "đống fibonacci"),
+    ("Fenwick Tree", "binary indexed tree", "binary indexed trees", "cây chỉ số nhị phân", "cây fenwick"),
+    ("B+ Tree", "b+ trees", "cây b+"),
+)
+
+
+def _build_study_alias_map() -> dict[str, tuple[str, ...]]:
+    merged: dict[str, tuple[str, ...]] = {}
+    for group in _ROUTER_ALIASES:
+        canonical = group[0]
+        # Keep Universal Hashing and B+ Tree distinct from Hash Table / B Tree in Study Inventory
+        cleaned = tuple(a for a in group if match_text(a) not in {"universal hashing", "b plus tree"})
+        for alias in cleaned:
+            merged[match_text(alias)] = cleaned
+    for group in _STUDY_EXTRA_ALIASES:
+        for alias in group:
+            merged[match_text(alias)] = group
+    return merged
+
+
+_STUDY_ALIAS_BY_TERM = _build_study_alias_map()
+_STUDY_GENERIC = {"Tree", "Graph", "Sorting", "Searching", "Array", "Linked List", "Queue", "Stack", "Complexity"}
+# Two pre-compiled alternation regexes (specific first, then generic) preserve exact priority at C speed (State 6.8.6).
+_STUDY_SPECIFIC_RE = re.compile(
+    r"\b(?:" + "|".join(
+        re.escape(alias)
+        for alias in sorted(
+            (a for a in _STUDY_ALIAS_BY_TERM if _STUDY_ALIAS_BY_TERM[a][0] not in _STUDY_GENERIC),
+            key=lambda a: (-len(a), a),
+        )
+    ) + r")\b"
+)
+_STUDY_GENERIC_RE = re.compile(
+    r"\b(?:" + "|".join(
+        re.escape(alias)
+        for alias in sorted(
+            (a for a in _STUDY_ALIAS_BY_TERM if _STUDY_ALIAS_BY_TERM[a][0] in _STUDY_GENERIC),
+            key=lambda a: (-len(a), a),
+        )
+    ) + r")\b"
+)
+
+
+def study_concept_targets(text: str) -> tuple[SearchTarget, ...]:
+    """Extract canonical bilingual DSA concepts for Study Topics with strict identifier & acronym guards."""
+    normalized = match_text(text)
+    if not normalized:
+        return ()
+    folded_us = _fold_keep_underscore(text)
+    selected = [(m.start(), m.end(), m.group(0)) for m in _STUDY_SPECIFIC_RE.finditer(normalized)]
+    for m in _STUDY_GENERIC_RE.finditer(normalized):
+        start, end = m.start(), m.end()
+        if not any(start < o_end and end > o_start for o_start, o_end, _ in selected):
+            selected.append((start, end, m.group(0)))
+    if not selected:
+        return ()
+
+    targets: dict[str, SearchTarget] = {}
+    for _, _, alias in sorted(selected):
+        # Guard snake_case code identifiers (e.g. prim_root must NEVER match Prim)
+        if " " not in alias and not re.search(rf"(?<!\w){re.escape(alias)}(?!\w)", folded_us):
+            continue
+        # Guard Vietnamese diacritic collision ("đó thì" != "đồ thị")
+        if alias == "do thi" and re.search(r"\bđó\s+thì\b", text, re.I) and not re.search(r"\bđồ\s*thị\b|\bgraphs?\b", text, re.I):
+            continue
+        # Guard short ambiguous acronyms when lowercase in non-DSA prose
+        if alias in {"dsu", "scc", "lca"} and not re.search(rf"(?<!\w){alias.upper()}(?!\w)", text):
+            continue
+        group = _STUDY_ALIAS_BY_TERM[alias]
+        canonical, *variants = group
+        alternate = " / ".join((canonical, *variants[:2]))
+        targets.setdefault(
+            canonical,
+            SearchTarget(canonical, canonical, tuple(dict.fromkeys(map(match_text, group))), alternate),
+        )
+    return tuple(targets.values())
+
 
 _CACHE_LOCK = Lock()
 _CONCEPT_CACHE: dict[tuple[str, str], tuple[str, list[ConceptRecord]]] = {}
@@ -159,8 +330,8 @@ _PASSING_MENTION = re.compile(
 
 
 def _is_concept_substantively_supported(text: str, section: str | None, aliases: tuple[str, ...]) -> bool:
-    """Verify that THIS specific concept is taught substantively, not merely mentioned in passing."""
-    if _is_toc_only(text, section):
+    """Verify that THIS specific concept is taught substantively, not merely mentioned in passing or a course outline."""
+    if _is_toc_only(text, section) or _OUTLINE_OR_REVIEW.search(text):
         return False
     norm_aliases = tuple(a for a in aliases if a)
     if not norm_aliases:
@@ -171,14 +342,24 @@ def _is_concept_substantively_supported(text: str, section: str | None, aliases:
         if any(f" {a} " in sec_norm for a in norm_aliases) and _is_substantive(text, section):
             return True
     # Case 2: At least one non-passing sentence mentioning THIS concept has substantive teaching content
-    for sent in _SENTENCE_SPLIT.split(text):
-        sent = sent.strip()
-        if not sent or _PASSING_MENTION.search(sent):
+    # (or pairs directly with an adjacent definition/complexity sentence inside a substantive chunk).
+    sentences = [s.strip() for s in _SENTENCE_SPLIT.split(text) if s.strip()]
+    for idx, sent in enumerate(sentences):
+        if _PASSING_MENTION.search(sent):
             continue
         sent_norm = f" {match_text(sent)} "
         if any(f" {a} " in sent_norm for a in norm_aliases):
-            if len(sent_norm.split()) >= 8 and _SUBSTANTIVE_TEACHING.search(sent):
+            if len(sent_norm.split()) >= 7 and _SUBSTANTIVE_TEACHING.search(sent):
                 return True
+            # Check direct short heading/definition label followed by substantive explanation sentence
+            if (
+                len(sent_norm.split()) <= 6
+                and idx + 1 < len(sentences)
+                and not _PASSING_MENTION.search(sentences[idx + 1])
+            ):
+                next_sent = sentences[idx + 1]
+                if len(match_text(next_sent).split()) >= 8 and _SUBSTANTIVE_TEACHING.search(next_sent):
+                    return True
     return False
 
 
@@ -270,7 +451,7 @@ def extract_concepts_from_chunks(
             clean_h = _heading(raw_h)
             if not clean_h:
                 continue
-            h_targets = [t for t in concept_targets(clean_h) if t.alternate]
+            h_targets = [t for t in study_concept_targets(clean_h) if t.alternate]
             for t in h_targets:
                 c_supported = (
                     h_method != "toc"
@@ -281,7 +462,7 @@ def extract_concepts_from_chunks(
 
         # 2. Content bilingual multi-word concept extraction (extract ALL concepts in chunk, not just first!)
         # Guard Binary Search vs Binary Search Tree cleanly
-        content_targets = [t for t in concept_targets(text) if t.alternate]
+        content_targets = [t for t in study_concept_targets(text) if t.alternate]
         text_no_bst = _BST_PHRASE.sub(" ", text)
         for t in content_targets:
             if t.name == "Binary Search" and not re.search(r"\bbinary search\b|tìm kiếm nhị phân", text_no_bst, re.I):
@@ -395,7 +576,7 @@ def build_study_topics(
         filtered = [r for r in filtered if r.evidence_status != "mentioned_only"]
     if topic_filter and topic_filter.strip():
         tf_norm = match_text(topic_filter)
-        tf_targets = {t.name for t in concept_targets(topic_filter)}
+        tf_targets = {t.name for t in study_concept_targets(topic_filter)}
         filtered = [
             r for r in filtered
             if r.name in tf_targets

@@ -1,8 +1,10 @@
 """Grounded chat generation and common study-response helpers."""
+from functools import lru_cache
 import json
 from itertools import product
 from statistics import mean
 
+from app.document_processing.source_quality import assess_passages_source_quality
 from app.schemas.contracts import RAGResponse
 from app.core.config import settings
 from .provider_budget import estimate_tokens
@@ -106,8 +108,50 @@ def build_chat_response(query, evidences, intent="qa", *, method_used="hybrid_re
         note = _coverage_note(coverage) if intent == "comparison" and not coverage.workspace_empty else ""
         return RAGResponse(query=query, answer="\n\n".join(filter(None, (reason, note))),
                            confidence_score=0.0, generation_mode="abstained")
-    evidence = evidences[:max(MAX_EVIDENCES, 10)] if coverage is not None else evidences[:MAX_EVIDENCES]
-    context = format_evidence_for_prompt(evidence)
+    raw_evidence = evidences[:15] if coverage is not None else evidences[:MAX_EVIDENCES]
+    sq = assess_passages_source_quality(raw_evidence)
+    source_conflict_note = ""
+    if sq.defective_chunk_ids:
+        safe_id_set = {id(p) for p in sq.safe_passages}
+        old_to_new: dict[int, int] = {}
+        evidence = []
+        for old_idx, item in enumerate(raw_evidence, start=1):
+            if id(item) in safe_id_set:
+                evidence.append(item)
+                old_to_new[old_idx] = len(evidence)
+        if not evidence:
+            return RAGResponse(
+                query=query,
+                answer=(
+                    "Không thể đưa ra câu trả lời khẳng định vì các đoạn tài liệu truy xuất được "
+                    "chứa lỗi học thuật nguồn đã được xác nhận. Vui lòng kiểm tra hoặc bổ sung tài liệu chuẩn."
+                ),
+                confidence_score=0.0,
+                generation_mode="abstained",
+            )
+        if coverage is not None:
+            remapped = {}
+            for subj, lbls in coverage.covered.items():
+                new_lbls = tuple(old_to_new[l] for l in lbls if l in old_to_new)
+                if new_lbls:
+                    remapped[subj] = new_lbls
+            coverage = type(coverage)(
+                passages=evidence,
+                covered=remapped,
+                missing=coverage.missing,
+                unsearched=coverage.unsearched,
+                reason=coverage.reason,
+                calls=coverage.calls,
+                workspace_empty=coverage.workspace_empty,
+                missing_facets=coverage.missing_facets,
+            )
+        source_conflict_note = (
+            "Lưu ý chất lượng nguồn: Một số đoạn tài liệu chứa lỗi học thuật đã biết "
+            "đã được loại khỏi bằng chứng khẳng định."
+        )
+    else:
+        evidence = raw_evidence
+    context = format_evidence_for_prompt(evidence, max_chunks=len(evidence))
     instructions = get_system_prompt(intent) + f" Nếu ngữ cảnh hoàn toàn thiếu, chỉ trả lời: {NO_EVIDENCE_MESSAGE}"
     instructions += " " + _CHAT_GUIDANCE.get(intent, "")
     # Noise-aware critical grounding instruction inspired by RAGChecker Fig. 9 (Ru et al., NeurIPS 2024)
@@ -122,8 +166,10 @@ def build_chat_response(query, evidences, intent="qa", *, method_used="hybrid_re
     if coverage:
         context += "\n\nNhãn nguồn theo đối tượng đã xác định: " + json.dumps(coverage.covered, ensure_ascii=False)
         instructions += (
-            " Chỉ nêu điều được đoạn trích trực tiếp hỗ trợ. Nếu chỉ có bằng chứng cho một phần câu hỏi, "
-            "hãy trả lời phần đó. Không suy ra nội dung của toàn bộ tài liệu từ các đoạn truy xuất."
+            " Chỉ nêu điều được đoạn trích trực tiếp hỗ trợ và gắn nhãn [k] tương ứng cho từng ý. "
+            "Nếu câu hỏi có nhiều ý hoặc điều kiện, hãy kiểm tra và trả lời đầy đủ từng ý có bằng chứng; "
+            "nếu chỉ có bằng chứng cho một phần câu hỏi, hãy trả lời phần đó và KHÔNG từ chối toàn bộ. "
+            "Không suy ra nội dung của toàn bộ tài liệu từ các đoạn truy xuất."
         )
     error_code = None
     try:
@@ -159,6 +205,8 @@ def build_chat_response(query, evidences, intent="qa", *, method_used="hybrid_re
         )
     if partial:
         answer += "\n\n" + _coverage_note(coverage)
+    if source_conflict_note:
+        answer += "\n\n" + source_conflict_note
     return RAGResponse(**grounded_fields(query, answer, evidence, method_used, mode, labels),
                        generation_error=error_code)
 
@@ -169,8 +217,9 @@ def build_answer(query, evidences, intent="qa", *, method_used="hybrid_rerank"):
     return result.answer, result.citations, result.confidence_score
 
 
-def structured_rows(model, array_key):
-    """Build the simple JSON Schema subset for Groq; Pydantic checks value constraints."""
+@lru_cache(maxsize=32)
+def _structured_rows_cached(model, array_key):
+    """Build and cache the simple JSON Schema subset for Groq; Pydantic checks value constraints."""
     definition = model.model_json_schema()
 
     def shape(node):
@@ -192,6 +241,11 @@ def structured_rows(model, array_key):
             "required": [array_key], "additionalProperties": False,
         },
     }}
+
+
+def structured_rows(model, array_key):
+    """Return Groq strict JSON Schema for `model` (cached per model/array_key)."""
+    return _structured_rows_cached(model, array_key)
 
 
 def generate_study_json(query, evidence, instructions, *, max_tokens=STUDY_OUTPUT_LIMIT,

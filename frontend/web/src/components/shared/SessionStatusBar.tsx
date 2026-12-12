@@ -1,5 +1,6 @@
-import { Clock, PlusCircle, ShieldCheck, Trash2 } from "lucide-react";
+import { Clock, PlusCircle, ShieldCheck, Trash2, UserCheck } from "lucide-react";
 import { useState } from "react";
+import { useAuth } from "@/auth/context";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -14,7 +15,17 @@ function formatExpiry(expiresAt: number): string {
 }
 
 export function SessionStatusBar({ onActionComplete }: { onActionComplete?: () => void }) {
-  const { session, status, isBusy, startNewSession, deleteCurrentSession } = useSession();
+  const { status: authStatus, user } = useAuth();
+  const {
+    session,
+    status,
+    workspaceMode,
+    isBusy,
+    startNewSession,
+    deleteCurrentSession,
+    switchToAccountWorkspace,
+    switchToGuestWorkspace,
+  } = useSession();
   const [confirmNewOpen, setConfirmNewOpen] = useState(false);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
 
@@ -23,7 +34,7 @@ export function SessionStatusBar({ onActionComplete }: { onActionComplete?: () =
       <div className="space-y-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface-muted)]/60 p-3">
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)] whitespace-nowrap">
-            Phiên ẩn danh
+            {workspaceMode === "account" ? "Không gian tài khoản" : "Phiên ẩn danh"}
           </span>
           {status === "active" && session && (
             <Badge variant="success" className="whitespace-nowrap">
@@ -43,7 +54,11 @@ export function SessionStatusBar({ onActionComplete }: { onActionComplete?: () =
             </p>
             <p className="inline-flex items-center gap-1">
               <Clock className="h-3 w-3" aria-hidden="true" />
-              <span>{formatExpiry(session.expires_at)}</span>
+              <span>
+                {workspaceMode === "account"
+                  ? `Lưu bền vững (${user?.email ?? "tài khoản"})`
+                  : formatExpiry(session.expires_at)}
+              </span>
             </p>
           </div>
         ) : (
@@ -55,25 +70,51 @@ export function SessionStatusBar({ onActionComplete }: { onActionComplete?: () =
         )}
 
         <div className="flex flex-col gap-1.5 pt-1">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            loading={isBusy}
-            onClick={() => {
-              if (session) {
-                setConfirmNewOpen(true);
-              } else {
-                void startNewSession("manual");
-              }
-            }}
-            className="w-full justify-start"
-          >
-            <PlusCircle className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Tạo phiên học mới</span>
-          </Button>
+          {authStatus === "authenticated" && (
+            <Button
+              type="button"
+              variant={workspaceMode === "account" ? "outline" : "primary"}
+              size="sm"
+              loading={isBusy}
+              onClick={() => {
+                if (workspaceMode === "account") {
+                  void switchToGuestWorkspace().then(() => onActionComplete?.());
+                } else {
+                  void switchToAccountWorkspace().then(() => onActionComplete?.());
+                }
+              }}
+              className="w-full justify-start"
+            >
+              <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>
+                {workspaceMode === "account"
+                  ? "Chuyển sang phiên ẩn danh"
+                  : "Dùng không gian tài khoản"}
+              </span>
+            </Button>
+          )}
 
-          {session && (
+          {workspaceMode === "guest" && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              loading={isBusy}
+              onClick={() => {
+                if (session) {
+                  setConfirmNewOpen(true);
+                } else {
+                  void startNewSession("manual");
+                }
+              }}
+              className="w-full justify-start"
+            >
+              <PlusCircle className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Tạo phiên học mới</span>
+            </Button>
+          )}
+
+          {workspaceMode === "guest" && session && (
             <Button
               type="button"
               variant="ghost"

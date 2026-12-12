@@ -1,0 +1,1326 @@
+{
+  "ground_truth_version": "state7_v2",
+  "source_closure_tag": "state-4-evaluation-closed-v1",
+  "source_closure_commit": "b37e13c59c69d6f42ff48d34e6b389fdbde4060e",
+  "approval_type": "project_owner_approved_ai_assisted_review",
+  "counts": {
+    "total": 107,
+    "supported": 91,
+    "mentioned_only": 8,
+    "PENDING": 8
+  },
+  "pending_ref_ids": [
+    "REF-EX-57",
+    "REF-MC-02",
+    "REF-MC-03",
+    "REF-MC-10",
+    "REF-MC-12",
+    "REF-MC-14",
+    "REF-MC-16",
+    "REF-MC-17"
+  ],
+  "records": [
+    {
+      "inventory_id": "REF-EX-01",
+      "concept_name": "Array",
+      "origin": "extracted_65",
+      "parent_concept": "—",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-EX-02",
+      "concept_name": "AVL",
+      "origin": "extracted_65",
+      "parent_concept": "—",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-EX-03",
+      "concept_name": "B Tree",
+      "origin": "extracted_65",
+      "parent_concept": "—",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-EX-04",
+      "concept_name": "BFS",
+      "origin": "extracted_65",
+      "parent_concept": "—",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-EX-05",
+      "concept_name": "Big O",
+      "origin": "extracted_65",
+      "parent_concept": "—",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-EX-06",
+      "concept_name": "Binary Search",
+      "origin": "extracted_65",
+      "parent_concept": "—",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-EX-07",
+      "concept_name": "Binary Search Tree",
+      "origin": "extracted_65",
+      "parent_concept": "—",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-EX-08",
+      "concept_name": "Binary Tree",
+      "origin": "extracted_65",
+      "parent_concept": "—",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-EX-09",
+      "concept_name": "Bubble Sort",
+      "origin": "extracted_65",
+      "parent_concept": "—",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-EX-10",
+      "concept_name": "Chaining",
+      "origin": "extracted_65",
+      "parent_concept": "—",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-EX-11",
+      "concept_name": "Complexity",
+      "origin": "extracted_65",
+      "parent_concept": "—",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-EX-12",
+      "concept_name": "Convex Hull Trick",
+      "origin": "extracted_65",
+      "parent_concept": "—",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-EX-13",
+      "concept_name": "Counting Sort",
+      "origin": "extracted_65",
+      "parent_concept": "—",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-EX-14",
+      "concept_name": "DFS",
+      "origin": "extracted_65",
+      "parent_concept": "—",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-EX-15",
+      "concept_name": "Dijkstra",
+      "origin": "extracted_65",
+      "parent_concept": "—",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-EX-16",
+      "concept_name": "Doubly Linked List",
+      "origin": "extracted_65",
+      "parent_concept": "—",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-EX-17",
+      "concept_name": "Dynamic Array",
+      "origin": "extracted_65",
+      "parent_concept": "—",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-EX-18",
+      "concept_name": "Dynamic Programming",
+      "origin": "extracted_65",
+      "parent_concept": "—",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-EX-19",
+      "concept_name": "Graph",
+      "origin": "extracted_65",
+      "parent_concept": "—",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-EX-20",
+      "concept_name": "Graph traversal",
+      "origin": "extracted_65",
+      "parent_concept": "—",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-EX-21",
+      "concept_name": "Hash Table",
+      "origin": "extracted_65",
+      "parent_concept": "—",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-EX-22",
+      "concept_name": "Heap",
+      "origin": "extracted_65",
+      "parent_concept": "—",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-EX-23",
+      "concept_name": "Heap Sort",
+      "origin": "extracted_65",
+      "parent_concept": "—",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-EX-24",
+      "concept_name": "Insertion Sort",
+      "origin": "extracted_65",
+      "parent_concept": "—",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-EX-25",
+      "concept_name": "Linear Probing",
+      "origin": "extracted_65",
+      "parent_concept": "—",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-EX-26",
+      "concept_name": "Linear Search",
+      "origin": "extracted_65",
+      "parent_concept": "—",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-EX-27",
+      "concept_name": "Linked List",
+      "origin": "extracted_65",
+      "parent_concept": "—",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-EX-28",
+      "concept_name": "Longest Common Subsequence",
+      "origin": "extracted_65",
+      "parent_concept": "—",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-EX-29",
+      "concept_name": "Longest Increasing Subsequence",
+      "origin": "extracted_65",
+      "parent_concept": "—",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-EX-30",
+      "concept_name": "Merge Sort",
+      "origin": "extracted_65",
+      "parent_concept": "—",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-EX-31",
+      "concept_name": "Priority Queue",
+      "origin": "extracted_65",
+      "parent_concept": "—",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-EX-32",
+      "concept_name": "Queue",
+      "origin": "extracted_65",
+      "parent_concept": "—",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-EX-33",
+      "concept_name": "Quick Sort",
+      "origin": "extracted_65",
+      "parent_concept": "—",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-EX-34",
+      "concept_name": "Recursion",
+      "origin": "extracted_65",
+      "parent_concept": "—",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-EX-35",
+      "concept_name": "Searching",
+      "origin": "extracted_65",
+      "parent_concept": "—",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-EX-36",
+      "concept_name": "Selection Sort",
+      "origin": "extracted_65",
+      "parent_concept": "—",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-EX-37",
+      "concept_name": "Shortest Path",
+      "origin": "extracted_65",
+      "parent_concept": "—",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-EX-38",
+      "concept_name": "Singly Linked List",
+      "origin": "extracted_65",
+      "parent_concept": "—",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-EX-39",
+      "concept_name": "Sorting",
+      "origin": "extracted_65",
+      "parent_concept": "—",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-EX-40",
+      "concept_name": "Stack",
+      "origin": "extracted_65",
+      "parent_concept": "—",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-EX-41",
+      "concept_name": "Topological Sort",
+      "origin": "extracted_65",
+      "parent_concept": "—",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-EX-42",
+      "concept_name": "Tree",
+      "origin": "extracted_65",
+      "parent_concept": "—",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-EX-43",
+      "concept_name": "Trie",
+      "origin": "extracted_65",
+      "parent_concept": "—",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-EX-44",
+      "concept_name": "Bellman Ford",
+      "origin": "extracted_65",
+      "parent_concept": "—",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-EX-45",
+      "concept_name": "Deque",
+      "origin": "extracted_65",
+      "parent_concept": "—",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-EX-46",
+      "concept_name": "Divide and Conquer",
+      "origin": "extracted_65",
+      "parent_concept": "—",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-EX-47",
+      "concept_name": "Minimum Spanning Tree",
+      "origin": "extracted_65",
+      "parent_concept": "—",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-EX-48",
+      "concept_name": "Quadratic Probing",
+      "origin": "extracted_65",
+      "parent_concept": "—",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-EX-49",
+      "concept_name": "Radix Sort",
+      "origin": "extracted_65",
+      "parent_concept": "—",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-EX-50",
+      "concept_name": "red black tree",
+      "origin": "extracted_65",
+      "parent_concept": "—",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-EX-51",
+      "concept_name": "Backtracking",
+      "origin": "extracted_65",
+      "parent_concept": "—",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-EX-52",
+      "concept_name": "Open Addressing",
+      "origin": "extracted_65",
+      "parent_concept": "—",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-EX-53",
+      "concept_name": "2-3 Tree",
+      "origin": "extracted_65",
+      "parent_concept": "—",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "mentioned_only",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-EX-54",
+      "concept_name": "A* Search",
+      "origin": "extracted_65",
+      "parent_concept": "—",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "mentioned_only",
+        "provenance": "project_owner_approved_ai_assisted_review",
+        "rationale": "Mentioned by name only; no substantive algorithmic explanation of heuristic f(n)=g(n)+h(n).",
+        "evidence_anchors": [
+          {
+            "chunk_id": "fe9ecfdd7f611cafd4759f18",
+            "filename": "021_train_file_Vie.pdf",
+            "page": 124
+          }
+        ]
+      }
+    },
+    {
+      "inventory_id": "REF-EX-55",
+      "concept_name": "Algorithm Design",
+      "origin": "extracted_65",
+      "parent_concept": "—",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "mentioned_only",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-EX-56",
+      "concept_name": "Amortized Analysis",
+      "origin": "extracted_65",
+      "parent_concept": "—",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "project_owner_approved_ai_assisted_review",
+        "rationale": "Substantive lecture definition distributing operation cost across sequence of operations.",
+        "evidence_anchors": [
+          {
+            "chunk_id": "1acc793eca3b0b848058a296",
+            "filename": "002_train_file_Eng.pdf",
+            "page": 4
+          }
+        ]
+      }
+    },
+    {
+      "inventory_id": "REF-EX-57",
+      "concept_name": "Branch and Bound",
+      "origin": "extracted_65",
+      "parent_concept": "—",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "PENDING",
+        "provenance": "pending_human_review"
+      }
+    },
+    {
+      "inventory_id": "REF-EX-58",
+      "concept_name": "Greedy",
+      "origin": "extracted_65",
+      "parent_concept": "—",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "mentioned_only",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-EX-59",
+      "concept_name": "splay tree",
+      "origin": "extracted_65",
+      "parent_concept": "—",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "mentioned_only",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-EX-60",
+      "concept_name": "Floyd Warshall",
+      "origin": "extracted_65",
+      "parent_concept": "—",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-EX-61",
+      "concept_name": "Prim",
+      "origin": "extracted_65",
+      "parent_concept": "—",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "project_owner_approved_ai_assisted_review",
+        "rationale": "Substantive MST greedy algorithm steps and complexity coverage across pages 49-53.",
+        "evidence_anchors": [
+          {
+            "chunk_id": "ee09aaa19ad285ccec7f6833",
+            "filename": "006_train_file_Vie.pdf",
+            "page": 50
+          }
+        ],
+        "page_range_verified": "49-53"
+      }
+    },
+    {
+      "inventory_id": "REF-EX-62",
+      "concept_name": "Segment Tree",
+      "origin": "extracted_65",
+      "parent_concept": "—",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-EX-63",
+      "concept_name": "Big Omega",
+      "origin": "extracted_65",
+      "parent_concept": "—",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-EX-64",
+      "concept_name": "Big Theta",
+      "origin": "extracted_65",
+      "parent_concept": "—",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-EX-65",
+      "concept_name": "Fenwick Tree",
+      "origin": "extracted_65",
+      "parent_concept": "—",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-MC-01",
+      "concept_name": "Disjoint Set / Union-Find",
+      "origin": "prior_missed_17",
+      "parent_concept": "Graph / Set Data Structures",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-MC-02",
+      "concept_name": "Shell Sort",
+      "origin": "prior_missed_17",
+      "parent_concept": "Sorting",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "PENDING",
+        "provenance": "pending_human_review"
+      }
+    },
+    {
+      "inventory_id": "REF-MC-03",
+      "concept_name": "Bucket Sort",
+      "origin": "prior_missed_17",
+      "parent_concept": "Sorting",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "PENDING",
+        "provenance": "pending_human_review"
+      }
+    },
+    {
+      "inventory_id": "REF-MC-04",
+      "concept_name": "Circular Linked List",
+      "origin": "prior_missed_17",
+      "parent_concept": "Linked List",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "project_owner_approved_ai_assisted_review",
+        "rationale": "Substantive linked list variant explanation and pointer linkage structure.",
+        "evidence_anchors": [
+          {
+            "chunk_id": "f15f06cd29627ee525af8ccc",
+            "filename": "009_train_file_Vie.pdf",
+            "page": 26
+          }
+        ]
+      }
+    },
+    {
+      "inventory_id": "REF-MC-05",
+      "concept_name": "Adjacency Matrix",
+      "origin": "prior_missed_17",
+      "parent_concept": "Graph",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-MC-06",
+      "concept_name": "Adjacency List",
+      "origin": "prior_missed_17",
+      "parent_concept": "Graph",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-MC-07",
+      "concept_name": "Master Theorem",
+      "origin": "prior_missed_17",
+      "parent_concept": "Divide and Conquer / Complexity",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "mentioned_only",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-MC-08",
+      "concept_name": "Memoization",
+      "origin": "prior_missed_17",
+      "parent_concept": "Dynamic Programming",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-MC-09",
+      "concept_name": "Knapsack",
+      "origin": "prior_missed_17",
+      "parent_concept": "Dynamic Programming",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "mentioned_only",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-MC-10",
+      "concept_name": "Huffman Coding",
+      "origin": "prior_missed_17",
+      "parent_concept": "Greedy",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "PENDING",
+        "provenance": "pending_human_review"
+      }
+    },
+    {
+      "inventory_id": "REF-MC-11",
+      "concept_name": "KMP / String Matching",
+      "origin": "prior_missed_17",
+      "parent_concept": "String Algorithms",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-MC-12",
+      "concept_name": "Rabin-Karp",
+      "origin": "prior_missed_17",
+      "parent_concept": "String Algorithms",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "PENDING",
+        "provenance": "pending_human_review"
+      }
+    },
+    {
+      "inventory_id": "REF-MC-13",
+      "concept_name": "Strongly Connected Components",
+      "origin": "prior_missed_17",
+      "parent_concept": "Graph",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-MC-14",
+      "concept_name": "Eulerian Path / Circuit",
+      "origin": "prior_missed_17",
+      "parent_concept": "Graph",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "PENDING",
+        "provenance": "pending_human_review"
+      }
+    },
+    {
+      "inventory_id": "REF-MC-15",
+      "concept_name": "Hamiltonian Path / Cycle",
+      "origin": "prior_missed_17",
+      "parent_concept": "Graph",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "mentioned_only",
+        "provenance": "project_owner_approved_ai_assisted_review",
+        "rationale": "Historical mention of William Rowan Hamilton only; no algorithmic definition.",
+        "evidence_anchors": [
+          {
+            "chunk_id": "8a6d61628b4b5dfca49323ab",
+            "filename": "021_train_file_Vie.pdf",
+            "page": 93
+          }
+        ]
+      }
+    },
+    {
+      "inventory_id": "REF-MC-16",
+      "concept_name": "B+ Tree",
+      "origin": "prior_missed_17",
+      "parent_concept": "B Tree",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "PENDING",
+        "provenance": "pending_human_review"
+      }
+    },
+    {
+      "inventory_id": "REF-MC-17",
+      "concept_name": "Kruskal",
+      "origin": "prior_missed_17",
+      "parent_concept": "Minimum Spanning Tree",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "PENDING",
+        "provenance": "pending_human_review"
+      }
+    },
+    {
+      "inventory_id": "REF-IND-01",
+      "concept_name": "Johnson's Algorithm",
+      "origin": "independent_corpus_discovery",
+      "parent_concept": "Shortest Path",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-IND-02",
+      "concept_name": "DAG Relaxation",
+      "origin": "independent_corpus_discovery",
+      "parent_concept": "Shortest Path",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-IND-03-A",
+      "concept_name": "Bridge",
+      "origin": "independent_corpus_discovery",
+      "parent_concept": "DFS",
+      "derived_from": "REF-IND-03",
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "project_owner_approved_ai_assisted_review",
+        "rationale": "Substantive undirected graph bridge definition, offline O(n+m) DFS and online O(n log n + m) DSU algorithms.",
+        "evidence_anchors": [
+          {
+            "chunk_id": "e390f661e6371bd645296fd3",
+            "filename": "002_train_file_Vie.pdf",
+            "page": 3
+          },
+          {
+            "chunk_id": "c5971f08479a8ed16aa591be",
+            "filename": "002_train_file_Vie.pdf",
+            "page": 3
+          },
+          {
+            "chunk_id": "664808250950787801fdf982",
+            "filename": "002_train_file_Vie.pdf",
+            "page": 5
+          }
+        ]
+      }
+    },
+    {
+      "inventory_id": "REF-IND-03-B",
+      "concept_name": "Articulation Point",
+      "origin": "independent_corpus_discovery",
+      "parent_concept": "DFS",
+      "derived_from": "REF-IND-03",
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "project_owner_approved_ai_assisted_review",
+        "rationale": "Substantive definition of Articulation Point (cut vertex) in connected undirected graphs.",
+        "evidence_anchors": [
+          {
+            "chunk_id": "097b58d671f1f6cbbd056ad3",
+            "filename": "006_train_file_Vie.pdf",
+            "page": 38
+          }
+        ]
+      }
+    },
+    {
+      "inventory_id": "REF-IND-04",
+      "concept_name": "Treap",
+      "origin": "independent_corpus_discovery",
+      "parent_concept": "Binary Search Tree",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-IND-05-A",
+      "concept_name": "Suffix Tree",
+      "origin": "independent_corpus_discovery",
+      "parent_concept": "String Algorithms",
+      "derived_from": "REF-IND-05",
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "project_owner_approved_ai_assisted_review",
+        "rationale": "Substantive Suffix Tree ST(s) definition distinct from Suffix Automaton DAWG(s).",
+        "evidence_anchors": [
+          {
+            "chunk_id": "fc0c30febcf3cc64e7ce29c2",
+            "filename": "001_train_file_Vie.pdf",
+            "page": 165
+          },
+          {
+            "chunk_id": "0084c9737cb752a2a3710edc",
+            "filename": "001_train_file_Vie.pdf",
+            "page": 165
+          }
+        ]
+      }
+    },
+    {
+      "inventory_id": "REF-IND-05-B",
+      "concept_name": "Suffix Array",
+      "origin": "independent_corpus_discovery",
+      "parent_concept": "String Algorithms",
+      "derived_from": "REF-IND-05",
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "project_owner_approved_ai_assisted_review",
+        "rationale": "Formal Suffix Array definition on s[1..n] with lexicographic suffix ordering.",
+        "evidence_anchors": [
+          {
+            "chunk_id": "29d06a6ff1c94c636a94a28e",
+            "filename": "001_train_file_Vie.pdf",
+            "page": 126
+          }
+        ]
+      }
+    },
+    {
+      "inventory_id": "REF-IND-06",
+      "concept_name": "x-fast Trie",
+      "origin": "independent_corpus_discovery",
+      "parent_concept": "Trie",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-IND-07",
+      "concept_name": "Direct Access Array",
+      "origin": "independent_corpus_discovery",
+      "parent_concept": "Array",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-IND-08",
+      "concept_name": "Universal Hashing",
+      "origin": "independent_corpus_discovery",
+      "parent_concept": "Hash Table",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-IND-09-A",
+      "concept_name": "NP",
+      "origin": "independent_corpus_discovery",
+      "parent_concept": "Complexity",
+      "derived_from": "REF-IND-09",
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "project_owner_approved_ai_assisted_review",
+        "rationale": "Formal Nondeterministic Polynomial Time (NP) complexity class definition distinct from NP-Complete/NP-Hard.",
+        "evidence_anchors": [
+          {
+            "chunk_id": "48a641745f3319181a177bea",
+            "filename": "012_train_file_Eng.pdf",
+            "page": 2
+          }
+        ]
+      }
+    },
+    {
+      "inventory_id": "REF-IND-09-B",
+      "concept_name": "NP-Complete",
+      "origin": "independent_corpus_discovery",
+      "parent_concept": "Complexity",
+      "derived_from": "REF-IND-09",
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "project_owner_approved_ai_assisted_review",
+        "rationale": "Distinct NP-Complete definition within Lecture 19 complexity hierarchy.",
+        "evidence_anchors": [
+          {
+            "chunk_id": "25a52ea0953ddcd4c6b6256c",
+            "filename": "012_train_file_Eng.pdf",
+            "page": 3
+          }
+        ]
+      }
+    },
+    {
+      "inventory_id": "REF-IND-09-C",
+      "concept_name": "NP-Hard",
+      "origin": "independent_corpus_discovery",
+      "parent_concept": "Complexity",
+      "derived_from": "REF-IND-09",
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "project_owner_approved_ai_assisted_review",
+        "rationale": "Distinct NP-Hard definition (at least as hard as A via A <= B).",
+        "evidence_anchors": [
+          {
+            "chunk_id": "25a52ea0953ddcd4c6b6256c",
+            "filename": "012_train_file_Eng.pdf",
+            "page": 3
+          }
+        ]
+      }
+    },
+    {
+      "inventory_id": "REF-IND-09-D",
+      "concept_name": "Polynomial Reduction",
+      "origin": "independent_corpus_discovery",
+      "parent_concept": "Complexity",
+      "derived_from": "REF-IND-09",
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "project_owner_approved_ai_assisted_review",
+        "rationale": "Formal polynomial-time problem reduction strategy converting A into B.",
+        "evidence_anchors": [
+          {
+            "chunk_id": "ed034ccf60540917fa9ee827",
+            "filename": "012_train_file_Eng.pdf",
+            "page": 3
+          },
+          {
+            "chunk_id": "25a52ea0953ddcd4c6b6256c",
+            "filename": "012_train_file_Eng.pdf",
+            "page": 3
+          }
+        ]
+      }
+    },
+    {
+      "inventory_id": "REF-IND-10",
+      "concept_name": "Rod Cutting",
+      "origin": "independent_corpus_discovery",
+      "parent_concept": "Dynamic Programming",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-IND-11",
+      "concept_name": "Subset Sum",
+      "origin": "independent_corpus_discovery",
+      "parent_concept": "Dynamic Programming",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-IND-12",
+      "concept_name": "Pseudopolynomial Time",
+      "origin": "independent_corpus_discovery",
+      "parent_concept": "Complexity",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-IND-13",
+      "concept_name": "Two Pointers",
+      "origin": "independent_corpus_discovery",
+      "parent_concept": "Algorithm Design",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-IND-14",
+      "concept_name": "Fast Exponentiation (Binary Exponentiation)",
+      "origin": "independent_corpus_discovery",
+      "parent_concept": "Divide and Conquer",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-IND-15",
+      "concept_name": "Comparison Sorting Lower Bound (Decision Tree)",
+      "origin": "independent_corpus_discovery",
+      "parent_concept": "Sorting",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-IND-16",
+      "concept_name": "Subtree Augmentation",
+      "origin": "independent_corpus_discovery",
+      "parent_concept": "AVL",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-IND-17",
+      "concept_name": "Call Stack & Stack/Heap Memory",
+      "origin": "independent_corpus_discovery",
+      "parent_concept": "Complexity",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-IND-18",
+      "concept_name": "Least Common Ancestor (LCA)",
+      "origin": "independent_corpus_discovery",
+      "parent_concept": "Tree",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-IND-19",
+      "concept_name": "Directed Acyclic Graph (DAG)",
+      "origin": "independent_corpus_discovery",
+      "parent_concept": "Graph",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    },
+    {
+      "inventory_id": "REF-IND-20",
+      "concept_name": "Hash Function & Collision",
+      "origin": "independent_corpus_discovery",
+      "parent_concept": "Hash Table",
+      "derived_from": null,
+      "human_confirmed": {
+        "label": "supported",
+        "provenance": "state4_frozen_confirmed"
+      }
+    }
+  ]
+}

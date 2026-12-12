@@ -14,6 +14,15 @@ _CONCEPTS = {
     "Tree Traversal": r"tree traversals?|(?:pre|in|post)\s?order traversals?|duyệt cây",
     "Tree Fundamentals": r"trees? fundamentals|(?:tree|trees|cây|cấu trúc cây)",
     "Heap": r"heaps?|min heap|max heap|cấu trúc đống",
+    "Priority Queue": r"priority queues?|hàng đợi ưu tiên",
+    "Shortest Path": r"shortest paths?|đường đi ngắn nhất",
+    "Bellman Ford": r"bellman[ -]?ford(?: algorithm)?",
+    "Floyd Warshall": r"floyd[ -]?warshall(?: algorithm)?",
+    "Topological Sort": r"topological sort(?:ing)?|sắp xếp tô ?pô",
+    "Minimum Spanning Tree": r"minimum spanning trees?|\bmst\b|cây khung nhỏ nhất",
+    "Kruskal": r"\bkruskal(?:'?s)?(?: algorithm)?",
+    "Prim": r"\bprim(?:'?s)?(?: algorithm)?",
+    "Fibonacci Heap": r"fibonacci heaps?|đống fibonacci",
     "Độ phức tạp": r"big[ -]?o|(?:time|space) complexity|độ phức tạp",
     "BFS": r"bfs|breadth first search|duyệt theo chiều rộng",
     "DFS": r"dfs|depth first search|duyệt theo chiều sâu",
@@ -28,10 +37,46 @@ _CONCEPTS = {
 }
 
 FOUNDATIONS = {
-    "BFS": ("Đồ thị", "Hàng đợi"), "DFS": ("Đồ thị", "Ngăn xếp", "Đệ quy"),
-    "Dijkstra": ("Đồ thị",), "AVL Tree": ("Binary Search Tree",),
-    "Merge sort": ("Mảng", "Đệ quy"), "Quick sort": ("Mảng", "Đệ quy"),
-    "Tìm kiếm nhị phân": ("Mảng",), "Quy hoạch động": ("Đệ quy",),
+    "Binary Tree": ("Tree Fundamentals",),
+    "Tree Traversal": ("Binary Tree", "Tree Fundamentals"),
+    "Binary Search Tree": ("Binary Tree", "Tree Fundamentals"),
+    "AVL Tree": ("Binary Search Tree", "Binary Tree"),
+    "Heap": ("Binary Tree", "Tree Fundamentals"),
+    "Priority Queue": ("Heap",),
+    "Fibonacci Heap": ("Heap", "Priority Queue"),
+    "BFS": ("Đồ thị", "Hàng đợi"),
+    "DFS": ("Đồ thị", "Ngăn xếp", "Đệ quy"),
+    "Shortest Path": ("Đồ thị", "BFS"),
+    "Dijkstra": ("Đồ thị", "BFS", "Priority Queue", "Heap"),
+    "Bellman Ford": ("Đồ thị", "Shortest Path"),
+    "Floyd Warshall": ("Đồ thị", "Shortest Path", "Quy hoạch động"),
+    "Topological Sort": ("Đồ thị", "DFS", "BFS"),
+    "Minimum Spanning Tree": ("Đồ thị",),
+    "Kruskal": ("Đồ thị", "Minimum Spanning Tree"),
+    "Prim": ("Đồ thị", "Minimum Spanning Tree", "Heap"),
+    "Merge sort": ("Mảng", "Đệ quy"),
+    "Quick sort": ("Mảng", "Đệ quy"),
+    "Heap Sort": ("Mảng", "Heap"),
+    "Tìm kiếm nhị phân": ("Mảng",),
+    "Quy hoạch động": ("Đệ quy",),
+}
+
+_PEDAGOGICAL_TIER: dict[str, int] = {
+    "Mảng": 0, "Danh sách liên kết": 0, "Ngăn xếp": 0, "Hàng đợi": 0,
+    "Đệ quy": 0, "Độ phức tạp": 0, "Tree Fundamentals": 0, "Đồ thị": 0,
+    "Binary Tree": 1, "Tree Traversal": 1, "Tìm kiếm nhị phân": 1, "Bảng băm": 1,
+    "BFS": 1, "DFS": 1, "Insertion Sort": 1, "Selection Sort": 1, "Bubble Sort": 1,
+    "Binary Search Tree": 2, "Heap": 2, "Priority Queue": 2, "Merge sort": 2,
+    "Quick sort": 2, "Heap Sort": 2, "Counting Sort": 2, "Radix Sort": 2,
+    "Shortest Path": 2, "Topological Sort": 2, "Minimum Spanning Tree": 2,
+    "AVL Tree": 3, "Dijkstra": 3, "Bellman Ford": 3, "Floyd Warshall": 3,
+    "Kruskal": 3, "Prim": 3, "Quy hoạch động": 3, "Fibonacci Heap": 4,
+}
+
+_FAMILY_CORE_SUBTOPICS: dict[str, tuple[str, ...]] = {
+    "Tree Fundamentals": ("Tree Fundamentals", "Binary Tree", "Tree Traversal", "Binary Search Tree", "AVL Tree", "Heap"),
+    "Đồ thị": ("Đồ thị", "BFS", "DFS", "Shortest Path", "Dijkstra", "Bellman Ford", "Topological Sort"),
+    "Sorting": ("Insertion Sort", "Merge sort", "Quick sort", "Heap Sort"),
 }
 _DEPENDENCY = re.compile(
     r"\b(?:prerequisites?|requires?|builds on|extends|(?:is|are) (?:a|an|the)|"
@@ -50,13 +95,22 @@ _PLACEHOLDERS = {
     "khởi tạo", "khởi tạo giá trị đầu", "ví dụ", "bài toán", "solution", "example",
     "examples", "exercise", "exercises", "practice", "implementation", "pseudocode",
     "đổi cơ số", "đếm số lượng bên trái", "liệu", "thuật", "giải",
+    "table of contents", "contents", "mục lục", "tips", "goal", "base", "time",
+    "outline", "agenda", "course review", "next steps", "bibliography", "studeersnel",
+    "studocu", "course hero", "all rights reserved",
 }
 _BOILERPLATE_HEADING = re.compile(
     r"^(?:(?:chapter|section|lecture|lesson|week|unit|part|phase|chương|mục|bài|phần|tuần)\s+\d+\b|"
-    r"phase\s+\d+\s*:|lecture\s+\d+\s*:|memory management\b)", re.I,
+    r"phase\s+\d+\s*:|lecture\s+\d+\s*:|memory management\b|"
+    r"(?:downloaded by|faculty of|department of|university of|copyright|studeersnel|studocu)\b)", re.I,
+)
+_TOC_CHUNK = re.compile(
+    r"(?:\.{4,}\s*\d+|^\s*(?:table of contents|contents|mục lục)\b|error!\s*bookmark not defined)",
+    re.I | re.M,
 )
 _CODE_OR_FRAGMENT = re.compile(
     r"(?://|#pragma|->|::|==|!=|<=|>=|[\[\]{}=<>]|"
+    r"\b(?:int|void|char|bool|float|double|vector|def|return|if|for|while|else|import|include)\s+[A-Za-z_]\w*\s*[(\[<]|"
     r"\b(?:int|void|char|bool|float|double|vector|def|return|if|for|while|else|import|include)\s*[(\[<]|"
     r"\b[A-Za-z]\s*\([^)]*\)|,\s*$|[–-]\s*$|\(\s*$)"
 )
@@ -133,19 +187,67 @@ def _titles(item, topic, matches):
     return list(dict.fromkeys(titles))
 
 
+def pedagogical_tier(title: str) -> int:
+    """Return pedagogical difficulty tier (0=foundational .. 4=advanced/specialized)."""
+    if title in _PEDAGOGICAL_TIER:
+        return _PEDAGOGICAL_TIER[title]
+    if _BASIC.search(title):
+        return 0
+    if _ADVANCED.search(title) or re.search(r"\b(?:weighted|treap|splay|fibonacci|amortized|persistent)\b", title, re.I):
+        return 4
+    mentioned = list(_concept_mentions(title))
+    if mentioned:
+        return max(_PEDAGOGICAL_TIER.get(m, 2) for m in mentioned)
+    return 3
+
+
+def explicit_goal_subtopics(topic: str) -> tuple[str, ...]:
+    """Extract explicitly requested canonical subtopics from a compound user goal (e.g. 'BST, AVL, Heap')."""
+    mentions = list(dict.fromkeys(_concept_mentions(topic)))
+    # Single broad word (e.g. 'Tree' or 'BFS') is handled directly; compound goals enumerate >=2 subtopics.
+    return tuple(mentions) if len(mentions) >= 2 else ()
+
+
+def priority_subtopics_for_goal(topic: str) -> tuple[str, ...]:
+    """Return prioritized subtopics that MUST NOT be pruned before ROADMAP_MAX_TOPICS cutoff."""
+    explicit = list(dict.fromkeys(_concept_mentions(topic)))
+    ordered_priority: list[str] = list(explicit)
+    for name in explicit:
+        for core in _FAMILY_CORE_SUBTOPICS.get(name, ()):
+            if core not in ordered_priority:
+                ordered_priority.append(core)
+    if re.search(r"\b(?:sort|sorting|sắp xếp)\b", topic, re.I):
+        for core in _FAMILY_CORE_SUBTOPICS["Sorting"]:
+            if core not in ordered_priority:
+                ordered_priority.append(core)
+    return tuple(ordered_priority)
+
+
+def _canonical_topic_key(title: str) -> str:
+    """Normalize singular/plural and canonical variants to prevent duplicate topics (e.g. Fibonacci Heap(s))."""
+    norm = normalized_text(title)
+    if norm.endswith("s") and len(norm) > 4 and not norm.endswith(("ss", "bfs", "dfs", "us", "is")):
+        return norm[:-1]
+    return norm
+
+
 def build_curriculum(evidence, topic):
     matches = roadmap_topic_filter(topic)
     grouped = defaultdict(list)
     titles, seen = {}, set()
     for item in evidence:
-        if not matches(item["text"]):
+        raw_text = item.get("text") or ""
+        section = item.get("section") or ""
+        if _TOC_CHUNK.search(raw_text) or (section and re.search(r"\b(?:table of contents|contents|mục lục)\b", section, re.I)):
             continue
-        fingerprint = normalized_text(item["text"])
+        if not matches(raw_text):
+            continue
+        fingerprint = normalized_text(raw_text)
         if not fingerprint or fingerprint in seen:
             continue
         seen.add(fingerprint)
         for title in _titles(item, topic, matches):
-            key = normalized_text(title)
+            key = _canonical_topic_key(title)
             titles.setdefault(key, title)
             if len(grouped[key]) < 2:
                 grouped[key].append((fingerprint, item))
@@ -187,6 +289,16 @@ def curriculum_dependencies(catalog, passages):
                 pending.extend(graph[parent])
         return False
 
+    tier_by_id = {topic.id: pedagogical_tier(topic.title) for topic in catalog}
+
+    def can_depend(child_id: str, parent_id: str) -> bool:
+        if child_id == parent_id or parent_id in graph[child_id]:
+            return False
+        # Pedagogical invariant: an advanced/specialized topic NEVER precedes a foundational topic (RM_02 fix)
+        if tier_by_id[parent_id] > tier_by_id[child_id]:
+            return False
+        return not reaches(parent_id, child_id)
+
     for topic in catalog:
         text = " ".join(passages[label - 1]["text"] for label in topic.sources)
         relevant_sentences = []
@@ -194,7 +306,6 @@ def curriculum_dependencies(catalog, passages):
             subject = next(_concept_mentions(sentence), None)
             if subject == topic.title or subject not in by_tag:
                 relevant_sentences.append(sentence)
-        cited = _matching_topics(" ".join(relevant_sentences))
         references = [
             match.group(1)
             for sentence in relevant_sentences
@@ -207,39 +318,121 @@ def curriculum_dependencies(catalog, passages):
         direct = {other.id for other in catalog if other.id != topic.id and any(
             f" {normalized_text(other.title)} " in f" {normalized_text(part)} " for part in references
         )}
-        related = {parent for tag in tags[topic.id] for parent in FOUNDATIONS.get(tag, ()) if parent in cited}
+        # Include canonical foundations whenever that foundation is genuinely taught in the catalog
+        related = {parent for tag in tags[topic.id] for parent in FOUNDATIONS.get(tag, ()) if parent in by_tag}
         for name in sorted(explicit | related):
-            parent = next((candidate for candidate in by_tag[name] if not reaches(candidate, topic.id)), None)
-            if parent and parent not in graph[topic.id]:
+            parent = next((candidate for candidate in by_tag[name] if can_depend(topic.id, candidate)), None)
+            if parent:
                 graph[topic.id].append(parent)
         for parent in sorted(direct):
-            if parent not in graph[topic.id] and not reaches(parent, topic.id):
+            if can_depend(topic.id, parent):
                 graph[topic.id].append(parent)
     return graph
 
 
+def validate_prerequisite_dag(graph: dict[str, list[str]]) -> tuple[bool, list[str]]:
+    """Detect prerequisite cycles via 3-color DFS; returns (is_dag, cycle_nodes)."""
+    state: dict[str, int] = {}  # 0=unvisited, 1=visiting, 2=done
+    cycle_nodes: list[str] = []
+
+    def dfs(node: str) -> bool:
+        state[node] = 1
+        for dep in graph.get(node, ()):
+            if dep not in graph:
+                continue
+            st = state.get(dep, 0)
+            if st == 1:
+                cycle_nodes.append(dep)
+                return False
+            if st == 0 and not dfs(dep):
+                return False
+        state[node] = 2
+        return True
+
+    for nid in graph:
+        if state.get(nid, 0) == 0:
+            if not dfs(nid):
+                return False, cycle_nodes
+    return True, []
+
+
 def order_topics(catalog, graph):
-    pending = sorted(catalog, key=lambda topic: bool(_ADVANCED.search(topic.title)) - bool(_BASIC.search(topic.title)))
+    """Topologically sort topics with foundational-first tier priority and defensive cycle breaking."""
+    pending = sorted(
+        catalog,
+        key=lambda topic: (
+            pedagogical_tier(topic.title),
+            bool(_ADVANCED.search(topic.title)) - bool(_BASIC.search(topic.title)),
+        ),
+    )
     completed, order = set(), []
     while pending:
-        topic = next(candidate for candidate in pending if set(graph[candidate.id]) <= completed)
-        pending.remove(topic)
-        completed.add(topic.id)
-        order.append(topic)
+        ready = next((candidate for candidate in pending if set(graph.get(candidate.id, ())) <= completed), None)
+        if ready is None:
+            # Defensive break in case a caller passed an externally constructed cyclic graph
+            logger.warning("roadmap order_topics detected cycle; breaking deterministically at %s", pending[0].id)
+            ready = pending[0]
+        pending.remove(ready)
+        completed.add(ready.id)
+        order.append(ready)
     return order
 
 
-def roadmap_batches(ordered, passages):
+def select_roadmap_topics(ordered, graph, topic: str | None = None, *, max_topics: int | None = None):
+    """Prioritize exact canonical goal subtopics and their prerequisites before applying ROADMAP_MAX_TOPICS cutoff."""
+    cap = max_topics if max_topics is not None else settings.ROADMAP_MAX_TOPICS
+    if len(ordered) <= cap or not topic:
+        return list(ordered[:cap])
+    priority_names = set(priority_subtopics_for_goal(topic))
+    by_id = {t.id: t for t in ordered}
+    must_keep: set[str] = set()
+
+    def include_with_ancestors(tid: str) -> None:
+        stack = [tid]
+        while stack:
+            cur = stack.pop()
+            if cur in must_keep or cur not in by_id:
+                continue
+            must_keep.add(cur)
+            for dep in graph.get(cur, ()):
+                if dep not in must_keep:
+                    stack.append(dep)
+
+    # Priority 0: Exact canonical goal subtopics + their prerequisite ancestors
+    for entry in ordered:
+        if entry.title in priority_names:
+            include_with_ancestors(entry.id)
+
+    selected_ids = set(must_keep)
+    # Priority 1: Remaining canonical DSA concepts; Priority 2: Free-form headings (pedagogical tier order)
+    ranked_rest = sorted(
+        (t for t in ordered if t.id not in selected_ids),
+        key=lambda t: (t.title not in _CONCEPTS, pedagogical_tier(t.title)),
+    )
+    for entry in ranked_rest:
+        if len(selected_ids) >= cap:
+            break
+        selected_ids.add(entry.id)
+    # Preserve strict topological order; if must_keep itself exceeds cap, prioritize priority_names first
+    chosen = [entry for entry in ordered if entry.id in selected_ids]
+    if len(chosen) > cap:
+        chosen = sorted(chosen, key=lambda t: (t.title not in priority_names, ordered.index(t)))[:cap]
+        chosen.sort(key=ordered.index)
+    return chosen
+
+
+def roadmap_batches(ordered, passages, *, graph=None, topic: str | None = None):
     """Batch roadmap topics so each draft/review call fits comfortably inside the TPM quota."""
     max_batch_topics = 4
     budget = min(settings.ROADMAP_SOURCE_BUDGET, 4200)
+    chosen = select_roadmap_topics(ordered, graph or {}, topic)
     batch, cost = [], 0
-    for topic in ordered[:settings.ROADMAP_MAX_TOPICS]:
-        size = sum(len(passages[label - 1]["text"].encode("utf-8")) + 200 for label in topic.sources)
+    for topic_entry in chosen:
+        size = sum(len(passages[label - 1]["text"].encode("utf-8")) + 200 for label in topic_entry.sources)
         if batch and (len(batch) >= max_batch_topics or cost + size > budget):
             yield batch
             batch, cost = [], 0
-        batch.append(topic)
+        batch.append(topic_entry)
         cost += size
     if batch:
         yield batch

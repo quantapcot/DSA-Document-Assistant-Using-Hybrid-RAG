@@ -10,16 +10,31 @@ import re
 from typing import Any, Mapping, Sequence
 
 
+def _require_int(value: Any, name: str = "value") -> int:
+    """Strictly require an integer without silently coercing floats or booleans (C54)."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(f"{name} must be an integer, got {type(value).__name__}: {value!r}")
+    return value
+
+
+def _require_int_seq(values: Sequence[Any], name: str = "values") -> list[int]:
+    if isinstance(values, (str, bytes)) or not isinstance(values, Sequence):
+        raise ValueError(f"{name} must be a sequence of integers")
+    return [_require_int(v, f"{name}[{i}]") for i, v in enumerate(values)]
+
+
 def solve_linear_probing(keys: Sequence[int], table_size: int) -> list[int | None]:
     """Insert integer keys into a hash table of size `table_size` using h(k) = k mod M with linear probing."""
-    if table_size <= 0 or len(keys) > table_size:
+    size = _require_int(table_size, "table_size")
+    int_keys = _require_int_seq(keys, "keys")
+    if size <= 0 or len(int_keys) > size:
         raise ValueError("Invalid table_size or too many keys for linear probing.")
-    table: list[int | None] = [None] * table_size
-    for k in keys:
-        idx = int(k) % table_size
+    table: list[int | None] = [None] * size
+    for k in int_keys:
+        idx = k % size
         while table[idx] is not None:
-            idx = (idx + 1) % table_size
-        table[idx] = int(k)
+            idx = (idx + 1) % size
+        table[idx] = k
     return table
 
 
@@ -37,8 +52,7 @@ def solve_bst_traversal(keys: Sequence[int], order: str = "inorder") -> list[int
             self.right: _Node | None = None
 
     root: _Node | None = None
-    for raw_k in keys:
-        k = int(raw_k)
+    for k in _require_int_seq(keys, "keys"):
         if root is None:
             root = _Node(k)
             continue
@@ -78,8 +92,8 @@ def solve_bst_traversal(keys: Sequence[int], order: str = "inorder") -> list[int
 def solve_min_heap_insert(keys: Sequence[int]) -> list[int]:
     """Return the array representation of a binary min-heap after sequential insertions."""
     heap: list[int] = []
-    for k in keys:
-        heapq.heappush(heap, int(k))
+    for k in _require_int_seq(keys, "keys"):
+        heapq.heappush(heap, k)
     return heap
 
 
@@ -118,6 +132,87 @@ def solve_dfs_order(adj: Mapping[str, Sequence[str]], start: str) -> list[str]:
     return order
 
 
+def solve_stack_ops(ops: Sequence[Sequence[Any]]) -> list[Any]:
+    """Simulate Stack LIFO push/pop operations and return the final stack contents."""
+    st: list[Any] = []
+    for op in ops:
+        if not op:
+            raise ValueError("Empty stack operation")
+        cmd = str(op[0]).strip().lower()
+        if cmd == "push":
+            if len(op) < 2:
+                raise ValueError("push requires a value")
+            st.append(op[1])
+        elif cmd == "pop":
+            if not st:
+                raise ValueError("Stack underflow on pop")
+            st.pop()
+        else:
+            raise ValueError(f"Unsupported stack op: {cmd!r}")
+    return st
+
+
+def solve_queue_ops(ops: Sequence[Sequence[Any]]) -> list[Any]:
+    """Simulate Queue FIFO enqueue/dequeue operations and return the final queue contents."""
+    q: deque[Any] = deque()
+    for op in ops:
+        if not op:
+            raise ValueError("Empty queue operation")
+        cmd = str(op[0]).strip().lower()
+        if cmd in {"enqueue", "push"}:
+            if len(op) < 2:
+                raise ValueError("enqueue requires a value")
+            q.append(op[1])
+        elif cmd in {"dequeue", "pop"}:
+            if not q:
+                raise ValueError("Queue underflow on dequeue")
+            q.popleft()
+        else:
+            raise ValueError(f"Unsupported queue op: {cmd!r}")
+    return list(q)
+
+
+def solve_binary_search_trace(arr: Sequence[int], target: int) -> list[int]:
+    """Return the exact sequence of `mid` indices checked on [0, n-1] with mid = l + (r - l) // 2."""
+    nums = _require_int_seq(arr, "arr")
+    tgt = _require_int(target, "target")
+    if nums != sorted(nums):
+        raise ValueError("Binary Search requires a sorted array")
+    l, r = 0, len(nums) - 1
+    mids: list[int] = []
+    while l <= r:
+        mid = l + (r - l) // 2
+        mids.append(mid)
+        if nums[mid] == tgt:
+            break
+        if nums[mid] < tgt:
+            l = mid + 1
+        else:
+            r = mid - 1
+    return mids
+
+
+def solve_insertion_sort_pass(arr: Sequence[int], passes: int) -> list[int]:
+    """Return the array state after `passes` outer iterations (i = 1..passes) of Insertion Sort."""
+    nums = _require_int_seq(arr, "arr")
+    pass_count = _require_int(passes, "passes")
+    if pass_count < 0 or pass_count >= len(nums):
+        raise ValueError("Invalid pass count for Insertion Sort")
+    for i in range(1, pass_count + 1):
+        key = nums[i]
+        j = i - 1
+        while j >= 0 and nums[j] > key:
+            nums[j + 1] = nums[j]
+            j -= 1
+        nums[j + 1] = key
+    return nums
+
+
+# Canonical complexity facts under standard textbook assumptions (C54):
+# - dijkstra: binary min-heap on non-negative edge weights with adjacency list
+# - bellman_ford: adjacency/edge list, V vertices and E edges
+# - hash_table expected: simple uniform hashing with bounded load factor (amortized/expected)
+# - stack_push_pop / queue_enqueue_dequeue: linked-list or deque O(1) (dynamic array amortized O(1))
 _CANONICAL_COMPLEXITY: dict[tuple[str, str], str] = {
     ("binary_search", "worst_time"): "O(log n)",
     ("merge_sort", "worst_time"): "O(n log n)",
@@ -129,6 +224,12 @@ _CANONICAL_COMPLEXITY: dict[tuple[str, str], str] = {
     ("bfs", "time"): "O(V + E)",
     ("dfs", "time"): "O(V + E)",
     ("avl_search", "worst_time"): "O(log n)",
+    ("dijkstra", "time"): "O((V + E) log V)",
+    ("bellman_ford", "time"): "O(V * E)",
+    ("hash_table", "expected"): "O(1)",
+    ("hash_table", "worst_time"): "O(n)",
+    ("stack_push_pop", "time"): "O(1)",
+    ("queue_enqueue_dequeue", "time"): "O(1)",
 }
 
 
@@ -142,6 +243,10 @@ SUPPORTED_SOLVERS = {
     "min_heap_insert",
     "bfs_order",
     "dfs_order",
+    "stack_ops",
+    "queue_ops",
+    "binary_search_trace",
+    "insertion_sort_pass",
     "complexity_fact",
 }
 
@@ -163,7 +268,7 @@ def verify_deterministic_problem(spec: Mapping[str, Any]) -> dict[str, Any]:
         return {"supported": False, "error": f"Unsupported solver_kind: {kind!r}"}
     try:
         if kind == "linear_probing":
-            ans = solve_linear_probing(spec["keys"], int(spec["table_size"]))
+            ans = solve_linear_probing(spec["keys"], _require_int(spec["table_size"], "table_size"))
         elif kind == "bst_traversal":
             ans = solve_bst_traversal(spec["keys"], str(spec.get("order") or "inorder"))
         elif kind == "min_heap_insert":
@@ -176,6 +281,14 @@ def verify_deterministic_problem(spec: Mapping[str, Any]) -> dict[str, Any]:
             start = str(spec["start"])
             adj = spec["adj"] if spec.get("adj") is not None else _edges_to_adj(spec["edges"], start)
             ans = solve_dfs_order(adj, start)
+        elif kind == "stack_ops":
+            ans = solve_stack_ops(spec["ops"])
+        elif kind == "queue_ops":
+            ans = solve_queue_ops(spec["ops"])
+        elif kind == "binary_search_trace":
+            ans = solve_binary_search_trace(spec["arr"], _require_int(spec["target"], "target"))
+        elif kind == "insertion_sort_pass":
+            ans = solve_insertion_sort_pass(spec["arr"], _require_int(spec["passes"], "passes"))
         else:
             ans = verify_complexity_fact(str(spec["algorithm"]), str(spec["facet"]))
             if ans is None:
@@ -389,6 +502,110 @@ def build_deterministic_questions(
                     f"Sau mỗi phép chèn và đổi chỗ với nút cha khi nhỏ hơn, phần tử nhỏ nhất 10 lên gốc, "
                     f"tạo mảng biểu diễn Min-Heap {_format_list(ans)}."
                 ),
+                source_label=lbl,
+                quote=quote,
+            )
+
+    # 3b. Stack & Queue operations trace templates
+    if any(k in topic_and_concepts for k in ("stack", "ngăn xếp", "queue", "hàng đợi")):
+        st_hit = _find_evidence_for_template(
+            evidence,
+            [re.compile(r"\b(?:stack|ngăn xếp)\b", re.I), re.compile(r"\b(?:push|pop|lifo)\b", re.I)],
+        )
+        if st_hit:
+            lbl, quote = st_hit
+            ops = [["push", 4], ["push", 9], ["pop"], ["push", 7], ["push", 2], ["pop"]]
+            ans_st = solve_stack_ops(ops)
+            _try_emit(
+                spec={"solver_kind": "stack_ops", "ops": ops},
+                question=(
+                    "Cho một ngăn xếp (Stack LIFO) ban đầu rỗng. Thực hiện lần lượt các thao tác: "
+                    "push(4), push(9), pop(), push(7), push(2), pop(). Trạng thái ngăn xếp (từ đáy lên đỉnh) sau cùng là gì?"
+                ),
+                correct_opt=_format_list(ans_st),
+                distractors=[
+                    _format_list([9, 7]),
+                    _format_list([4, 9, 7]),
+                    _format_list([7, 4]),
+                ],
+                explanation=f"Theo cơ chế LIFO, pop() lần 1 lấy 9 và pop() lần 2 lấy 2, còn lại {_format_list(ans_st)}.",
+                source_label=lbl,
+                quote=quote,
+            )
+        q_hit = _find_evidence_for_template(
+            evidence,
+            [re.compile(r"\b(?:queue|hàng đợi)\b", re.I), re.compile(r"\b(?:enqueue|dequeue|fifo)\b", re.I)],
+        )
+        if q_hit:
+            lbl, quote = q_hit
+            ops = [["enqueue", 4], ["enqueue", 9], ["dequeue"], ["enqueue", 7], ["dequeue"]]
+            ans_q = solve_queue_ops(ops)
+            _try_emit(
+                spec={"solver_kind": "queue_ops", "ops": ops},
+                question=(
+                    "Cho một hàng đợi (Queue FIFO) ban đầu rỗng. Thực hiện lần lượt: "
+                    "enqueue(4), enqueue(9), dequeue(), enqueue(7), dequeue(). Trạng thái hàng đợi (từ đầu đến cuối) sau cùng là gì?"
+                ),
+                correct_opt=_format_list(ans_q),
+                distractors=[
+                    _format_list([4]),
+                    _format_list([9, 7]),
+                    _format_list([4, 7]),
+                ],
+                explanation=f"Theo cơ chế FIFO, hai lần dequeue() lần lượt lấy 4 và 9 ở đầu hàng đợi, còn lại {_format_list(ans_q)}.",
+                source_label=lbl,
+                quote=quote,
+            )
+
+    # 3c. Binary Search trace & Insertion Sort pass templates
+    if any(k in topic_and_concepts for k in ("binary search", "tìm kiếm nhị phân")):
+        bs_hit = _find_evidence_for_template(
+            evidence,
+            [re.compile(r"\b(?:binary search|tìm kiếm nhị phân)\b", re.I), re.compile(r"\b(?:mid|index|chỉ số|chia đôi|giữa)\b", re.I)],
+        )
+        if bs_hit:
+            lbl, quote = bs_hit
+            arr, target = [2, 5, 8, 12, 16, 23, 38], 23
+            ans_bs = solve_binary_search_trace(arr, target)
+            _try_emit(
+                spec={"solver_kind": "binary_search_trace", "arr": arr, "target": target},
+                question=(
+                    "Cho mảng đã sắp xếp [2, 5, 8, 12, 16, 23, 38] (chỉ số 0-based) và target = 23. "
+                    "Với quy ước l=0, r=n-1 và mid = l + (r - l) // 2, dãy chỉ số mid được kiểm tra lần lượt là gì?"
+                ),
+                correct_opt=_format_list(ans_bs),
+                distractors=[
+                    _format_list([3, 4, 5]),
+                    _format_list([3, 5, 6]),
+                    _format_list([4, 5]),
+                ],
+                explanation=f"Lần 1 kiểm tra mid=3 (12 < 23 -> l=4), lần 2 kiểm tra mid=5 (23 == 23 -> dừng), cho dãy {_format_list(ans_bs)}.",
+                source_label=lbl,
+                quote=quote,
+            )
+
+    if any(k in topic_and_concepts for k in ("insertion sort", "sắp xếp chèn", "sorting", "sắp xếp")):
+        ins_hit = _find_evidence_for_template(
+            evidence,
+            [re.compile(r"\b(?:insertion sort|sắp xếp chèn)\b", re.I), re.compile(r"\b(?:pass|lượt|chèn|dịch|key)\b", re.I)],
+        )
+        if ins_hit:
+            lbl, quote = ins_hit
+            arr, passes = [9, 5, 1, 4, 3], 2
+            ans_ins = solve_insertion_sort_pass(arr, passes)
+            _try_emit(
+                spec={"solver_kind": "insertion_sort_pass", "arr": arr, "passes": passes},
+                question=(
+                    "Cho mảng [9, 5, 1, 4, 3]. Sau đúng 2 lượt lặp ngoài (i = 1 và i = 2) của thuật toán Insertion Sort tăng dần, "
+                    "trạng thái mảng là gì?"
+                ),
+                correct_opt=_format_list(ans_ins),
+                distractors=[
+                    _format_list([5, 9, 1, 4, 3]),
+                    _format_list([1, 4, 5, 9, 3]),
+                    _format_list([1, 3, 4, 5, 9]),
+                ],
+                explanation=f"Sau i=1 được [5, 9, 1, 4, 3], sau i=2 chèn 1 về đầu được {_format_list(ans_ins)}.",
                 source_label=lbl,
                 quote=quote,
             )

@@ -13,6 +13,7 @@ from uuid import uuid4
 from fastapi import HTTPException
 
 from app.core.config import settings
+from app.learning.workspaces import ACCOUNT_CORPUS, account_workspace_id
 from qdrant_client import models
 
 from app.retrieval.hybrid_search import invalidate_all_bm25_caches
@@ -137,19 +138,39 @@ def resolve_scope(request, workspace=None, corpus=None, *, require_session=False
     corpora = [str(value).strip() for value in (corpus, request.headers.get("X-Corpus-Id")) if value is not None]
     auth_headers = request.headers.getlist("Authorization")
     study_headers = request.headers.getlist("X-Study-Session-Token")
+    scope_mode = (request.headers.get("X-Workspace-Scope") or "").strip().casefold()
     if len(auth_headers) > 1 or len(study_headers) > 1:
         raise _denied()
     auth = next(iter(auth_headers), None)
     study_token = next(iter(study_headers), None)
+    account_opt_in = (
+        study_token is None
+        and (scope_mode == "account" or ACCOUNT_CORPUS in corpora)
+    )
     if auth is not None:
         scheme, _, bearer = auth.partition(" ")
         if scheme.casefold() != "bearer":
             raise _denied()
+        if account_opt_in and _JWT_SHAPE.fullmatch(bearer):
+            auth_service = getattr(request.app.state, "auth_service", None)
+            if auth_service is None:
+                raise HTTPException(503, "Dịch vụ xác thực hiện chưa sẵn sàng.")
+            try:
+                identity = auth_service.access.decode(bearer)
+                principal = auth_service.principal(identity)
+            except Exception:
+                raise _denied() from None
+            actual = account_workspace_id(principal.user.id)
+            if any(value != actual for value in workspaces) or any(value != ACCOUNT_CORPUS for value in corpora):
+                raise HTTPException(403, "Yêu cầu không thuộc không gian học tập của tài khoản hiện tại.")
+            return actual, ACCOUNT_CORPUS
         if study_token is None:
             study_token = bearer
         elif bearer != study_token and not _JWT_SHAPE.fullmatch(bearer):
             raise _denied()
         # An account JWT can accompany an explicit Study token. Only the Study token grants scope.
+    elif account_opt_in:
+        raise _denied()
     if study_token is not None:
         actual = request.app.state.study_sessions.authenticate(study_token)
         if any(value != actual for value in workspaces) or any(value != SESSION_CORPUS for value in corpora):
@@ -159,8 +180,10 @@ def resolve_scope(request, workspace=None, corpus=None, *, require_session=False
     # and historical evaluation only, never for public deployments.
     if settings.ENV.strip().casefold() not in {"development", "test"}:
         raise _denied()
-    if require_session or any(value.casefold().startswith("session-") for value in workspaces) or any(
-        value.casefold() == SESSION_CORPUS for value in corpora
+    if require_session or any(
+        value.casefold().startswith(("session-", "acct-")) for value in workspaces
+    ) or any(
+        value.casefold() in {SESSION_CORPUS, ACCOUNT_CORPUS} for value in corpora
     ):
         raise _denied()
     if "" in workspaces or "" in corpora:
