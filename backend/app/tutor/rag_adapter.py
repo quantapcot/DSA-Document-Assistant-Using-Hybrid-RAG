@@ -518,23 +518,12 @@ class HybridRAGAdapter:
         )
 
 
-def index_approved_system_knowledge_base(
-    *,
-    manifest_path: Path,
-    client: Any,
-    config: Any,
-    rebuild: bool = True,
-) -> dict[str, Any]:
-    """Index the PO-approved System DSA Knowledge Base into Qdrant using Recursive 512/100."""
+def _expected_system_kb_chunks(manifest_path: Path, manifest: dict[str, Any]) -> list[dict[str, Any]]:
+    """Deterministically build the exact expected chunks for an approved System KB manifest."""
     from app.document_processing.chunker import chunk_text
-    from app.retrieval.indexing import build_index
 
-    manifest = validate_approved_system_manifest(manifest_path)
-    scope = TrustedSystemScope(
-        corpus_id=str(manifest["corpus_id"]),
-        workspace_id=str(manifest["workspace_id"]),
-    )
     base_dir = manifest_path.parent
+    corpus_version = str(manifest["corpus_version"])
     all_chunks: list[dict[str, Any]] = []
     for entry in manifest["documents"]:
         doc_path = base_dir / str(entry["filename"])
@@ -545,11 +534,33 @@ def index_approved_system_knowledge_base(
                 "chunk_id": f"{entry['document_id']}_v{entry['version']}_r{idx:03d}",
                 "document_id": str(entry["document_id"]),
                 "filename": str(entry["filename"]),
-                "page": idx,
+                # Markdown documents do not have physical page numbers; keep page=None and track chunk_ordinal
+                "page": None,
+                "chunk_ordinal": idx,
                 "section": part.get("section") or f"{entry['topic_id']} #{idx}",
                 "text": part["text"],
-                "corpus_version": str(manifest["corpus_version"]),
+                "corpus_version": corpus_version,
+                "doc_sha256": str(entry["content_sha256"]),
             })
+    return all_chunks
+
+
+def index_approved_system_knowledge_base(
+    *,
+    manifest_path: Path,
+    client: Any,
+    config: Any,
+    rebuild: bool = True,
+) -> dict[str, Any]:
+    """Index the PO-approved System DSA Knowledge Base into Qdrant using Recursive 512/100."""
+    from app.retrieval.indexing import build_index
+
+    manifest = validate_approved_system_manifest(manifest_path)
+    scope = TrustedSystemScope(
+        corpus_id=str(manifest["corpus_id"]),
+        workspace_id=str(manifest["workspace_id"]),
+    )
+    all_chunks = _expected_system_kb_chunks(manifest_path, manifest)
 
     res = build_index(
         all_chunks,
@@ -577,12 +588,16 @@ def build_runtime_tutor_rag_adapter(
 ) -> HybridRAGAdapter | None:
     """Fail-closed lifecycle builder for HybridRAGAdapter.
 
-    Returns None unless `enabled=True`, `retrieval_engine` is ready,
-    `manifest_path` passes `validate_approved_system_manifest()`, and the runtime
-    system scope in Qdrant is populated (> 0 points).
+    Returns None unless `enabled=True`. When enabled, verifies:
+    - `retrieval_engine`, `client`, and `config` are available.
+    - `manifest_path` passes `validate_approved_system_manifest()`.
+    - Runtime Qdrant collection exists and its system scope matches the exact
+      expected chunk count, chunk IDs, corpus_version, doc_sha256, and embedding_model.
     """
-    if not enabled or retrieval_engine is None:
+    if not enabled:
         return None
+    if retrieval_engine is None:
+        raise ValueError("RetrievalEngine is required when TUTOR_RAG_ENABLED=true")
 
     manifest = validate_approved_system_manifest(manifest_path)
     scope = TrustedSystemScope(
@@ -592,21 +607,103 @@ def build_runtime_tutor_rag_adapter(
 
     client = getattr(retrieval_engine, "client", None)
     config = getattr(retrieval_engine, "config", None)
-    if client is not None and config is not None:
-        from app.retrieval.vector_store import scope_filter
+    if client is None or config is None:
+        raise ValueError("RetrievalEngine client/config missing; cannot verify runtime System KB")
 
-        if not client.collection_exists(config.collection):
-            raise ValueError(f"Runtime collection '{config.collection}' does not exist")
-        pts = client.count(
+    from app.retrieval.vector_store import scope_filter
+
+    if not client.collection_exists(config.collection):
+        raise ValueError(f"Runtime collection '{config.collection}' does not exist")
+
+    expected_chunks = _expected_system_kb_chunks(manifest_path, manifest)
+    expected_ids = {c["chunk_id"] for c in expected_chunks}
+    expected_doc_hashes = {
+        str(e["document_id"]): str(e["content_sha256"]) for e in manifest["documents"]
+    }
+    expected_version = str(manifest["corpus_version"])
+    expected_model = str(config.embedding_model)
+
+    actual_points = []
+    offset = None
+    flt = scope_filter(scope.corpus_id, scope.workspace_id)
+    while True:
+        batch, offset = client.scroll(
             config.collection,
-            count_filter=scope_filter(scope.corpus_id, scope.workspace_id),
-            exact=True,
-        ).count
-        if pts <= 0:
-            raise ValueError("Runtime System DSA Knowledge Base scope is empty (0 points)")
+            scroll_filter=flt,
+            limit=256,
+            offset=offset,
+            with_payload=True,
+            with_vectors=False,
+        )
+        actual_points.extend(batch)
+        if offset is None:
+            break
+
+    if not actual_points:
+        raise ValueError("Runtime System DSA Knowledge Base scope is empty (0 points)")
+    if len(actual_points) != len(expected_ids):
+        raise ValueError(
+            f"Runtime System KB chunk count mismatch: expected {len(expected_ids)}, found {len(actual_points)}"
+        )
+
+    actual_ids: set[str] = set()
+    for pt in actual_points:
+        payload = pt.payload or {}
+        if payload.get("corpus_id") != scope.corpus_id or payload.get("workspace_id") != scope.workspace_id:
+            raise ValueError("Runtime System KB scope isolation check failed")
+        if payload.get("embedding_model") != expected_model:
+            raise ValueError(
+                f"Runtime System KB embedding_model mismatch: expected {expected_model}, got {payload.get('embedding_model')}"
+            )
+        if payload.get("corpus_version") != expected_version:
+            raise ValueError(
+                f"Runtime System KB stale corpus_version: expected {expected_version}, got {payload.get('corpus_version')}"
+            )
+        doc_id = str(payload.get("document_id") or "")
+        if doc_id not in expected_doc_hashes:
+            raise ValueError(f"Unexpected document_id in runtime System KB: {doc_id}")
+        if payload.get("doc_sha256") != expected_doc_hashes[doc_id]:
+            raise ValueError(f"Runtime System KB content hash mismatch for document {doc_id}")
+        cid = str(payload.get("chunk_id") or "")
+        actual_ids.add(cid)
+
+    if actual_ids != expected_ids:
+        raise ValueError("Runtime System KB chunk identities do not match approved manifest")
 
     return HybridRAGAdapter(
         retrieval_engine=retrieval_engine,
         scope=scope,
         feature_enabled=True,
     )
+
+
+def _cli_bootstrap() -> int:
+    """Bootstrap the approved System DSA Knowledge Base into runtime Qdrant without touching other scopes."""
+    import argparse
+    from app.core.config import settings
+    from app.retrieval.config import load_retrieval_config
+    from app.retrieval.vector_store import get_client
+
+    parser = argparse.ArgumentParser(description="Index approved System DSA Knowledge Base into Qdrant.")
+    parser.add_argument("--manifest", type=Path, default=settings.TUTOR_SYSTEM_MANIFEST_PATH)
+    parser.add_argument("--no-rebuild", action="store_true")
+    args = parser.parse_args()
+
+    cfg = load_retrieval_config()
+    client = get_client(config=cfg)
+    try:
+        res = index_approved_system_knowledge_base(
+            manifest_path=args.manifest,
+            client=client,
+            config=cfg,
+            rebuild=not args.no_rebuild,
+        )
+        print(json.dumps(res, indent=2, ensure_ascii=False))
+    finally:
+        if cfg.qdrant_mode != "local":
+            client.close()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(_cli_bootstrap())

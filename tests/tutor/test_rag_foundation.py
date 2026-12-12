@@ -678,3 +678,78 @@ def test_state664b_lifecycle_builder_9_of_9_modes_and_feature_flag_rollback(monk
         is None
     )
     assert hasattr(settings, "TUTOR_RAG_ENABLED")
+
+
+def test_runtime_tutor_hardening_rejects_partial_stale_index_and_keeps_markdown_page_none():
+    """Phase 3 Hardening: Verify partial/stale index rejection, doc_sha256 check,
+    missing client fail-closed, and Markdown page=None citation metadata.
+    """
+    from qdrant_client import QdrantClient, models
+    from app.generation.citations import evidences_to_citations, format_evidence_for_prompt
+    from app.retrieval.config import RetrievalConfig
+    from app.retrieval.hybrid_search import RetrievalEngine
+    from app.retrieval.indexing import build_index
+    from app.tutor.rag_adapter import (
+        _expected_system_kb_chunks,
+        build_runtime_tutor_rag_adapter,
+        validate_approved_system_manifest,
+    )
+
+    manifest_path = SYS_KB_DIR / "manifest.json"
+    manifest = validate_approved_system_manifest(manifest_path)
+    expected_chunks = _expected_system_kb_chunks(manifest_path, manifest)
+
+    # 1. Markdown chunks must have page=None and not format "Trang ..."
+    assert all(c["page"] is None for c in expected_chunks)
+    cites = evidences_to_citations([expected_chunks[0]])
+    assert cites[0].page is None
+    formatted = format_evidence_for_prompt([expected_chunks[0]])
+    assert "Trang" not in formatted
+
+    # 2. Missing client/config fails closed
+    with pytest.raises(ValueError, match="missing"):
+        build_runtime_tutor_rag_adapter(SimpleNamespace(client=None, config=None), manifest_path=manifest_path, enabled=True)
+
+    # 3. Partial index (only 5 of 152 chunks) MUST be rejected fail-closed
+    cfg = RetrievalConfig(
+        embedding_model="intfloat/multilingual-e5-small",
+        collection="dsa_chunks_v2_e5",
+        qdrant_mode="memory",
+        reranker_model=None,
+    )
+    client = QdrantClient(":memory:")
+    try:
+        build_index(
+            expected_chunks[:5],
+            corpus_id="system_dsa_v1",
+            workspace_id="system_dsa_knowledge",
+            client=client,
+            config=cfg,
+            embedder=lambda texts: [[1.0, 0.0, 0.0, 0.0] for _ in texts],
+            dimension=4,
+        )
+        engine = RetrievalEngine(client=client, config=cfg)
+        with pytest.raises(ValueError, match="chunk count mismatch"):
+            build_runtime_tutor_rag_adapter(engine, manifest_path=manifest_path, enabled=True)
+
+        # 4. Full index passes, then corrupting one point's corpus_version fails closed
+        build_index(
+            expected_chunks,
+            corpus_id="system_dsa_v1",
+            workspace_id="system_dsa_knowledge",
+            client=client,
+            config=cfg,
+            rebuild=True,
+            embedder=lambda texts: [[1.0, 0.0, 0.0, 0.0] for _ in texts],
+            dimension=4,
+        )
+        adapter = build_runtime_tutor_rag_adapter(engine, manifest_path=manifest_path, enabled=True)
+        assert adapter is not None and adapter.feature_enabled
+
+        # Corrupt corpus_version on first point -> stale index rejected
+        pts, _ = client.scroll(cfg.collection, limit=1, with_payload=True, with_vectors=False)
+        client.set_payload(cfg.collection, payload={"corpus_version": "1.0.0-draft"}, points=[pts[0].id], wait=True)
+        with pytest.raises(ValueError, match="stale corpus_version"):
+            build_runtime_tutor_rag_adapter(engine, manifest_path=manifest_path, enabled=True)
+    finally:
+        client.close()
