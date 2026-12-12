@@ -10,7 +10,7 @@
 |---|---|---|
 | **6.1 Authentication & Security** | `VERIFIED` | Merged (`main`), real PG16 + real E2E login/refresh/CSRF PASS |
 | **6.2 User Management** | `PARTIAL` | Auth profile/password + Account Study Data (`6.7.1`) + History (`6.7.3`) + Progress (`6.7.4`) VERIFIED; Coding Practice Progress waits `6.7.6` |
-| **6.3 DSA Problem Bank** | `MERGED` | Non-Golden PG16 PASS; `D:\DSA-Private\golden-private.json` verified present locally (6 Golden-only tests NOT yet executed / NOT marked PASS) |
+| **6.3 DSA Problem Bank** | `VERIFIED` | **`15/15` Real PG16 + GCC 16.1.0 PASS** (incl. all **`6/6` Golden-only tests PASS**; blocker closed; private bundle never committed) |
 | **6.4 Coding Workspace** | `BLOCKED` | Implemented on `origin/feat/state-6-coding-workspace` (`bf84a34d`), not yet merged to `main` |
 | **6.5 Code Execution & Judging** | `BLOCKED` | `HANDOVER PENDING` (not yet on GitHub) |
 | **6.6.1–6.6.4 AI Code Tutor Backend** | `VERIFIED` | `9/9` Backend modes, System KB v1.1.0 APPROVED, real Qdrant + PG16 PASS; `6.6.2B`/`6.6.5`/`6.6.6` pending |
@@ -24,6 +24,6 @@
 - [ ] Verify State 6.5 Judge contract & Alembic `6a04` migration against untouched `6a03` + independent learning schema `6c02`.
 - [ ] Implement State 6.6.2B (`JudgeResultAdapter`), State 6.6.5 (Frontend Tutor Panel), and State 6.7.6 (Coding Practice Progress).
 - [ ] Wire `cleanup_account_external_data()` into self-service account deletion workflow if enabled.
-- [ ] Execute 6 Golden-only Problem Bank tests against `D:\DSA-Private\golden-private.json` (verified present locally; never committed to Git).
+- [x] Execute 6 Golden-only Problem Bank tests against `D:\DSA-Private\golden-private.json` (**`6/6` PASS**, `15/15` Practice PG16 PASS; `docs/STATE_6_3_GOLDEN_VERIFICATION_REPORT.md`).
 - [ ] Execute approved Live Evaluation Waves 1–4 via `scripts/run_live_eval_waves.py` and record human review verdicts.
 - [ ] Run full Docker Compose E2E & regression to close State 6.9 before entering State 7.

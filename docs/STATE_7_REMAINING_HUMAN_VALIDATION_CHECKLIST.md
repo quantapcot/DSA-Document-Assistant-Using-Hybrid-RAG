@@ -29,7 +29,6 @@ Do NOT auto-assign `reject` or `absent` based on keyword absence alone; verify f
 - [ ] `ROB_UNANS_04` — Ukkonen (`PENDING_HUMAN_REVIEW`)
 - [ ] `NEG-HO10` — Kruskal (`PENDING_HUMAN_REVIEW`)
 
-## 4. Golden Private Bundle Availability
+## 4. Golden Private Bundle Verification (CLOSED)
 
-- Local file verified present at `D:\DSA-Private\golden-private.json` (**never committed to Git**).
-- The 6 Golden-only Problem Bank tests remain **NOT YET EXECUTED / NOT MARKED PASS** in this Ground Truth preparation task.
+- Local file `D:\DSA-Private\golden-private.json` (**never committed to Git**) verified against public manifest; all **6/6 Golden-only Problem Bank tests PASS** (`15/15` Practice PG16 PASS, `docs/STATE_6_3_GOLDEN_VERIFICATION_REPORT.md`).
