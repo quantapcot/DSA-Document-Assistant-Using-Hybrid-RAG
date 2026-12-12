@@ -165,27 +165,32 @@ def _key(item):
     return item.get("chunk_id") or (item["filename"], item.get("page"), match_text(item["text"]))
 
 
-def _near_duplicate(norm_text: str, seen_word_sets: list[set[str]], threshold: float = 0.80) -> bool:
-    words = set(norm_text.split())
+def _near_duplicate(norm_text: str, seen_word_sets: list[set[str]], threshold: float = 0.75) -> bool:
+    """Detect near-duplicate chunks via symmetric Jaccard similarity (P0-02).
+
+    Symmetric Jaccard avoids falsely dropping longer complementary chunks that
+    merely share >=80% of a shorter chunk's vocabulary while still filtering
+    overlapping or mirrored PDF chunks.
+    """
+    words = set(norm_text.casefold().split())
     if len(words) < 6:
         return False
     for prev in seen_word_sets:
         if not prev:
             continue
-        inter = len(words & prev)
-        smaller = min(len(words), len(prev))
-        if smaller > 0 and (inter / smaller) >= threshold:
+        union = len(words | prev)
+        if union > 0 and (len(words & prev) / union) >= threshold:
             return True
     return False
 
 
-def _pack(groups, *, max_context_tokens: int | None = None, max_passages: int = MAX_EVIDENCES):
-    """Pack multi-concept evidence with duplicate/overlap removal and optional token-budget awareness."""
+def _pack(groups, *, max_context_tokens: int | None = 2560, max_passages: int = 15):
+    """Pack multi-concept evidence with duplicate/overlap removal and token-budget awareness (P0-02)."""
     from app.generation.provider_budget import _count_text_tokens
 
     selected, seen_ids, seen_text, seen_word_sets = [], set(), set(), []
     tokens_used = 0
-    limit_passages = max(max_passages, 10) if max_context_tokens is not None else max_passages
+    limit_passages = max(max_passages, 15) if max_context_tokens is not None else max_passages
     for rank in range(max(map(len, groups.values()), default=0)):
         for candidates in groups.values():
             if rank >= len(candidates):

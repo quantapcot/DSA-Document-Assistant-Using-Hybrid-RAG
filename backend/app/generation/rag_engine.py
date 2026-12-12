@@ -106,8 +106,8 @@ def build_chat_response(query, evidences, intent="qa", *, method_used="hybrid_re
         note = _coverage_note(coverage) if intent == "comparison" and not coverage.workspace_empty else ""
         return RAGResponse(query=query, answer="\n\n".join(filter(None, (reason, note))),
                            confidence_score=0.0, generation_mode="abstained")
-    evidence = evidences[:max(MAX_EVIDENCES, 10)] if coverage is not None else evidences[:MAX_EVIDENCES]
-    context = format_evidence_for_prompt(evidence)
+    evidence = evidences[:15] if coverage is not None else evidences[:MAX_EVIDENCES]
+    context = format_evidence_for_prompt(evidence, max_chunks=len(evidence))
     instructions = get_system_prompt(intent) + f" Nếu ngữ cảnh hoàn toàn thiếu, chỉ trả lời: {NO_EVIDENCE_MESSAGE}"
     instructions += " " + _CHAT_GUIDANCE.get(intent, "")
     # Noise-aware critical grounding instruction inspired by RAGChecker Fig. 9 (Ru et al., NeurIPS 2024)
@@ -122,8 +122,10 @@ def build_chat_response(query, evidences, intent="qa", *, method_used="hybrid_re
     if coverage:
         context += "\n\nNhãn nguồn theo đối tượng đã xác định: " + json.dumps(coverage.covered, ensure_ascii=False)
         instructions += (
-            " Chỉ nêu điều được đoạn trích trực tiếp hỗ trợ. Nếu chỉ có bằng chứng cho một phần câu hỏi, "
-            "hãy trả lời phần đó. Không suy ra nội dung của toàn bộ tài liệu từ các đoạn truy xuất."
+            " Chỉ nêu điều được đoạn trích trực tiếp hỗ trợ và gắn nhãn [k] tương ứng cho từng ý. "
+            "Nếu câu hỏi có nhiều ý hoặc điều kiện, hãy kiểm tra và trả lời đầy đủ từng ý có bằng chứng; "
+            "nếu chỉ có bằng chứng cho một phần câu hỏi, hãy trả lời phần đó và KHÔNG từ chối toàn bộ. "
+            "Không suy ra nội dung của toàn bộ tài liệu từ các đoạn truy xuất."
         )
     error_code = None
     try:
