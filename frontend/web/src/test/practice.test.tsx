@@ -1,17 +1,43 @@
 import { QueryClient } from "@tanstack/react-query";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
+import { createRef } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AppProviders } from "@/App";
 import { createPracticeApi, PracticeApiError } from "@/api/practice";
 import { createAuthApi } from "@/auth/api";
+import { AuthProvider } from "@/auth/context";
 import { AuthStore } from "@/auth/store";
+import { CodingWorkspace } from "@/components/practice/workspace/CodingWorkspace";
+import { draftKey } from "@/components/practice/workspace/practiceDraft";
 import { server } from "@/mocks/server";
 import { resetMockBackend } from "@/mocks/state";
+import { ThemeProvider } from "@/session/ThemeContext";
+import { ToastProvider } from "@/session/ToastContext";
+import type { WorkspaceHandle } from "@/types/practiceWorkspace";
 import { authEndpoint, authFailure } from "./auth-handlers";
 import { PRACTICE_MOCK_PROBLEMS, practiceFailure } from "./practice-handlers";
+import type { WorkspaceEditorProps } from "@/components/practice/workspace/WorkspaceEditor";
+
+const editorCallbacks = vi.hoisted(() => new Map<string, (code: string) => void>());
+
+vi.mock("@/components/practice/workspace/WorkspaceEditor", () => ({
+  default: (props: WorkspaceEditorProps) => {
+    editorCallbacks.set(props.modelPath, props.onChange);
+    return (
+      <textarea
+        aria-label="Mã nguồn bài tập"
+        data-model={props.modelPath}
+        data-theme={props.theme}
+        data-font-size={props.fontSize}
+        value={props.code}
+        onChange={(event) => props.onChange(event.target.value)}
+      />
+    );
+  },
+}));
 
 const USER_A = {
   id: "11c23af9-00d1-4b95-8b61-a66128754ced",
@@ -60,6 +86,7 @@ const main = () => within(screen.getByRole("main"));
 
 beforeEach(() => {
   resetMockBackend({ seedFirstSession: false });
+  editorCallbacks.clear();
 });
 
 describe("Practice API Client", () => {
@@ -481,6 +508,8 @@ describe("Problem Detail Page (/practice/:slug)", () => {
 
   it("renders metadata, Markdown statement, ordered examples, defaults to C++17, switches languages, and copies starter code", async () => {
     const user = userEvent.setup();
+    const problem = PRACTICE_MOCK_PROBLEMS.find((item) => item.slug === "two-sum")!;
+    const starters = new Map(problem.languages.map(({ language, source_code }) => [language, source_code]));
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", {
       value: { writeText },
@@ -511,26 +540,138 @@ describe("Problem Detail Page (/practice/:slug)", () => {
     // Default language is C++17
     const cpp17Tab = main().getByRole("tab", { name: "C++17" });
     expect(cpp17Tab).toHaveAttribute("aria-selected", "true");
-    expect(main().getByTestId("starter-code-pre")).toHaveTextContent("TODO: C++ Two Sum");
+    expect(await main().findByRole("textbox", { name: "Mã nguồn bài tập" })).toHaveValue(starters.get("cpp17"));
 
     // Execution unavailable notice
-    expect(main().getByText(/chạy thử và nộp bài chấm tự động chưa được bật/i)).toBeVisible();
+    expect(main().getByRole("button", { name: "Run" })).toBeDisabled();
+    expect(main().getByRole("button", { name: "Submit" })).toBeDisabled();
 
     // Switch to Python 3 and copy starter code
     await user.click(main().getByRole("tab", { name: "Python 3" }));
-    expect(main().getByTestId("starter-code-pre")).toHaveTextContent("TODO: Python Two Sum");
+    expect(await main().findByRole("textbox", { name: "Mã nguồn bài tập" })).toHaveValue(starters.get("python3"));
 
     await user.click(main().getByRole("button", { name: "Sao chép mã khởi tạo" }));
     expect(writeText).toHaveBeenCalledWith(
       "def solve(values, target):\n    # TODO: Python Two Sum\n    return (-1, -1)\n",
     );
-    expect(await main().findByText("Đã chép")).toBeVisible();
+    expect(await screen.findByText("Đã chép mã khởi tạo")).toBeVisible();
 
     // Switch to C++20 and C++23
     await user.click(main().getByRole("tab", { name: "C++20" }));
-    expect(main().getByTestId("starter-code-pre")).toHaveTextContent("// C++20 profile");
+    expect(await main().findByRole("textbox", { name: "Mã nguồn bài tập" })).toHaveValue(starters.get("cpp20"));
     await user.click(main().getByRole("tab", { name: "C++23" }));
-    expect(main().getByTestId("starter-code-pre")).toHaveTextContent("// C++23 profile");
+    expect(await main().findByRole("textbox", { name: "Mã nguồn bài tập" })).toHaveValue(starters.get("cpp23"));
+  });
+
+  it("restores drafts across language changes and reload, resets only after confirmation, and ignores stale editor events", async () => {
+    const user = userEvent.setup();
+    const { unmount } = renderPractice("/practice/two-sum");
+    const textbox = () => main().findByRole("textbox", { name: "Mã nguồn bài tập" });
+    const problem = PRACTICE_MOCK_PROBLEMS.find((item) => item.slug === "two-sum")!;
+    const scope = { accountId: USER_A.id, problemId: problem.id, versionId: problem.version_id, language: "cpp17" } as const;
+    const editor = await textbox();
+    const cppCallback = editorCallbacks.get(editor.dataset.model!)!;
+    fireEvent.change(editor, { target: { value: "// my C++ draft" } });
+    expect(localStorage.getItem(draftKey(scope))).toBe("// my C++ draft");
+
+    await user.click(main().getByRole("tab", { name: "Python 3" }));
+    const python = await textbox();
+    fireEvent.change(python, { target: { value: "" } });
+    act(() => cppCallback("// detached callback"));
+    expect(python).toHaveValue("");
+    expect(localStorage.getItem(draftKey(scope))).toBe("// my C++ draft");
+
+    await user.click(main().getByRole("tab", { name: "C++17" }));
+    const activeCpp = await textbox();
+    const beforeReset = editorCallbacks.get(activeCpp.dataset.model!)!;
+    expect(activeCpp).toHaveValue("// my C++ draft");
+    await user.click(main().getByRole("button", { name: "Khôi phục mã" }));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Hủy" }));
+    expect(await textbox()).toHaveValue("// my C++ draft");
+
+    await user.click(main().getByRole("button", { name: "Khôi phục mã" }));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Khôi phục mã" }));
+    act(() => beforeReset("// late callback from the reset model"));
+    expect(await textbox()).toHaveValue(problem.languages.find((item) => item.language === "cpp17")!.source_code);
+    expect(localStorage.getItem(draftKey(scope))).toBeNull();
+
+    unmount();
+    renderPractice("/practice/two-sum");
+    await user.click(await main().findByRole("tab", { name: "Python 3" }));
+    expect(await textbox()).toHaveValue("");
+    const oldProblemCallback = editorCallbacks.get((await textbox()).dataset.model!)!;
+    await user.click(main().getByRole("link", { name: "Quay lại danh sách bài tập" }));
+    await user.click(await main().findByRole("link", { name: "Binary Search" }));
+    await main().findByRole("heading", { name: "Binary Search" });
+    const otherProblem = PRACTICE_MOCK_PROBLEMS.find((item) => item.slug === "binary-search")!;
+    act(() => oldProblemCallback("late event from another problem"));
+    expect(await textbox()).toHaveValue(otherProblem.languages[0].source_code);
+    expect(localStorage.getItem(draftKey({ ...scope, language: "python3" }))).toBe("");
+  });
+
+  it("isolates the visible code and stale callbacks across problem versions and account changes", async () => {
+    server.use(
+      http.post(authEndpoint("login"), async ({ request }) => {
+        const { email } = await request.json() as { email: string };
+        return HttpResponse.json(accessPayload(email === USER_A.email ? USER_A : USER_B));
+      }),
+      http.post(authEndpoint("logout"), () => new HttpResponse(null, { status: 204 })),
+    );
+    const authStore = new AuthStore(createAuthApi());
+    const { queryClient } = renderPractice("/practice/two-sum", { authStore });
+    const textbox = () => main().findByRole("textbox", { name: "Mã nguồn bài tập" });
+    const editor = await textbox();
+    fireEvent.change(editor, { target: { value: "user A, version 1" } });
+    const previousCallback = editorCallbacks.get(editor.dataset.model!)!;
+    const problem = PRACTICE_MOCK_PROBLEMS.find((item) => item.slug === "two-sum")!;
+    const version = { ...problem, version: 2, version_id: "30000000-0000-4000-8000-000000000001" };
+    act(() => queryClient.setQueryData(["practice", "problem", USER_A.id, "two-sum"], version));
+    await main().findByText("v2");
+    const newer = await textbox();
+    const newerCallback = editorCallbacks.get(newer.dataset.model!)!;
+    expect(newer).toHaveValue(version.languages[0].source_code);
+    act(() => previousCallback("old version event"));
+    fireEvent.change(newer, { target: { value: "user A, version 2" } });
+    await act(async () => authStore.logout());
+    expect(main().queryByRole("textbox", { name: "Mã nguồn bài tập" })).not.toBeInTheDocument();
+    await act(async () => authStore.login(USER_B.email, "a sufficiently long test password"));
+    expect(await textbox()).toHaveValue(problem.languages[0].source_code);
+    act(() => newerCallback("late event from user A"));
+    expect(await textbox()).toHaveValue(problem.languages[0].source_code);
+    expect(localStorage.getItem(draftKey({
+      accountId: USER_A.id, problemId: problem.id, versionId: version.version_id, language: "cpp17",
+    }))).toBe("user A, version 2");
+  });
+
+  it("exposes the current source and public problem context only when the Tutor snapshot is requested", async () => {
+    server.use(
+      http.post(authEndpoint("login"), () => HttpResponse.json(accessPayload())),
+      http.post(authEndpoint("logout"), () => new HttpResponse(null, { status: 204 })),
+    );
+    const authStore = new AuthStore(createAuthApi());
+    await authStore.login(USER_A.email, "a sufficiently long test password");
+    const ref = createRef<WorkspaceHandle>();
+    const problem = PRACTICE_MOCK_PROBLEMS.find((item) => item.slug === "two-sum")!;
+    render(
+      <AuthProvider store={authStore}>
+        <ThemeProvider>
+          <ToastProvider>
+            <CodingWorkspace ref={ref} accountId={USER_A.id} problem={problem} />
+          </ToastProvider>
+        </ThemeProvider>
+      </AuthProvider>,
+    );
+    fireEvent.change(await screen.findByRole("textbox", { name: "Mã nguồn bài tập" }), { target: { value: "// active code" } });
+    const context = ref.current!.getTutorContext();
+    expect(context).toMatchObject({
+      problemId: problem.id, problemVersionId: problem.version_id, language: "cpp17", sourceCode: "// active code",
+      problem: { title: problem.title, examples: problem.examples },
+    });
+    expect(context?.problem).not.toHaveProperty("languages");
+    expect(context).not.toHaveProperty("executionResult");
+    const readSnapshot = ref.current!.getTutorContext;
+    await act(async () => authStore.logout());
+    expect(readSnapshot()).toBeNull();
   });
 
   it("handles empty stdin examples gracefully", async () => {

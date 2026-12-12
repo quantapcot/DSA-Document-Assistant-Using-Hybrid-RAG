@@ -12,12 +12,12 @@ export const DIFFICULTY_META: Record<
 
 export const LANGUAGE_META: Record<
   SupportedLanguage,
-  { label: string; hljsLang: "python" | "cpp" }
+  { label: string; editorLanguage: "python" | "cpp" }
 > = {
-  python3: { label: "Python 3", hljsLang: "python" },
-  cpp17: { label: "C++17", hljsLang: "cpp" },
-  cpp20: { label: "C++20", hljsLang: "cpp" },
-  cpp23: { label: "C++23", hljsLang: "cpp" },
+  python3: { label: "Python 3", editorLanguage: "python" },
+  cpp17: { label: "C++17", editorLanguage: "cpp" },
+  cpp20: { label: "C++20", editorLanguage: "cpp" },
+  cpp23: { label: "C++23", editorLanguage: "cpp" },
 };
 
 export function DifficultyBadge({
