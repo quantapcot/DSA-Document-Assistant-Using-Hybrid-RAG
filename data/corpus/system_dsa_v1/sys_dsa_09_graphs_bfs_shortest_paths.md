@@ -2,8 +2,8 @@
 
 - **Document ID:** `sys_dsa_09`
 - **Topic ID:** `graphs`
-- **Version:** `1.1.0-draft`
-- **Review Status:** `DRAFT — PENDING ACADEMIC AND RIGHTS REVIEW`
+- **Version:** `1.1.0`
+- **Review Status:** `APPROVED`
 
 ## 1. Mục tiêu học tập (Learning Objectives)
 - Lựa chọn biểu diễn đồ thị phù hợp: Adjacency List, Adjacency Matrix và Implicit Grid Graph.
@@ -64,4 +64,4 @@ return dist
 
 ## 10. Nguồn gốc & Ghi chú bản quyền (Source / Provenance Notes)
 - **Origin:** Tài liệu giáo trình nguyên tác do nhóm dự án DSA-Document-Assistant biên soạn mới cho System DSA Knowledge Base MVP (đã kiểm tra học thuật chặt chẽ về BFS, Dijkstra và Bellman-Ford).
-- **License / Usage Status:** `PENDING_PO_REVIEW`.
+- **License / Usage Status:** `APPROVED_BY_PO`.

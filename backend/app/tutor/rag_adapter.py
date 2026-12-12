@@ -516,3 +516,97 @@ class HybridRAGAdapter:
             scope=self.scope,
             packed=packed,
         )
+
+
+def index_approved_system_knowledge_base(
+    *,
+    manifest_path: Path,
+    client: Any,
+    config: Any,
+    rebuild: bool = True,
+) -> dict[str, Any]:
+    """Index the PO-approved System DSA Knowledge Base into Qdrant using Recursive 512/100."""
+    from app.document_processing.chunker import chunk_text
+    from app.retrieval.indexing import build_index
+
+    manifest = validate_approved_system_manifest(manifest_path)
+    scope = TrustedSystemScope(
+        corpus_id=str(manifest["corpus_id"]),
+        workspace_id=str(manifest["workspace_id"]),
+    )
+    base_dir = manifest_path.parent
+    all_chunks: list[dict[str, Any]] = []
+    for entry in manifest["documents"]:
+        doc_path = base_dir / str(entry["filename"])
+        raw_text = doc_path.read_text(encoding="utf-8")
+        parts = chunk_text(raw_text, chunk_size=512, chunk_overlap=100)
+        for idx, part in enumerate(parts, 1):
+            all_chunks.append({
+                "chunk_id": f"{entry['document_id']}_v{entry['version']}_r{idx:03d}",
+                "document_id": str(entry["document_id"]),
+                "filename": str(entry["filename"]),
+                "page": idx,
+                "section": part.get("section") or f"{entry['topic_id']} #{idx}",
+                "text": part["text"],
+                "corpus_version": str(manifest["corpus_version"]),
+            })
+
+    res = build_index(
+        all_chunks,
+        corpus_id=scope.corpus_id,
+        workspace_id=scope.workspace_id,
+        client=client,
+        config=config,
+        rebuild=rebuild,
+    )
+    return {
+        "corpus_id": scope.corpus_id,
+        "workspace_id": scope.workspace_id,
+        "corpus_version": manifest["corpus_version"],
+        "documents": len(manifest["documents"]),
+        "chunks_indexed": res["indexed"],
+        "scope_count": res["scope_count"],
+    }
+
+
+def build_runtime_tutor_rag_adapter(
+    retrieval_engine: Any,
+    *,
+    manifest_path: Path,
+    enabled: bool,
+) -> HybridRAGAdapter | None:
+    """Fail-closed lifecycle builder for HybridRAGAdapter.
+
+    Returns None unless `enabled=True`, `retrieval_engine` is ready,
+    `manifest_path` passes `validate_approved_system_manifest()`, and the runtime
+    system scope in Qdrant is populated (> 0 points).
+    """
+    if not enabled or retrieval_engine is None:
+        return None
+
+    manifest = validate_approved_system_manifest(manifest_path)
+    scope = TrustedSystemScope(
+        corpus_id=str(manifest["corpus_id"]),
+        workspace_id=str(manifest["workspace_id"]),
+    )
+
+    client = getattr(retrieval_engine, "client", None)
+    config = getattr(retrieval_engine, "config", None)
+    if client is not None and config is not None:
+        from app.retrieval.vector_store import scope_filter
+
+        if not client.collection_exists(config.collection):
+            raise ValueError(f"Runtime collection '{config.collection}' does not exist")
+        pts = client.count(
+            config.collection,
+            count_filter=scope_filter(scope.corpus_id, scope.workspace_id),
+            exact=True,
+        ).count
+        if pts <= 0:
+            raise ValueError("Runtime System DSA Knowledge Base scope is empty (0 points)")
+
+    return HybridRAGAdapter(
+        retrieval_engine=retrieval_engine,
+        scope=scope,
+        feature_enabled=True,
+    )

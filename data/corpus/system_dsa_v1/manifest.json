@@ -1,9 +1,9 @@
 {
   "corpus_id": "system_dsa_v1",
   "workspace_id": "system_dsa_knowledge",
-  "corpus_version": "1.1.0-draft",
-  "runtime_activation_allowed": false,
-  "approval_status": "DRAFT — PENDING ACADEMIC AND RIGHTS REVIEW",
+  "corpus_version": "1.1.0",
+  "runtime_activation_allowed": true,
+  "approval_status": "APPROVED",
   "document_count": 10,
   "golden_problems_covered": [
     "two-sum",
@@ -35,14 +35,14 @@
         "coin-change",
         "merge-intervals"
       ],
-      "byte_size": 5179,
-      "content_sha256": "f22fb60125a1a036ee9c505ee7b39ed3acb7ae0742b618a91c1eca5ac8290964",
-      "version": "1.1.0-draft",
+      "byte_size": 5194,
+      "content_sha256": "175db9c88a7a7f27bed68c2d28cbfaeb8d04a346753ba9854ac121e9291f5348",
+      "version": "1.1.0",
       "source_provenance": "Original team-authored Vietnamese DSA knowledge document (no third-party text copied)",
       "authoring_method": "Original authoring with AI drafting assistance; zero Golden solution leakage",
-      "license_usage_status": "PENDING_PO_REVIEW",
-      "academic_review_status": "PENDING_HUMAN_ACADEMIC_REVIEW",
-      "approval_status": "DRAFT — PENDING ACADEMIC AND RIGHTS REVIEW"
+      "license_usage_status": "APPROVED_BY_PO",
+      "academic_review_status": "APPROVED_BY_PO",
+      "approval_status": "APPROVED"
     },
     {
       "document_id": "sys_dsa_02",
@@ -62,14 +62,14 @@
         "maximum-subarray",
         "merge-intervals"
       ],
-      "byte_size": 5140,
-      "content_sha256": "753e7624e05846ed3fef0c9101f8da1bd3e848693815f94adc1b18de53f1ec2c",
-      "version": "1.1.0-draft",
+      "byte_size": 5159,
+      "content_sha256": "02b30edf59d85be6d9f0e29535803d48c1550805c8d7ab5884480ea235b2a71d",
+      "version": "1.1.0",
       "source_provenance": "Original team-authored Vietnamese DSA knowledge document (no third-party text copied)",
       "authoring_method": "Original authoring with AI drafting assistance; zero Golden solution leakage",
-      "license_usage_status": "PENDING_PO_REVIEW",
-      "academic_review_status": "PENDING_HUMAN_ACADEMIC_REVIEW",
-      "approval_status": "DRAFT — PENDING ACADEMIC AND RIGHTS REVIEW"
+      "license_usage_status": "APPROVED_BY_PO",
+      "academic_review_status": "APPROVED_BY_PO",
+      "approval_status": "APPROVED"
     },
     {
       "document_id": "sys_dsa_03",
@@ -83,14 +83,14 @@
       "covered_golden_problems": [
         "two-sum"
       ],
-      "byte_size": 4784,
-      "content_sha256": "dc93b5385cfa8c7034fa55c622c9d169d084ee4dea0a1e7d1ae339d1de68b599",
-      "version": "1.1.0-draft",
+      "byte_size": 4798,
+      "content_sha256": "500db9318393dfdfad302496e4841bf2e17cd63a195b46b4ffe124d5886ede87",
+      "version": "1.1.0",
       "source_provenance": "Original team-authored Vietnamese DSA knowledge document (no third-party text copied)",
       "authoring_method": "Original authoring with AI drafting assistance; zero Golden solution leakage",
-      "license_usage_status": "PENDING_PO_REVIEW",
-      "academic_review_status": "PENDING_HUMAN_ACADEMIC_REVIEW",
-      "approval_status": "DRAFT — PENDING ACADEMIC AND RIGHTS REVIEW"
+      "license_usage_status": "APPROVED_BY_PO",
+      "academic_review_status": "APPROVED_BY_PO",
+      "approval_status": "APPROVED"
     },
     {
       "document_id": "sys_dsa_04",
@@ -103,14 +103,14 @@
       "covered_golden_problems": [
         "binary-search"
       ],
-      "byte_size": 4676,
-      "content_sha256": "a36c429f24fde32148b5b23ceab7e39a5e7e28af650b51bd81a6e1cd61f52a84",
-      "version": "1.1.0-draft",
+      "byte_size": 4695,
+      "content_sha256": "37a2687f6214212c074986f74c38d538f51417d8cb0d957a787cc98a7d420b4c",
+      "version": "1.1.0",
       "source_provenance": "Original team-authored Vietnamese DSA knowledge document (no third-party text copied)",
       "authoring_method": "Original authoring with AI drafting assistance; zero Golden solution leakage",
-      "license_usage_status": "PENDING_PO_REVIEW",
-      "academic_review_status": "PENDING_HUMAN_ACADEMIC_REVIEW",
-      "approval_status": "DRAFT — PENDING ACADEMIC AND RIGHTS REVIEW"
+      "license_usage_status": "APPROVED_BY_PO",
+      "academic_review_status": "APPROVED_BY_PO",
+      "approval_status": "APPROVED"
     },
     {
       "document_id": "sys_dsa_05",
@@ -123,14 +123,14 @@
       "covered_golden_problems": [
         "merge-intervals"
       ],
-      "byte_size": 5287,
-      "content_sha256": "b1d1108e5c9e91f21c93e76ab1626940a56f4072d7f79dc639fc939f19802f67",
-      "version": "1.1.0-draft",
+      "byte_size": 5304,
+      "content_sha256": "9fd19765dccc28d9f5eebf883d960603c05553ef84476707b988c0d6fdbf7419",
+      "version": "1.1.0",
       "source_provenance": "Original team-authored Vietnamese DSA knowledge document (no third-party text copied)",
       "authoring_method": "Original authoring with AI drafting assistance; zero Golden solution leakage",
-      "license_usage_status": "PENDING_PO_REVIEW",
-      "academic_review_status": "PENDING_HUMAN_ACADEMIC_REVIEW",
-      "approval_status": "DRAFT — PENDING ACADEMIC AND RIGHTS REVIEW"
+      "license_usage_status": "APPROVED_BY_PO",
+      "academic_review_status": "APPROVED_BY_PO",
+      "approval_status": "APPROVED"
     },
     {
       "document_id": "sys_dsa_06",
@@ -146,14 +146,14 @@
         "binary-tree-inorder-traversal",
         "number-of-islands"
       ],
-      "byte_size": 4737,
-      "content_sha256": "3cfad5baa4541bfcc6f9c9c1adab4b25192edf8c515209a7526a033067c6d7ee",
-      "version": "1.1.0-draft",
+      "byte_size": 4754,
+      "content_sha256": "53c2f9d586759284ae694852a5f6fc76c4f7a94c0bf202464782558efc27f3bc",
+      "version": "1.1.0",
       "source_provenance": "Original team-authored Vietnamese DSA knowledge document (no third-party text copied)",
       "authoring_method": "Original authoring with AI drafting assistance; zero Golden solution leakage",
-      "license_usage_status": "PENDING_PO_REVIEW",
-      "academic_review_status": "PENDING_HUMAN_ACADEMIC_REVIEW",
-      "approval_status": "DRAFT — PENDING ACADEMIC AND RIGHTS REVIEW"
+      "license_usage_status": "APPROVED_BY_PO",
+      "academic_review_status": "APPROVED_BY_PO",
+      "approval_status": "APPROVED"
     },
     {
       "document_id": "sys_dsa_07",
@@ -167,14 +167,14 @@
         "binary-tree-inorder-traversal",
         "number-of-islands"
       ],
-      "byte_size": 5312,
-      "content_sha256": "a4c6bd254cb6fb353e16e591495a04cb646641112227abccc090de6c6c4722e1",
-      "version": "1.1.0-draft",
+      "byte_size": 5333,
+      "content_sha256": "d532de55e67f08942fd9002fdf7cfdd03cf337e013e9ccff51075b409eaefb66",
+      "version": "1.1.0",
       "source_provenance": "Original team-authored Vietnamese DSA knowledge document (no third-party text copied)",
       "authoring_method": "Original authoring with AI drafting assistance; zero Golden solution leakage",
-      "license_usage_status": "PENDING_PO_REVIEW",
-      "academic_review_status": "PENDING_HUMAN_ACADEMIC_REVIEW",
-      "approval_status": "DRAFT — PENDING ACADEMIC AND RIGHTS REVIEW"
+      "license_usage_status": "APPROVED_BY_PO",
+      "academic_review_status": "APPROVED_BY_PO",
+      "approval_status": "APPROVED"
     },
     {
       "document_id": "sys_dsa_08",
@@ -189,14 +189,14 @@
       "covered_golden_problems": [
         "binary-tree-inorder-traversal"
       ],
-      "byte_size": 6224,
-      "content_sha256": "eb2eb80766964d29b8a9e8f45cf92750409ae1b9eb6cae601e71a91e04076c28",
-      "version": "1.1.0-draft",
+      "byte_size": 6252,
+      "content_sha256": "3053c839fdeb66584d79ba8149544f9854ec47775a5b2e7a6fe76562632d870a",
+      "version": "1.1.0",
       "source_provenance": "Original team-authored Vietnamese DSA knowledge document (no third-party text copied)",
       "authoring_method": "Original authoring with AI drafting assistance; zero Golden solution leakage",
-      "license_usage_status": "PENDING_PO_REVIEW",
-      "academic_review_status": "PENDING_HUMAN_ACADEMIC_REVIEW",
-      "approval_status": "DRAFT — PENDING ACADEMIC AND RIGHTS REVIEW"
+      "license_usage_status": "APPROVED_BY_PO",
+      "academic_review_status": "APPROVED_BY_PO",
+      "approval_status": "APPROVED"
     },
     {
       "document_id": "sys_dsa_09",
@@ -211,14 +211,14 @@
       "covered_golden_problems": [
         "number-of-islands"
       ],
-      "byte_size": 5743,
-      "content_sha256": "cda4352475d6dc65747c0cf6dcab36826b1328cfe896fdc8ab928720dce528d1",
-      "version": "1.1.0-draft",
+      "byte_size": 5765,
+      "content_sha256": "8dfc6ca012c9216c66eb57c72675305ef99c772f6e7a9d399d7a99e8e6449a40",
+      "version": "1.1.0",
       "source_provenance": "Original team-authored Vietnamese DSA knowledge document (no third-party text copied)",
       "authoring_method": "Original authoring with AI drafting assistance; zero Golden solution leakage",
-      "license_usage_status": "PENDING_PO_REVIEW",
-      "academic_review_status": "PENDING_HUMAN_ACADEMIC_REVIEW",
-      "approval_status": "DRAFT — PENDING ACADEMIC AND RIGHTS REVIEW"
+      "license_usage_status": "APPROVED_BY_PO",
+      "academic_review_status": "APPROVED_BY_PO",
+      "approval_status": "APPROVED"
     },
     {
       "document_id": "sys_dsa_10",
@@ -233,14 +233,17 @@
         "maximum-subarray",
         "coin-change"
       ],
-      "byte_size": 5838,
-      "content_sha256": "806e95489d60e1a303bbb612a8f61eead38aa416837fb23afbebdde530deed1d",
-      "version": "1.1.0-draft",
+      "byte_size": 5855,
+      "content_sha256": "22fc963ba52429baf46626ebb22eb32253bda4c3951d4b78cdfdb9d051d3c932",
+      "version": "1.1.0",
       "source_provenance": "Original team-authored Vietnamese DSA knowledge document (no third-party text copied)",
       "authoring_method": "Original authoring with AI drafting assistance; zero Golden solution leakage",
-      "license_usage_status": "PENDING_PO_REVIEW",
-      "academic_review_status": "PENDING_HUMAN_ACADEMIC_REVIEW",
-      "approval_status": "DRAFT — PENDING ACADEMIC AND RIGHTS REVIEW"
+      "license_usage_status": "APPROVED_BY_PO",
+      "academic_review_status": "APPROVED_BY_PO",
+      "approval_status": "APPROVED"
     }
-  ]
+  ],
+  "approved_by": "Project Owner",
+  "approval_date": "2026-12-12",
+  "approval_decision": "Official PO approval of KB01-KB10 academic corrections, content, and project usage/distribution rights"
 }

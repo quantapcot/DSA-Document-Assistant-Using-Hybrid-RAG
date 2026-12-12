@@ -126,13 +126,18 @@ class TutorModesResponse(BaseModel):
     judge_integration_status: Literal["provisional_unavailable", "active"] = "provisional_unavailable"
 
 
-def get_mode_registry() -> TutorModesResponse:
-    """Build mode registry dynamically from current runtime configuration (C24)."""
+def get_mode_registry(*, rag_active: bool = False) -> TutorModesResponse:
+    """Build mode registry dynamically from current runtime configuration (C24 & State 6.6.4B)."""
     cap = settings.TUTOR_MAX_COMPLETION_TOKENS
+    active_modes = (
+        ENABLED_TUTOR_MODES | {TutorMode.DSA_KNOWLEDGE}
+        if rag_active
+        else ENABLED_TUTOR_MODES
+    )
     descriptors = [
         TutorModeDescriptor(
             mode=TutorMode.EXPLAIN_CODE,
-            enabled=TutorMode.EXPLAIN_CODE in ENABLED_TUTOR_MODES,
+            enabled=TutorMode.EXPLAIN_CODE in active_modes,
             label_vi="Giải thích mã nguồn",
             description_vi="Giải thích từng khối lệnh, luồng dữ liệu và cách hoạt động của mã nguồn hiện tại.",
             requires_source_code=True,
@@ -144,19 +149,23 @@ def get_mode_registry() -> TutorModesResponse:
         ),
         TutorModeDescriptor(
             mode=TutorMode.CONTEXT_QA,
-            enabled=TutorMode.CONTEXT_QA in ENABLED_TUTOR_MODES,
+            enabled=TutorMode.CONTEXT_QA in active_modes,
             label_vi="Hỏi đáp theo ngữ cảnh",
-            description_vi="Trả lời câu hỏi cụ thể dựa trên đề bài công khai và mã nguồn hiện tại (chưa dùng RAG).",
+            description_vi=(
+                "Trả lời câu hỏi cụ thể dựa trên đề bài công khai, mã nguồn hiện tại và tùy chọn Hybrid RAG."
+                if rag_active
+                else "Trả lời câu hỏi cụ thể dựa trên đề bài công khai và mã nguồn hiện tại (chưa dùng RAG)."
+            ),
             requires_source_code=False,
             requires_user_question=True,
             supports_hint_level=False,
             uses_judge_context=False,
-            uses_rag_knowledge=False,
+            uses_rag_knowledge=rag_active,
             completion_budget=resolve_completion_budget(TutorMode.CONTEXT_QA, max_completion_cap=cap),
         ),
         TutorModeDescriptor(
             mode=TutorMode.DEBUG_ASSISTANCE,
-            enabled=TutorMode.DEBUG_ASSISTANCE in ENABLED_TUTOR_MODES,
+            enabled=TutorMode.DEBUG_ASSISTANCE in active_modes,
             label_vi="Hỗ trợ gỡ lỗi",
             description_vi="Phân tích tĩnh nghi vấn lỗi cú pháp, logic, trường hợp biên, tràn số và lỗi thường gặp Python/C++ (chưa tích hợp Judge).",
             requires_source_code=True,
@@ -168,7 +177,7 @@ def get_mode_registry() -> TutorModesResponse:
         ),
         TutorModeDescriptor(
             mode=TutorMode.CODE_REVIEW,
-            enabled=TutorMode.CODE_REVIEW in ENABLED_TUTOR_MODES,
+            enabled=TutorMode.CODE_REVIEW in active_modes,
             label_vi="Đánh giá mã nguồn",
             description_vi="Đánh giá tổng quan mã nguồn, điểm hợp lý, vấn đề cần lưu ý, nghi vấn lỗi, dòng liên quan và gợi ý cải thiện.",
             requires_source_code=True,
@@ -180,31 +189,35 @@ def get_mode_registry() -> TutorModesResponse:
         ),
         TutorModeDescriptor(
             mode=TutorMode.PROGRESSIVE_HINTS,
-            enabled=TutorMode.PROGRESSIVE_HINTS in ENABLED_TUTOR_MODES,
+            enabled=TutorMode.PROGRESSIVE_HINTS in active_modes,
             label_vi="Gợi ý từng bước",
             description_vi="Gợi ý theo 3 cấp độ (L1 hướng tiếp cận, L2 cấu trúc/bất biến, L3 khung mã giả từng phần) không đưa lời giải hoàn chỉnh.",
             requires_source_code=False,
             requires_user_question=False,
             supports_hint_level=True,
             uses_judge_context=False,
-            uses_rag_knowledge=False,
+            uses_rag_knowledge=rag_active,
             completion_budget=resolve_completion_budget(TutorMode.PROGRESSIVE_HINTS, hint_level=3, max_completion_cap=cap),
         ),
         TutorModeDescriptor(
             mode=TutorMode.ALGORITHM_EXPLANATION,
-            enabled=TutorMode.ALGORITHM_EXPLANATION in ENABLED_TUTOR_MODES,
+            enabled=TutorMode.ALGORITHM_EXPLANATION in active_modes,
             label_vi="Giải thích thuật toán",
-            description_vi="Giải thích nguyên lý thuật toán, điều kiện áp dụng, cấu trúc dữ liệu, bất biến và ví dụ minh họa (chưa dùng RAG).",
+            description_vi=(
+                "Giải thích nguyên lý thuật toán, điều kiện áp dụng, cấu trúc dữ liệu, bất biến và ví dụ minh họa (hỗ trợ Hybrid RAG)."
+                if rag_active
+                else "Giải thích nguyên lý thuật toán, điều kiện áp dụng, cấu trúc dữ liệu, bất biến và ví dụ minh họa (chưa dùng RAG)."
+            ),
             requires_source_code=False,
             requires_user_question=False,
             supports_hint_level=False,
             uses_judge_context=False,
-            uses_rag_knowledge=False,
+            uses_rag_knowledge=rag_active,
             completion_budget=resolve_completion_budget(TutorMode.ALGORITHM_EXPLANATION, max_completion_cap=cap),
         ),
         TutorModeDescriptor(
             mode=TutorMode.COMPLEXITY_ANALYSIS,
-            enabled=TutorMode.COMPLEXITY_ANALYSIS in ENABLED_TUTOR_MODES,
+            enabled=TutorMode.COMPLEXITY_ANALYSIS in active_modes,
             label_vi="Phân tích độ phức tạp",
             description_vi="Phân tích độ phức tạp tiệm cận (Time/Auxiliary Space Complexity) từ mã nguồn tĩnh, không giả lập kết quả runtime Judge.",
             requires_source_code=True,
@@ -216,26 +229,30 @@ def get_mode_registry() -> TutorModesResponse:
         ),
         TutorModeDescriptor(
             mode=TutorMode.OPTIMIZATION_SUGGESTIONS,
-            enabled=TutorMode.OPTIMIZATION_SUGGESTIONS in ENABLED_TUTOR_MODES,
+            enabled=TutorMode.OPTIMIZATION_SUGGESTIONS in active_modes,
             label_vi="Đề xuất tối ưu",
             description_vi="Chỉ ra nút thắt hiệu năng, đề xuất thuật toán/cấu trúc dữ liệu thay thế, đánh đổi Time/Space và rủi ro tính đúng đắn.",
             requires_source_code=True,
             requires_user_question=False,
             supports_hint_level=False,
             uses_judge_context=False,
-            uses_rag_knowledge=False,
+            uses_rag_knowledge=rag_active,
             completion_budget=resolve_completion_budget(TutorMode.OPTIMIZATION_SUGGESTIONS, max_completion_cap=cap),
         ),
         TutorModeDescriptor(
             mode=TutorMode.DSA_KNOWLEDGE,
-            enabled=TutorMode.DSA_KNOWLEDGE in ENABLED_TUTOR_MODES,
+            enabled=TutorMode.DSA_KNOWLEDGE in active_modes,
             label_vi="Kiến thức DSA (Hybrid RAG)",
-            description_vi="Truy xuất lý thuyết DSA có trích dẫn từ tài liệu học tập (chờ State 6.6.4 sau khi hoàn tất 6.8.1).",
+            description_vi=(
+                "Truy xuất lý thuyết DSA có trích dẫn từ kho tri thức hệ thống Hybrid RAG đã được phê duyệt."
+                if rag_active
+                else "Truy xuất lý thuyết DSA có trích dẫn từ tài liệu học tập (chưa kích hoạt Hybrid RAG)."
+            ),
             requires_source_code=False,
             requires_user_question=True,
             supports_hint_level=False,
             uses_judge_context=False,
-            uses_rag_knowledge=False,
+            uses_rag_knowledge=rag_active,
             completion_budget=resolve_completion_budget(TutorMode.DSA_KNOWLEDGE, max_completion_cap=cap),
         ),
     ]
@@ -248,7 +265,7 @@ def get_mode_registry() -> TutorModesResponse:
             max_admission_tokens=settings.TUTOR_MAX_ADMISSION_TOKENS,
             max_completion_tokens=settings.TUTOR_MAX_COMPLETION_TOKENS,
         ),
-        rag_integration_status="not_available",
+        rag_integration_status="active" if rag_active else "not_available",
         judge_integration_status="provisional_unavailable",
     )
 

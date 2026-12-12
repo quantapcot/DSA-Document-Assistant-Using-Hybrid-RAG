@@ -2,8 +2,8 @@
 
 - **Document ID:** `sys_dsa_04`
 - **Topic ID:** `searching`
-- **Version:** `1.1.0-draft`
-- **Review Status:** `DRAFT — PENDING ACADEMIC AND RIGHTS REVIEW`
+- **Version:** `1.1.0`
+- **Review Status:** `APPROVED`
 
 ## 1. Mục tiêu học tập (Learning Objectives)
 - Phân biệt Linear Search và Binary Search cùng điều kiện tiên quyết của từng phương pháp.
@@ -61,4 +61,4 @@ return l
 
 ## 10. Nguồn gốc & Ghi chú bản quyền (Source / Provenance Notes)
 - **Origin:** Tài liệu giáo trình nguyên tác do nhóm dự án DSA-Document-Assistant biên soạn mới cho System DSA Knowledge Base MVP.
-- **License / Usage Status:** `PENDING_PO_REVIEW`.
+- **License / Usage Status:** `APPROVED_BY_PO`.

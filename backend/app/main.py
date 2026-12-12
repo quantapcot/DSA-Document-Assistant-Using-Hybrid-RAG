@@ -14,6 +14,7 @@ from app.auth.config import AuthSettings
 from app.practice.database import practice_lifespan
 from app.retrieval.config import RetrievalConfig, load_retrieval_config as _shared_load_retrieval_config
 from app.retrieval.hybrid_search import RetrievalEngine
+from app.tutor.rag_adapter import build_runtime_tutor_rag_adapter
 from app.orchestration.study_sessions import SessionRegistry
 
 logger = logging.getLogger("app.main")
@@ -61,10 +62,23 @@ async def study_lifespan(app: FastAPI):
     retrieval_config = load_retrieval_config()
 
     app.state.retrieval_config = retrieval_config
+    app.state.tutor_rag_adapter = None
     warmup_task = None
     try:
         app.state.retrieval_engine = RetrievalEngine(config=retrieval_config)
         logger.info("Retrieval Engine singleton initialized successfully.")
+
+        if settings.TUTOR_RAG_ENABLED:
+            try:
+                app.state.tutor_rag_adapter = build_runtime_tutor_rag_adapter(
+                    app.state.retrieval_engine,
+                    manifest_path=settings.TUTOR_SYSTEM_MANIFEST_PATH,
+                    enabled=True,
+                )
+                logger.info("Tutor HybridRAGAdapter activated (approved System KB verified).")
+            except Exception as rag_exc:
+                logger.warning("Tutor HybridRAGAdapter kept disabled (fail-closed): %s", rag_exc)
+                app.state.tutor_rag_adapter = None
 
         # Warmup models ở nền để server mở cổng và trả /ready ngay mà không bị
         # Docker healthcheck timeout khi tải weights lần đầu (~2.7 GB).

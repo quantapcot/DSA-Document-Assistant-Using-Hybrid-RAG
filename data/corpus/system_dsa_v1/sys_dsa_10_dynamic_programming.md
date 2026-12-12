@@ -2,8 +2,8 @@
 
 - **Document ID:** `sys_dsa_10`
 - **Topic ID:** `dynamic-programming`
-- **Version:** `1.1.0-draft`
-- **Review Status:** `DRAFT — PENDING ACADEMIC AND RIGHTS REVIEW`
+- **Version:** `1.1.0`
+- **Review Status:** `APPROVED`
 
 ## 1. Mục tiêu học tập (Learning Objectives)
 - Nhận diện hai tính chất cốt lõi của Quy hoạch động: Optimal Substructure và Overlapping Subproblems.
@@ -59,4 +59,4 @@ return prev1
 
 ## 10. Nguồn gốc & Ghi chú bản quyền (Source / Provenance Notes)
 - **Origin:** Tài liệu giáo trình nguyên tác do nhóm dự án DSA-Document-Assistant biên soạn mới cho System DSA Knowledge Base MVP.
-- **License / Usage Status:** `PENDING_PO_REVIEW`.
+- **License / Usage Status:** `APPROVED_BY_PO`.

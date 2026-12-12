@@ -23,6 +23,7 @@ from app.auth.service import Principal
 from app.core.config import settings
 from app.tutor.llm_gateway import GroqTutorGateway, TutorLLMProvider
 from app.tutor.quota import PostgresTutorRateLimiter, TutorRateLimiterProtocol
+from app.tutor.rag_adapter import HybridRAGAdapter
 from app.tutor.schemas import (
     MAX_HTTP_BODY_BYTES,
     TutorAssistRequest,
@@ -133,8 +134,19 @@ def get_tutor_llm_provider() -> TutorLLMProvider:
     return GroqTutorGateway()
 
 
+def get_tutor_rag_adapter(request: Request) -> HybridRAGAdapter | None:
+    """Return lifecycle HybridRAGAdapter only when TUTOR_RAG_ENABLED is active."""
+    if not settings.TUTOR_RAG_ENABLED:
+        return None
+    adapter = getattr(request.app.state, "tutor_rag_adapter", None)
+    if adapter is None or not getattr(adapter, "feature_enabled", False):
+        return None
+    return adapter
+
+
 TutorRateLimiterDep = Annotated[TutorRateLimiterProtocol, Depends(get_tutor_rate_limiter)]
 TutorLLMProviderDep = Annotated[TutorLLMProvider, Depends(get_tutor_llm_provider)]
+TutorRAGAdapterDep = Annotated[HybridRAGAdapter | None, Depends(get_tutor_rag_adapter)]
 AuthorizedUser = Annotated[Principal, Depends(require_role(Role.USER, Role.ADMIN))]
 
 router = APIRouter(
@@ -153,9 +165,13 @@ router = APIRouter(
     "/modes",
     response_model=TutorModesResponse,
 )
-def list_tutor_modes(_principal: AuthorizedUser) -> TutorModesResponse:
+def list_tutor_modes(
+    _principal: AuthorizedUser,
+    rag_adapter: TutorRAGAdapterDep,
+) -> TutorModesResponse:
     """Return the AI Code Tutor mode registry, input limits, and integration status."""
-    return get_mode_registry()
+    rag_active = rag_adapter is not None and rag_adapter.feature_enabled
+    return get_mode_registry(rag_active=rag_active)
 
 
 @router.post(
@@ -177,13 +193,15 @@ async def assist_with_tutor(
     catalog: Catalog,
     rate_limiter: TutorRateLimiterDep,
     llm_provider: TutorLLMProviderDep,
+    rag_adapter: TutorRAGAdapterDep,
 ) -> TutorAssistResponse:
-    """Run an on-demand AI Code Tutor turn (State 6.6.1: explain_code and context_qa)."""
+    """Run an on-demand AI Code Tutor turn (9/9 modes when TUTOR_RAG_ENABLED is active)."""
     request_id = request.headers.get("X-Request-Id") or f"tutor_{uuid4().hex[:16]}"
     service = TutorService(
         catalog=catalog,
         rate_limiter=rate_limiter,
         llm_provider=llm_provider,
+        rag_adapter=rag_adapter,
         request_timeout_seconds=settings.TUTOR_REQUEST_TIMEOUT,
         max_admission_tokens=settings.TUTOR_MAX_ADMISSION_TOKENS,
         max_completion_tokens=settings.TUTOR_MAX_COMPLETION_TOKENS,

@@ -66,3 +66,11 @@ Do đó, `backend/app/tutor/` giữ nguyên trạng thái State 6.6.3 (`8/9` Tut
 - **C42 / C43:** Xác nhận **`40 / 40` exact ordered chunk-ID sequence equality** trên Q40 (`G4-04 = 0.7129`, `G4-05 = 77.5%`). `HO20 CER@15 = 75.0%` là bằng chứng lịch sử post-freeze trước parity correction (`0` HO20 reruns).
 - **C48:** `state-4-evaluation-closed-v1` annotated tag SHA = `fae16795cd8d2ee055957f52eae158e8a1d19fb4` → peeled commit SHA = `b37e13c59c69d6f42ff48d34e6b389fdbde4060e`.
 - **Regression:** `706 passed, 0 failed, 0 errors` (`9/9` trong `test_state681_rag_alignment.py`).
+
+
+---
+
+## Addendum (`2026-12-12` — Official Closure: State 6.8.1 = `VERIFIED`)
+- Project Owner đã chính thức phê duyệt `KB01–KB10` và quyền sử dụng/phân phối cho `data/corpus/system_dsa_v1/` phiên bản **`1.1.0`** (`approval_status="APPROVED"`, `runtime_activation_allowed=true`).
+- Thực thi `index_approved_system_knowledge_base()` trên Real Qdrant Server `v1.20.3`: **`152` chunks** (`Recursive 512/100`, `E5-small`), `0` stale draft chunks, `8/8` Golden scenarios PASS, restart persistence `152/152` PASS.
+- **Kết luận cuối cùng:** **State 6.8.1 = `VERIFIED`**.

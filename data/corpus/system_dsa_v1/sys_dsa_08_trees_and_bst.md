@@ -2,8 +2,8 @@
 
 - **Document ID:** `sys_dsa_08`
 - **Topic ID:** `trees-bst`
-- **Version:** `1.1.0-draft`
-- **Review Status:** `DRAFT — PENDING ACADEMIC AND RIGHTS REVIEW`
+- **Version:** `1.1.0`
+- **Review Status:** `APPROVED`
 
 ## 1. Mục tiêu học tập (Learning Objectives)
 - Nắm vững các phép duyệt cây nhị phân: Preorder, Inorder, Postorder (đệ quy và dùng Stack) và Level-order (BFS).
@@ -70,4 +70,4 @@ return levels
 
 ## 10. Nguồn gốc & Ghi chú bản quyền (Source / Provenance Notes)
 - **Origin:** Tài liệu giáo trình nguyên tác do nhóm dự án DSA-Document-Assistant biên soạn mới cho System DSA Knowledge Base MVP (đã kiểm tra chéo tính chính xác học thuật về BST và AVL).
-- **License / Usage Status:** `PENDING_PO_REVIEW`.
+- **License / Usage Status:** `APPROVED_BY_PO`.

@@ -2,8 +2,8 @@
 
 - **Document ID:** `sys_dsa_01`
 - **Topic ID:** `algorithm-analysis`
-- **Version:** `1.1.0-draft`
-- **Review Status:** `DRAFT — PENDING ACADEMIC AND RIGHTS REVIEW`
+- **Version:** `1.1.0`
+- **Review Status:** `APPROVED`
 
 ## 1. Mục tiêu học tập (Learning Objectives)
 - Phân biệt ký hiệu tiệm cận Big-O ($O$), Big-Omega ($\Omega$) và Big-Theta ($\Theta$).
@@ -57,4 +57,4 @@ while i < n:
 
 ## 10. Nguồn gốc & Ghi chú bản quyền (Source / Provenance Notes)
 - **Origin:** Tài liệu giáo trình nguyên tác do nhóm dự án DSA-Document-Assistant biên soạn mới cho System DSA Knowledge Base MVP (có hỗ trợ AI soạn thảo, cần kiểm duyệt học thuật và bản quyền bởi Project Owner).
-- **License / Usage Status:** `PENDING_PO_REVIEW` (nội dung nguyên tác, không sao chép tài liệu bên thứ ba).
+- **License / Usage Status:** `APPROVED_BY_PO` (nội dung nguyên tác, không sao chép tài liệu bên thứ ba).

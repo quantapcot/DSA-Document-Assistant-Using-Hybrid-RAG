@@ -364,16 +364,19 @@ def test_gated_dsa_knowledge_success_abstention_and_forged_citation_rejection():
     assert exc_sp.value.status_code == 503 and exc_sp.value.detail["code"] == "tutor_invalid_output"
 
 
-def test_draft_system_dsa_knowledge_base_manifest_integrity_and_governance():
+def test_approved_system_dsa_knowledge_base_manifest_integrity_and_governance():
+    from app.tutor.rag_adapter import validate_approved_system_manifest
+
     manifest_path = SYS_KB_DIR / "manifest.json"
     assert manifest_path.exists()
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest = validate_approved_system_manifest(manifest_path)
 
     assert manifest["corpus_id"] == "system_dsa_v1"
-    assert manifest["corpus_version"] == "1.1.0-draft"
+    assert manifest["corpus_version"] == "1.1.0"
     assert manifest["workspace_id"] == "system_dsa_knowledge"
-    assert manifest["runtime_activation_allowed"] is False
-    assert manifest["approval_status"] == "DRAFT — PENDING ACADEMIC AND RIGHTS REVIEW"
+    assert manifest["runtime_activation_allowed"] is True
+    assert manifest["approval_status"] == "APPROVED"
+    assert manifest["approved_by"] == "Project Owner"
     assert manifest["document_count"] == 10
     assert len(manifest["golden_problems_covered"]) == 8
 
@@ -381,14 +384,14 @@ def test_draft_system_dsa_knowledge_base_manifest_integrity_and_governance():
         doc_path = SYS_KB_DIR / entry["filename"]
         assert doc_path.exists()
         raw = doc_path.read_bytes()
-        assert entry["version"] == "1.1.0-draft"
+        assert entry["version"] == "1.1.0"
         assert entry["byte_size"] == len(raw)
         assert hashlib.sha256(raw).hexdigest() == entry["content_sha256"]
-        assert entry["approval_status"] == "DRAFT — PENDING ACADEMIC AND RIGHTS REVIEW"
-        assert entry["license_usage_status"] == "PENDING_PO_REVIEW"
+        assert entry["approval_status"] == "APPROVED"
+        assert entry["license_usage_status"] == "APPROVED_BY_PO"
         text = raw.decode("utf-8")
-        assert "1.1.0-draft" in text
-        assert "DRAFT — PENDING ACADEMIC AND RIGHTS REVIEW" in text
+        assert "1.1.0" in text
+        assert "APPROVED" in text
         # Verify no Golden full solution function signatures leaked
         assert "def twoSum(" not in text and "def coinChange(" not in text and "def numIslands(" not in text
 
@@ -571,9 +574,27 @@ def test_c46_manifest_guard_rejects_unapproved_draft_missing_and_tampered_manife
     """C46: Unapproved draft manifest, missing manifest, and SHA-256 mismatch fail closed."""
     from app.tutor.rag_adapter import validate_approved_system_manifest
 
-    # 1. Current draft manifest in repo MUST be rejected fail-closed
+    # 1. Unapproved draft manifest MUST be rejected fail-closed
+    draft_doc = tmp_path / "draft.md"
+    draft_doc.write_text("# Draft DSA\n", encoding="utf-8")
+    draft_manifest = {
+        "corpus_id": "system_dsa_v1",
+        "workspace_id": "system_dsa_knowledge",
+        "runtime_activation_allowed": False,
+        "approval_status": "DRAFT — PENDING ACADEMIC AND RIGHTS REVIEW",
+        "documents": [
+            {
+                "document_id": "d0",
+                "filename": "draft.md",
+                "content_sha256": hashlib.sha256(draft_doc.read_bytes()).hexdigest(),
+                "approval_status": "DRAFT — PENDING ACADEMIC AND RIGHTS REVIEW",
+            }
+        ],
+    }
+    draft_path = tmp_path / "draft_manifest.json"
+    draft_path.write_text(json.dumps(draft_manifest), encoding="utf-8")
     with pytest.raises(ValueError, match="not allowed"):
-        validate_approved_system_manifest(SYS_KB_DIR / "manifest.json")
+        validate_approved_system_manifest(draft_path)
 
     # 2. Missing manifest fails closed
     with pytest.raises(ValueError, match="not found"):
@@ -605,3 +626,55 @@ def test_c46_manifest_guard_rejects_unapproved_draft_missing_and_tampered_manife
     doc_file.write_text("# Tampered DSA\n", encoding="utf-8")
     with pytest.raises(ValueError, match="SHA-256 mismatch"):
         validate_approved_system_manifest(m_path)
+
+
+def test_state664b_lifecycle_builder_9_of_9_modes_and_feature_flag_rollback(monkeypatch):
+    """State 6.6.4B: Verify 9/9 modes when TUTOR_RAG_ENABLED=True + populated runtime index,
+    fail-closed when corpus is empty, and clean 8/9 rollback when TUTOR_RAG_ENABLED=False.
+    """
+    from qdrant_client import QdrantClient
+    from app.core.config import settings
+    from app.retrieval.config import RetrievalConfig
+    from app.retrieval.hybrid_search import RetrievalEngine
+    from app.tutor.rag_adapter import build_runtime_tutor_rag_adapter
+    from app.tutor.schemas import get_mode_registry
+
+    # 1. Safe default: TUTOR_RAG_ENABLED=False -> 8/9 modes
+    reg_off = get_mode_registry(rag_active=False)
+    assert reg_off.rag_integration_status == "not_available"
+    assert sum(1 for m in reg_off.modes if m.enabled) == 8
+    assert not any(m.mode == TutorMode.DSA_KNOWLEDGE and m.enabled for m in reg_off.modes)
+
+    # 2. Activated: rag_active=True -> 9/9 modes enabled
+    reg_on = get_mode_registry(rag_active=True)
+    assert reg_on.rag_integration_status == "active"
+    assert sum(1 for m in reg_on.modes if m.enabled) == 9
+    assert any(m.mode == TutorMode.DSA_KNOWLEDGE and m.enabled and m.uses_rag_knowledge for m in reg_on.modes)
+
+    # 3. Fail-closed when TUTOR_RAG_ENABLED=True but Qdrant collection/scope is empty
+    empty_client = QdrantClient(":memory:")
+    cfg = RetrievalConfig(
+        embedding_model="intfloat/multilingual-e5-small",
+        collection="dsa_chunks_v2_e5",
+        qdrant_mode="memory",
+        reranker_model=None,
+    )
+    empty_engine = RetrievalEngine(client=empty_client, config=cfg)
+    with pytest.raises(ValueError, match="does not exist"):
+        build_runtime_tutor_rag_adapter(
+            empty_engine,
+            manifest_path=SYS_KB_DIR / "manifest.json",
+            enabled=True,
+        )
+    empty_client.close()
+
+    # 4. Feature flag disabled returns None even with valid manifest
+    assert (
+        build_runtime_tutor_rag_adapter(
+            empty_engine,
+            manifest_path=SYS_KB_DIR / "manifest.json",
+            enabled=False,
+        )
+        is None
+    )
+    assert hasattr(settings, "TUTOR_RAG_ENABLED")
