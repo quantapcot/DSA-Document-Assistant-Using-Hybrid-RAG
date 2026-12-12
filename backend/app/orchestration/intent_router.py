@@ -130,11 +130,16 @@ def _complexity_request(bare: str) -> tuple[bool, str | None]:
     return requested, facet
 
 
-def match_text(text: str) -> str:
-    # Match accents and layout variants without changing documents or index terms.
+def _fold_keep_underscore(text: str) -> str:
     text = unicodedata.normalize("NFKC", text).casefold().replace("đ", "d").replace("\u00ad", "")
     text = re.sub(r"\ba\*(?!\w)", "a star", text)
-    text = "".join(ch for ch in unicodedata.normalize("NFD", text) if not unicodedata.combining(ch))
+    text = re.sub(r"\bb\+(?!\w)", "b plus", text)
+    return "".join(ch for ch in unicodedata.normalize("NFD", text) if not unicodedata.combining(ch))
+
+
+def match_text(text: str) -> str:
+    # Match accents and layout variants without changing documents or index terms.
+    text = _fold_keep_underscore(text)
     return " ".join(re.findall(r"[^\W_]+", text))
 
 
@@ -232,9 +237,16 @@ def concept_targets(text: str) -> tuple[SearchTarget, ...]:
     targets = {}
     for st in specific_unregistered:
         targets.setdefault(st.name, st)
+    folded_us = _fold_keep_underscore(text)
     for _, _, alias in sorted(selected):
+        # Guard against snake_case code-identifier false positives (e.g. `prim_root` must NEVER match `Prim`).
+        if " " not in alias and not re.search(rf"(?<!\w){re.escape(alias)}(?!\w)", folded_us):
+            continue
         # Guard against Vietnamese diacritic collision: "đó thì" != "đồ thị" (Graph)
         if alias == "do thi" and re.search(r"\bđó\s+thì\b", text, re.I) and not re.search(r"\bđồ\s*thị\b|\bgraphs?\b", text, re.I):
+            continue
+        # Guard short ambiguous acronyms when lowercase in non-DSA prose
+        if alias in {"dsu", "scc", "lca"} and not re.search(rf"(?<!\w){alias.upper()}(?!\w)", text):
             continue
         canonical = _ALIAS_BY_TERM[alias][0]
         if canonical in shadowed_generics:

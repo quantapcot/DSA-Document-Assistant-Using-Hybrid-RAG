@@ -15,7 +15,14 @@ from .abstention import EMPTY_WORKSPACE_RESPONSE
 from .llm_client import ERROR_MESSAGES, LLMError
 from .rag_engine import generate_study_json, grounded_fields
 from .study_output import normalize_row, reject, rows, supports_quote, validate_row
-from .study_planner import build_curriculum, curriculum_dependencies, order_topics, roadmap_batches
+from .study_planner import (
+    _canonical_topic_key,
+    build_curriculum,
+    curriculum_dependencies,
+    explicit_goal_subtopics,
+    order_topics,
+    roadmap_batches,
+)
 
 logger = logging.getLogger(__name__)
 _RECOVERABLE = {"truncated_json", "invalid_json"}
@@ -163,7 +170,7 @@ def generate_roadmap(topic, evidence, *, has_documents=False):
     graph = curriculum_dependencies(catalog, passages)
     ordered = order_topics(catalog, graph)
     contents, batches, error_code = {}, 0, None
-    for batch in roadmap_batches(ordered, passages):
+    for batch in roadmap_batches(ordered, passages, graph=graph, topic=topic):
         batches += 1
         raw, draft_error = _draft_batch(topic, batch, passages)
         drafts = _valid_drafts(raw, batch, passages)
@@ -196,20 +203,43 @@ def generate_roadmap(topic, evidence, *, has_documents=False):
                                  **draft.model_dump(exclude={"topic_id"})))
         completed.add(entry.id)
 
+    covered_keys = {_canonical_topic_key(item.title) for item in items}
+    dedup_skipped: list[str] = []
+    seen_skipped_keys: set[str] = set()
+    for title in skipped:
+        k = _canonical_topic_key(title)
+        if k in covered_keys or k in seen_skipped_keys:
+            continue
+        seen_skipped_keys.add(k)
+        dedup_skipped.append(title)
+
+    missing_goal_subtopics: list[str] = []
+    for req in explicit_goal_subtopics(topic):
+        k = _canonical_topic_key(req)
+        if k not in covered_keys:
+            missing_goal_subtopics.append(req)
+            if k not in seen_skipped_keys:
+                seen_skipped_keys.add(k)
+                dedup_skipped.append(req)
+
     logger.info("roadmap stage=final batches=%d accepted=%d topics=%d elapsed_ms=%.1f", batches, len(items),
                 len(catalog), (monotonic() - started) * 1000)
     if not items:
         code = error_code or "invalid_output"
         return RoadmapResponse(query=topic, answer=ERROR_MESSAGES[code], confidence_score=0.0,
-                               generation_mode="unavailable", generation_error=code, uncovered_topics=skipped)
+                               generation_mode="unavailable", generation_error=code, uncovered_topics=dedup_skipped)
     warnings = []
+    if missing_goal_subtopics:
+        warnings.append(
+            f"Thiếu bằng chứng xác minh cho một số chủ đề cốt lõi trong mục tiêu: {', '.join(missing_goal_subtopics)}."
+        )
     if missing_prerequisites:
         warnings.append("Một số kiến thức tiên quyết chưa được xác minh; xem các mục chưa được bao phủ.")
-    if skipped:
+    if dedup_skipped:
         warnings.append("Một số mục chưa có nội dung được xác minh hoặc vượt giới hạn nguồn.")
     if error_code:
         warnings.append(ERROR_MESSAGES[error_code])
     labels = [label for item in items for label in item.sources]
     fields = grounded_fields(topic, f"Lộ trình ôn tập: {topic}", passages, "hybrid_rerank", "llm", labels)
-    return RoadmapResponse(**fields, items=items, uncovered_topics=skipped, warnings=warnings,
+    return RoadmapResponse(**fields, items=items, uncovered_topics=dedup_skipped, warnings=warnings,
                            generation_error=error_code)
