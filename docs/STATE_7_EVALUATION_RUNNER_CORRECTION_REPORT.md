@@ -59,4 +59,14 @@
   - C70 E2E runner `_call_groq` hard-block.
 - **44-Case Waves 1–4 Dry-Run Smoke (`--wave all_including_wave4`):**
   - `mode="dry_run"`, `live_llm_calls=0`, `newly_processed=44`, `total_completed=44`, `api_attempts=94`, `cumulative_estimated_tokens=285,600`, `cumulative_reserved_tokens=285,600`, `cumulative_reported_tokens=0`, `quota_stopped=False`.
-- **Full Backend Offline Regression:** **764 / 764 PASS** (60.18s, `0` failures, `0` live LLM calls).
+- **Full Backend Offline Regression:** **768 / 768 PASS** (`0` failures, `0` live LLM calls).
+
+---
+
+## 3. Final Preflight Hardening (`runner_schema_version=state7_eval_v3`)
+
+1. **Per-Case Review-Before-Checkpoint Atomicity:** `_persist_review_export()` executes atomically (`os.replace`) **before** `_persist_checkpoint()` after every single completed case, and resume fails closed with `CheckpointIntegrityError` if any `completed_id` lacks a persisted review record (`raw_output`).
+2. **Mid-Case `BudgetError` & Exception Accounting Preservation:** `_account_aborted_case()` extracts spent calls/tokens from `guard.last_metrics` (or `guard.case_calls_used`/`guard.case_reserved_tokens`) on any mid-case `BudgetError` or unhandled exception, persists them to `audit_trace_<mode>.jsonl` and `checkpoint_<mode>.json`, and deducts them from remaining budget on resume.
+3. **Fail-Closed Candidate Identity (`CandidateIdentityError`):** `compute_candidate_fingerprint()` fails closed if Git `HEAD` (40-hex), `configs/retrieval.mvp.yaml`, `heldout_20_v2.jsonl`, `option_b_manifest.json`, `evaluation/state7/ground_truth/ground_truth_manifest.json` (`state7_v2`), or `data/corpus/system_dsa_v1/manifest.json` (`1.1.0`) cannot be verified.
+4. **Wave 4 Scope & Tutor Provider Path Verification:** Wave 4 is explicitly labeled `service_level_non_judge_not_full_http_api` (distinct from full FastAPI HTTP/JWT/PG16 rate-limiter acceptance in State 6.6.6/6.9). Verified `TutorService.assist` → `GroqTutorGateway` → `llm_client.generate_answer` obeys `EvalCallBudgetGuard` and reports exact token usage (`16/16` tests PASS, incl. `PublicTestcase`, `rate_limiter.check`, and `catalog.get_problem_by_id_and_version` contract fixes).
+5. **Verified Local Groq Quota Config (`--preflight`, `0` live calls):** `groq_model=openai/gpt-oss-120b`, `groq_api_key_configured=true`, `RPM=30`, `TPM=8,000`, `RPD=1,000`, `TPD=200,000`, `corpus_collection=dsa_chunks_v2_e5`.

@@ -42,6 +42,8 @@ if str(REPO_ROOT / "backend") not in sys.path:
 HO20_PATH = REPO_ROOT / "evaluation" / "state4" / "datasets" / "heldout_20_v2.jsonl"
 OPTION_B_MANIFEST_PATH = REPO_ROOT / "evaluation" / "state4" / "option_b_manifest.json"
 RETRIEVAL_CFG_PATH = REPO_ROOT / "configs" / "retrieval.mvp.yaml"
+GROUND_TRUTH_MANIFEST_PATH = REPO_ROOT / "evaluation" / "state7" / "ground_truth" / "ground_truth_manifest.json"
+SYSTEM_KB_MANIFEST_PATH = REPO_ROOT / "data" / "corpus" / "system_dsa_v1" / "manifest.json"
 
 AUTHORITATIVE_WAVES = ("wave1_chat", "wave2_quiz", "wave3_roadmap")
 ALL_WAVE_KEYS = ("wave1_chat", "wave2_quiz", "wave3_roadmap", "wave4_tutor_non_judge")
@@ -181,6 +183,14 @@ class FingerprintMismatchError(RuntimeError):
     """Raised when resuming a checkpoint whose candidate fingerprint or mode does not match."""
 
 
+class CandidateIdentityError(RuntimeError):
+    """Raised (fail-closed) when candidate Git HEAD, manifests, or runtime identity cannot be verified."""
+
+
+class CheckpointIntegrityError(RuntimeError):
+    """Raised when checkpoint completed_ids and persisted human review records are inconsistent."""
+
+
 class LiveApprovalRequiredError(RuntimeError):
     """Raised when live execution is requested without explicit multi-factor approval."""
 
@@ -202,6 +212,9 @@ class EvalCallBudgetGuard:
         self.calls_used = int(initial_calls)
         self.reserved_tokens = int(initial_reserved_tokens)
         self.reported_tokens = int(initial_reported_tokens)
+        self.case_calls_used = 0
+        self.case_reserved_tokens = 0
+        self.last_metrics: Any = None
         self.tripped = False
         self.trip_reason: str | None = None
 
@@ -221,6 +234,8 @@ class EvalCallBudgetGuard:
             raise BudgetError("quota_exceeded")
         self.calls_used += 1
         self.reserved_tokens += int(next_call_reservation)
+        self.case_calls_used += 1
+        self.case_reserved_tokens += int(next_call_reservation)
 
 
 def _sha256_file(path: Path) -> str:
@@ -241,23 +256,111 @@ def compute_candidate_fingerprint(
     ho20_path: Path = HO20_PATH,
     manifest_path: Path = OPTION_B_MANIFEST_PATH,
     retrieval_cfg_path: Path = RETRIEVAL_CFG_PATH,
-) -> dict[str, str]:
-    """Compute immutable candidate fingerprint from Git HEAD, config, models, and dataset hashes."""
+    ground_truth_manifest_path: Path = GROUND_TRUTH_MANIFEST_PATH,
+    system_kb_manifest_path: Path = SYSTEM_KB_MANIFEST_PATH,
+) -> dict[str, Any]:
+    """Compute fail-closed candidate fingerprint from Git HEAD, config, models, GT, KB, and dataset hashes."""
+    from app.core.config import settings
+    from app.retrieval.config import RetrievalConfig
+
     try:
         head = subprocess.check_output(
             ["git", "rev-parse", "HEAD"], cwd=str(REPO_ROOT), text=True
         ).strip()
-    except Exception:
-        head = "unknown"
+    except Exception as exc:
+        raise CandidateIdentityError(f"Cannot verify candidate git HEAD: {type(exc).__name__}") from None
+    if len(head) != 40 or any(ch not in "0123456789abcdef" for ch in head.lower()):
+        raise CandidateIdentityError(f"Invalid candidate git HEAD SHA: {head!r}")
+
+    try:
+        retrieval_cfg = RetrievalConfig.from_yaml(retrieval_cfg_path)
+    except Exception as exc:
+        raise CandidateIdentityError(f"Cannot load retrieval config {retrieval_cfg_path}: {type(exc).__name__}") from None
+
+    try:
+        gt_manifest = json.loads(ground_truth_manifest_path.read_text(encoding="utf-8"))
+        gt_version = str(gt_manifest["ground_truth_version"])
+    except Exception as exc:
+        raise CandidateIdentityError(
+            f"Cannot verify Ground Truth manifest {ground_truth_manifest_path}: {type(exc).__name__}"
+        ) from None
+
+    try:
+        kb_manifest = json.loads(system_kb_manifest_path.read_text(encoding="utf-8"))
+        kb_version = str(kb_manifest["corpus_version"])
+    except Exception as exc:
+        raise CandidateIdentityError(
+            f"Cannot verify System KB manifest {system_kb_manifest_path}: {type(exc).__name__}"
+        ) from None
+
+    try:
+        retrieval_cfg_sha = _sha256_file(retrieval_cfg_path)[:16]
+        ho20_sha = _sha256_file(ho20_path)[:16]
+        option_b_sha = _sha256_file(manifest_path)[:16]
+        gt_sha = _sha256_file(ground_truth_manifest_path)[:16]
+        kb_sha = _sha256_file(system_kb_manifest_path)[:16]
+    except FileNotFoundError as exc:
+        raise CandidateIdentityError(str(exc)) from None
+
     return {
         "git_head": head,
-        "retrieval_config_sha256": _sha256_file(retrieval_cfg_path)[:16],
-        "ho20_dataset_sha256": _sha256_file(ho20_path)[:16],
-        "option_b_manifest_sha256": _sha256_file(manifest_path)[:16],
+        "retrieval_config_sha256": retrieval_cfg_sha,
+        "corpus_collection": str(getattr(retrieval_cfg, "collection", "unknown")),
+        "ho20_dataset_sha256": ho20_sha,
+        "option_b_manifest_sha256": option_b_sha,
+        "ground_truth_version": gt_version,
+        "ground_truth_manifest_sha256": gt_sha,
+        "system_kb_version": kb_version,
+        "system_kb_manifest_sha256": kb_sha,
+        "groq_model": str(settings.GROQ_MODEL),
+        "tutor_rag_enabled": bool(settings.TUTOR_RAG_ENABLED),
+        "tutor_max_admission_tokens": int(settings.TUTOR_MAX_ADMISSION_TOKENS),
         "chunking": "recursive_512_100",
-        "embedding_model": "intfloat/multilingual-e5-small",
-        "reranker_model": "BAAI/bge-reranker-v2-m3",
-        "runner_schema_version": "state7_eval_v2",
+        "embedding_model": str(getattr(retrieval_cfg, "embedding_model", "intfloat/multilingual-e5-small")),
+        "reranker_model": str(getattr(retrieval_cfg, "reranker_model", "BAAI/bge-reranker-v2-m3")),
+        "runner_schema_version": "state7_eval_v3",
+    }
+
+
+def collect_preflight_status(
+    *,
+    ho20_path: Path = HO20_PATH,
+    manifest_path: Path = OPTION_B_MANIFEST_PATH,
+    retrieval_cfg_path: Path = RETRIEVAL_CFG_PATH,
+    ground_truth_manifest_path: Path = GROUND_TRUTH_MANIFEST_PATH,
+    system_kb_manifest_path: Path = SYSTEM_KB_MANIFEST_PATH,
+) -> dict[str, Any]:
+    """Read-only zero-network preflight check of candidate identity, datasets, and Groq quota config."""
+    from app.core.config import settings
+
+    fingerprint = compute_candidate_fingerprint(
+        ho20_path=ho20_path,
+        manifest_path=manifest_path,
+        retrieval_cfg_path=retrieval_cfg_path,
+        ground_truth_manifest_path=ground_truth_manifest_path,
+        system_kb_manifest_path=system_kb_manifest_path,
+    )
+    key = settings.GROQ_API_KEY
+    key_configured = bool(key and key.get_secret_value().strip())
+    return {
+        "live_llm_calls": 0,
+        "candidate_identity_verified": True,
+        "fingerprint": fingerprint,
+        "wave_counts": {
+            w: len(load_authoritative_wave_items(w, ho20_path=ho20_path, manifest_path=manifest_path))
+            for w in ALL_WAVE_KEYS
+        },
+        "effective_groq_quota_config": {
+            "groq_api_key_configured": key_configured,
+            "groq_model": str(settings.GROQ_MODEL),
+            "groq_requests_per_minute": int(settings.GROQ_REQUESTS_PER_MINUTE),
+            "groq_tokens_per_minute": int(settings.GROQ_TOKENS_PER_MINUTE),
+            "groq_requests_per_day": int(settings.GROQ_REQUESTS_PER_DAY),
+            "groq_tokens_per_day": int(settings.GROQ_TOKENS_PER_DAY),
+            "groq_allow_unconfigured_quota": bool(settings.GROQ_ALLOW_UNCONFIGURED_QUOTA),
+        },
+        "wave4_evaluation_scope": "service_level_non_judge_not_full_http_api",
+        "wave4_tutor_judge_status": "BLOCKED_PENDING_STATE_6_5",
     }
 
 
@@ -511,6 +614,8 @@ class ProductionParityRuntimeExecutor:
         from app.generation.llm_client import eval_provider_budget_guard
 
         metrics = StudyMetrics(audit_enabled=True, request_id=f"eval_{item['item_id']}")
+        if budget_guard is not None:
+            budget_guard.last_metrics = metrics
         m_token = study_metrics.set(metrics)
         g_token = eval_provider_budget_guard.set(
             budget_guard.before_provider_call if budget_guard is not None else None
@@ -528,7 +633,7 @@ class ProductionParityRuntimeExecutor:
                 parity_mode = "production_inventory_for_roadmap+generate_roadmap"
             elif wave == "wave4_tutor_non_judge":
                 raw_output, gen_mode, gen_error = self._run_tutor_non_judge(item)
-                parity_mode = "production_tutor_service_assist_non_judge"
+                parity_mode = "service_level_tutor_assist_non_judge"
             else:
                 raise ValueError(f"Unsupported wave: {wave}")
         finally:
@@ -608,7 +713,7 @@ class ProductionParityRuntimeExecutor:
         return resp.model_dump(mode="json"), (resp.generation_mode or "llm"), resp.generation_error
 
     def _run_tutor_non_judge(self, item: dict[str, Any]) -> tuple[dict[str, Any], str, str | None]:
-        from app.practice.schemas import ProblemDetail, ProblemTopic, PublicExample, StarterCode
+        from app.practice.schemas import ProblemDetail, ProblemTopic, PublicTestcase, StarterCode
         from app.tutor.llm_gateway import GroqTutorGateway
         from app.tutor.rag_adapter import build_runtime_tutor_rag_adapter
         from app.tutor.schemas import TutorAssistRequest, TutorMode
@@ -631,7 +736,7 @@ class ProductionParityRuntimeExecutor:
             cpu_limit_ms=1000,
             memory_limit_kib=262144,
             topics=[ProblemTopic(slug="hashing", label="Bảng băm")],
-            examples=[PublicExample(position=1, stdin="4 9\n2 7 11 15\n", expected_stdout="0 1\n", explanation_md=None)],
+            examples=[PublicTestcase(position=1, stdin="4 9\n2 7 11 15\n", expected_stdout="0 1\n", explanation_md=None)],
             languages=[
                 StarterCode(language="cpp17", source_code="int main() { return 0; }\n"),
                 StarterCode(language="python3", source_code="def solve():\n    pass\n"),
@@ -639,11 +744,11 @@ class ProductionParityRuntimeExecutor:
         )
 
         class _StaticEvalCatalog:
-            def get_problem_by_version(self, problem_id: UUID, problem_version_id: UUID) -> ProblemDetail | None:
+            def get_problem_by_id_and_version(self, problem_id: UUID, problem_version_id: UUID) -> ProblemDetail | None:
                 return synthetic_problem if (problem_id == prob_id and problem_version_id == ver_id) else None
 
         class _AllowEvalRateLimiter:
-            def check_and_consume(self, user_id: UUID) -> None:
+            def check(self, user_id: UUID) -> None:
                 return None
 
         rag_adapter = build_runtime_tutor_rag_adapter(self._get_engine())
@@ -769,9 +874,31 @@ def run_waves(
             if row.get("item_id"):
                 review_by_id[str(row["item_id"])] = row
 
+    # Fail closed if checkpoint claims an item is completed but its persisted raw_output/review record is missing
+    missing_reviews = sorted(cid for cid in completed_ids if cid not in review_by_id)
+    if missing_reviews:
+        raise CheckpointIntegrityError(
+            f"Checkpoint {ckpt_path.name} marks items completed without persisted review records: {missing_reviews}"
+        )
+
     quota_stopped = False
     stop_reason: str | None = None
     newly_processed = 0
+
+    def _persist_review_export() -> None:
+        _atomic_write_json(
+            review_path,
+            {
+                "generated_at": datetime.now(timezone.utc).isoformat(),
+                "mode": mode,
+                "fingerprint": fingerprint,
+                "wave4_evaluation_scope": "service_level_non_judge_not_full_http_api",
+                "wave4_tutor_non_judge_status": "READY_ON_INTEGRATION_BRANCH",
+                "wave4_tutor_judge_status": "BLOCKED_PENDING_STATE_6_5",
+                "total_items": len(review_by_id),
+                "items": [review_by_id[k] for k in sorted(review_by_id.keys())],
+            },
+        )
 
     def _persist_checkpoint() -> None:
         _atomic_write_json(
@@ -789,10 +916,72 @@ def run_waves(
                 "live_llm_calls": live_llm_calls,
                 "quota_stopped": quota_stopped,
                 "stop_reason": stop_reason,
+                "wave4_evaluation_scope": "service_level_non_judge_not_full_http_api",
                 "wave4_tutor_non_judge_status": "READY_ON_INTEGRATION_BRANCH",
                 "wave4_tutor_judge_status": "BLOCKED_PENDING_STATE_6_5",
             },
         )
+
+    def _account_aborted_case(wave_key: str, item_id: str, guard: EvalCallBudgetGuard, reason: str) -> None:
+        """Preserve ALL provider calls/tokens already spent before BudgetError or mid-case exception."""
+        nonlocal api_attempts, retry_attempts, cumulative_reserved_tokens
+        nonlocal cumulative_reported_tokens, unreported_usage_calls, live_llm_calls
+
+        if guard.last_metrics is not None:
+            acc = aggregate_metrics_usage(guard.last_metrics, is_live=not dry_run)
+            p_att = int(acc["provider_attempts"])
+            p_ret = int(acc["retry_attempts"])
+            p_res = int(acc["reserved_total_tokens"])
+            p_rep = acc["reported_total_tokens"]
+            p_unrep = int(acc["unreported_usage_calls"])
+            p_live = int(acc["live_llm_calls"])
+            p_recs = acc["provider_call_records"]
+            p_status = acc["usage_status"]
+        else:
+            p_att = int(guard.case_calls_used)
+            p_ret = 0
+            p_res = int(guard.case_reserved_tokens)
+            p_rep = None
+            p_unrep = p_att if (not dry_run and p_att > 0) else 0
+            p_live = p_att if not dry_run else 0
+            p_recs = []
+            p_status = "mocked_not_live" if dry_run else ("unknown" if p_att > 0 else "no_provider_calls")
+
+        api_attempts += p_att
+        retry_attempts += p_ret
+        cumulative_reserved_tokens += p_res
+        if isinstance(p_rep, int):
+            cumulative_reported_tokens += p_rep
+        unreported_usage_calls += p_unrep
+        live_llm_calls += p_live
+
+        trace_fp.write(
+            json.dumps(
+                {
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                    "mode": mode,
+                    "wave": wave_key,
+                    "item_id": item_id,
+                    "aborted_mid_case": True,
+                    "abort_reason": reason,
+                    "provider_attempts": p_att,
+                    "retry_attempts": p_ret,
+                    "reserved_total_tokens": p_res,
+                    "reported_total_tokens": p_rep,
+                    "usage_status": p_status,
+                    "unreported_usage_calls": p_unrep,
+                    "cumulative_api_attempts": api_attempts,
+                    "cumulative_reserved_tokens": cumulative_reserved_tokens,
+                    "cumulative_reported_tokens": cumulative_reported_tokens,
+                    "live_llm_calls": p_live,
+                    "provider_call_records": p_recs,
+                },
+                ensure_ascii=False,
+            )
+            + "\n"
+        )
+        trace_fp.flush()
+        _persist_checkpoint()
 
     with trace_path.open("a", encoding="utf-8") as trace_fp:
         for wave_key in waves:
@@ -825,7 +1014,12 @@ def run_waves(
                 except BudgetError as exc:
                     quota_stopped = True
                     stop_reason = guard.trip_reason or f"provider_budget:{exc.code}"
+                    _account_aborted_case(wave_key, item_id, guard, stop_reason)
                     break
+                except Exception as exc:
+                    # Preserve ALL spent provider calls/tokens in checkpoint & trace before re-raising
+                    _account_aborted_case(wave_key, item_id, guard, f"unhandled_exception:{type(exc).__name__}")
+                    raise
 
                 p_attempts = int(res.get("provider_attempts", 0))
                 p_retries = int(res.get("retry_attempts", 0))
@@ -900,6 +1094,7 @@ def run_waves(
                     "query": item.get("query") or item.get("user_question"),
                     "gates": item["gates"],
                     "mode": mode,
+                    "pipeline_parity_mode": res.get("pipeline_parity_mode"),
                     "generation_mode": res.get("generation_mode"),
                     "generation_error": res.get("generation_error"),
                     "usage_status": p_usage_status,
@@ -911,6 +1106,8 @@ def run_waves(
                     "verification_traces": res.get("verification_traces", []),
                     "human_verdict": "MOCKED_NOT_LIVE" if dry_run else "PENDING",
                 }
+                # Persist review export FIRST, then checkpoint completed_ids, so raw_output is never lost on crash!
+                _persist_review_export()
                 completed_ids.add(item_id)
                 _persist_checkpoint()
 
@@ -922,19 +1119,8 @@ def run_waves(
             if quota_stopped:
                 break
 
+    _persist_review_export()
     _persist_checkpoint()
-    _atomic_write_json(
-        review_path,
-        {
-            "generated_at": datetime.now(timezone.utc).isoformat(),
-            "mode": mode,
-            "fingerprint": fingerprint,
-            "wave4_tutor_non_judge_status": "READY_ON_INTEGRATION_BRANCH",
-            "wave4_tutor_judge_status": "BLOCKED_PENDING_STATE_6_5",
-            "total_items": len(review_by_id),
-            "items": [review_by_id[k] for k in sorted(review_by_id.keys())],
-        },
-    )
 
     return {
         "mode": mode,
@@ -973,7 +1159,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--approval-token", default=None)
     parser.add_argument("--max-calls", type=int, default=120)
     parser.add_argument("--max-tokens", type=int, default=300_000)
+    parser.add_argument("--preflight", action="store_true", default=False, help="Verify candidate identity & Groq quota config (0 live calls)")
     args = parser.parse_args(argv)
+
+    if args.preflight:
+        print(json.dumps(collect_preflight_status(), indent=2, ensure_ascii=False))
+        return 0
 
     if args.wave == "all":
         selected = list(AUTHORITATIVE_WAVES)

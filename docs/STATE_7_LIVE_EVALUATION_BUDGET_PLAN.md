@@ -2,8 +2,9 @@
 
 - **Date:** 2026-12-13 (UTC+7)
 - **Branch:** `integration/state-6-final`
-- **Runner:** [run_live_eval_waves.py](file:///d:/DSA-Document-Assistant-Using-Hybrid-RAG/scripts/run_live_eval_waves.py) (`runner_schema_version=state7_eval_v2`)
-- **Execution Status:** **`READY — AWAITING PROJECT OWNER BUDGET APPROVAL`** (`0` live LLM calls executed)
+- **Runner:** [run_live_eval_waves.py](file:///d:/DSA-Document-Assistant-Using-Hybrid-RAG/scripts/run_live_eval_waves.py) (`runner_schema_version=state7_eval_v3`)
+- **Verified Local Groq Config (`--preflight`, `0` live calls):** `openai/gpt-oss-120b`, `RPM=30`, `TPM=8,000`, `RPD=1,000`, `TPD=200,000` (`groq_api_key_configured=true`)
+- **Execution Status:** **`PROPOSED CAPS — AWAITING PROJECT OWNER BUDGET APPROVAL`** (`0` live LLM calls executed; NOT yet PO-approved)
 - **Hard Governance Rules:**
   - ZERO HO20 tuning.
   - ZERO self-issued approval tokens.
@@ -20,7 +21,7 @@
 | **Wave 2 (P2)** | **Quiz Matrix** (`option_b_manifest.json -> frozen_task5_quiz_matrix`) | **10** (`QZ_01..QZ_08` + `2` probes) | `45–55` | **`70`** | `~140,000` | **`180,000`** | `G4-12` Clean Complete Sets `>= 6/8`; `G4-13` Joint Content/Grounding `>= 32/40`; `QZ_08` probe |
 | **Wave 3 (P3)** | **Roadmap Frozen** (`option_b_manifest.json -> frozen_task6_legacy_roadmap_subset`) | **2** (`RM_02=Tree`, `RM_03=Graph`) | `12–16` | **`22`** | `~36,000` | **`50,000`** | `100%` mandatory KU coverage, valid pedagogical DAG, `100%` verbatim quotes *(Note: `RM_04`/`RM_05` excluded as non-authoritative diagnostic probes)* |
 | **Subtotal Waves 1–3** | **Authoritative State 4/6.8 Live Gates** | **32 runs** | **`77–91` calls** | **`118` calls** | **`~240,000` tok** | **`315,000` tok** | Run sequentially per wave with separate atomic checkpoints & daily Groq TPD pacing |
-| **Wave 4 (P4)** | **AI Code Tutor — Non-Judge Scope** (`9/9` enabled modes, `submission_id=None`) | **12** (`TUT_01..TUT_12`) | `12` | **`16`** | `~45,600` | **`55,000`** | Schema/provenance `100%`, anti-spoiler L1–L3, Required-RAG grounding & abstention, zero Judge fabrication |
+| **Wave 4 (P4)** | **AI Code Tutor — Service-Level Non-Judge Scope** (`9/9` enabled modes, `submission_id=None`; distinct from full HTTP API acceptance) | **12** (`TUT_01..TUT_12`) | `12` | **`16`** | `~45,600` | **`55,000`** | Schema/provenance `100%`, anti-spoiler L1–L3, Required-RAG grounding & abstention (requires `TUTOR_RAG_ENABLED=true` + Qdrant System KB `1.1.0`), zero Judge fabrication |
 | **Wave 4 (Judge)** | **AI Code Tutor — Judge Scope (`6.6.2B` / `6.6.6` Judge)** | `0` | `0` | `0` | `0` | `0` | **`BLOCKED_PENDING_STATE_6_5`** |
 | **GRAND TOTAL (Waves 1–4 Non-Judge)** | **Full State 7 Pre-Judge Live Scope** | **44 runs** | **`89–103` calls** | **`134` calls** | **`~285,600` tok** | **`370,000` tok** | **Split across 2 UTC days if Groq TPD cap is `200,000` tok/day** |
 
