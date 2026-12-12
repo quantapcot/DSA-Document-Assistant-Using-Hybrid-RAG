@@ -11,6 +11,7 @@ from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 
 from app.core.config import settings
+from app.learning.workspaces import ACCOUNT_CORPUS, account_upload_dir
 from app.orchestration.concept_inventory import invalidate_concept_cache
 from app.orchestration.ingestion_flow import InvalidDocumentError, process_and_index_document, upload_document_id
 from app.orchestration.study_sessions import SESSION_CORPUS, resolve_scope
@@ -132,7 +133,11 @@ def _save_and_index(content, filename, suffix, client, config, corpus_id, worksp
     with scope_mutation_lock(config.collection, corpus_id, workspace_id):
         if registry is not None:
             registry.ensure_active(workspace_id)
-        root = registry.directory(workspace_id) / "uploads" if registry is not None else resolve_upload_dir()
+            root = registry.directory(workspace_id) / "uploads"
+        elif corpus_id == ACCOUNT_CORPUS:
+            root = account_upload_dir(Path(settings.SESSION_RUNTIME_DIR), workspace_id)
+        else:
+            root = resolve_upload_dir()
         path = _upload_path(root, corpus_id, workspace_id, document_id, revision, suffix)
         previous = _prior_uploads(client, config, corpus_id, workspace_id, filename, document_id)
         duplicate_content = any(

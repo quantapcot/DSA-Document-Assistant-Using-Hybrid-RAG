@@ -26,7 +26,7 @@ def install_auth(app: FastAPI, settings: AuthSettings) -> None:
         allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
         allow_headers=[
             "Authorization", "Content-Type", "X-CSRF-Protection",
-            "X-Study-Session-Token", "X-Workspace-Id", "X-Corpus-Id",
+            "X-Study-Session-Token", "X-Workspace-Id", "X-Corpus-Id", "X-Workspace-Scope",
         ],
         expose_headers=["Retry-After"],
     )

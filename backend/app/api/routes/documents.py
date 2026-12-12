@@ -20,6 +20,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 
 from app.api.routes.upload import get_upload_backend, physical_upload, resolve_upload_dir, validate_mutable_scope
 from app.core.config import settings
+from app.learning.workspaces import ACCOUNT_CORPUS, account_upload_dir
 from app.orchestration.concept_inventory import invalidate_concept_cache
 from app.orchestration.debug_chunks import remove_debug_document
 from app.orchestration.study_sessions import SESSION_CORPUS, resolve_scope
@@ -300,6 +301,8 @@ def delete_document(
             registry.ensure_active(workspace_id)
             root = registry.directory(workspace_id) / "uploads"
             runtime_root = registry.root
+        elif corpus_id == ACCOUNT_CORPUS:
+            root = account_upload_dir(runtime_root, workspace_id)
         points = []
         if client.collection_exists(config.collection):
             points, _ = client.scroll(
