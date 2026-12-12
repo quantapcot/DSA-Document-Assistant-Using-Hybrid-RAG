@@ -328,3 +328,12 @@ Kiểm tra trực tiếp mã nguồn trên `main` (`df9cb3c33f`):
 - **Rollback strategy:** Không merge nhánh State 6.6 nếu chưa đạt đủ tiêu chí nghiệm thu.
 - **Risks:** Hạn mức Groq 8,000 TPM khi chạy liên tiếp 12–18 ca live → giãn cách bằng `provider_budget` pacing.
 - **Estimated LLM calls:** `12–18` calls (~`45,000–65,000` tokens, cần phê duyệt ngân sách riêng trước khi chạy).
+
+
+---
+
+## Addendum (`2026-12-12` — Phân tách State 6.6.4A / 6.6.4B & State 6.8.1 Parity)
+- **State 6.8.1 Retrieval Parity:** Đã khôi phục `pre_rrf_k = max(candidate_k, rrf_k) = 60` trong `backend/app/retrieval/hybrid_search.py` (giữ nguyên rerank pool `20`, `max_length=256`, `Recursive 512/100`), đạt parity `15.0/15.0` với `S3_FROZEN_CANDIDATE` (`G4-04 = 0.7129` PASS, `G4-05 = 77.5%` PASS).
+- **Phân tách State 6.6.4:**
+  - **State 6.6.4A (`VERIFIED`):** Đã hoàn thiện nền tảng `HybridRAGAdapter`, `TrustedSystemScope`, `TutorQueryBuilder`, `EvidencePacker` (trần `3,800` tokens), `CitationValidator`, abstention/fallback pipeline và bộ `10` tài liệu draft `data/corpus/system_dsa_v1/` (`PENDING ACADEMIC AND RIGHTS REVIEW`), với feature gate mặc định **OFF** trong runtime (`8/9` modes enabled).
+  - **State 6.6.4B (`BLOCKED`):** Chỉ kích hoạt runtime System Knowledge Base và mở mode `dsa_knowledge` sau khi Project Owner phê duyệt `data/corpus/system_dsa_v1/manifest.json`.

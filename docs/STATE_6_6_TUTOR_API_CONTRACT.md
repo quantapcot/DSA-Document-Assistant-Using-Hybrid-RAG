@@ -307,3 +307,13 @@ Sử dụng chuẩn `ErrorResponse` (`{"detail": {"code": str, "message": str}}`
 - **Thiết kế điểm nối sẵn cho State 6.7:** Đề xuất mô hình bảng chung `learning.tutor_interactions` (hoặc `practice.practice_tutor_interactions` nếu thuộc schema practice, thống nhất tại State 6.7.0) gồm các cột tối thiểu:
   - `id` (UUID PK), `user_id` (FK → `public.auth_users.id`, `ON DELETE CASCADE`), `problem_id`, `problem_version_id`, `submission_id` (nullable FK → submissions State 6.5), `language`, `mode`, `hint_level`, `source_code_sha256` (hash thay vì lưu trùng raw code lớn nếu đã có submission), `request_summary`, `response_json` (JSONB đã sanitize), `prompt_tokens`, `completion_tokens`, `created_at`.
 - **Nguyên tắc phân quyền DB:** `dsa_practice_api` vẫn giữ quyền **read-only** trên catalog; nếu lưu Tutor History ở State 6.7, sử dụng kết nối/role riêng cho dữ liệu người dùng (`auth`/`learning`), tuyệt đối không cấp quyền `INSERT/UPDATE` lên các bảng catalog của `practice`.
+
+
+---
+
+## Addendum (`2026-12-12` — State 6.6.4A Gated RAG Contract)
+- **Runtime mặc định (State 6.6.4A — feature flag OFF):** Không thay đổi hành vi public API so với State 6.6.3 (`8/9` modes enabled; `dsa_knowledge` trả `422 tutor_mode_not_available`; `include_rag_knowledge=true` trả `422 rag_integration_unavailable`; `citations=[]`).
+- **Gated Foundation Schema Extensions (chỉ kích hoạt trong isolated test config / State 6.6.4B):**
+  - `TutorAssistResponse.generation_mode`: hỗ trợ `"llm"` và `"abstained"` (khi required RAG `dsa_knowledge` không có bằng chứng hợp lệ hoặc vượt trần `3,800` tokens; trả `citations=[]` và `0` LLM calls).
+  - `TutorSection.source_basis`: mở rộng server-owned `ServerProvenance = Literal["ai_inferred", "problem_statement", "rag_grounded"]` (LLM output schema vẫn cấm tự khai `rag_grounded`; chỉ backend gắn sau khi `CitationValidator` xác minh nhãn trích dẫn `[1]..[k]` hợp lệ).
+  - Lỗi truy xuất fail-closed: `503 tutor_retrieval_unavailable` / `504 tutor_timeout`.

@@ -9,6 +9,7 @@ from pydantic import ValidationError
 from app.auth.errors import auth_error
 
 from .context_builder import TutorPublicContext
+from .rag_adapter import CitationValidator
 from .schemas import (
     ComplexityEstimate,
     DEFAULT_TUTOR_DISCLAIMER,
@@ -108,6 +109,8 @@ class StructuredResponseValidator:
         *,
         context: TutorPublicContext,
         request_id: str,
+        packed_evidences: tuple[dict, ...] | None = None,
+        require_citations: bool = False,
     ) -> TutorAssistResponse:
         if not isinstance(raw_output, str) or not raw_output.strip():
             raise auth_error(
@@ -156,6 +159,7 @@ class StructuredResponseValidator:
             )
 
         # Explicitly reject forged provenance labels before Pydantic validation
+        # In State 6.6.4A, `rag_grounded` is still rejected from LLM output (server assigns it only if valid citations exist)
         for section in sections_raw:
             if not isinstance(section, dict):
                 raise auth_error(503, "tutor_invalid_output", "Cấu trúc mục phản hồi không hợp lệ.")
@@ -241,11 +245,33 @@ class StructuredResponseValidator:
                 )
             )
 
+        # State 6.6.4A: Server-owned citation validation when packed RAG evidences are provided
+        validated_citations = []
+        rag_grounded_verified = False
+        if packed_evidences:
+            citation_outcome = CitationValidator().validate(
+                all_text_fields,
+                packed_evidences,
+                require_at_least_one=require_citations,
+            )
+            if not citation_outcome.valid:
+                raise auth_error(
+                    503,
+                    "tutor_invalid_output",
+                    citation_outcome.error_reason or "Phản hồi chứa trích dẫn không hợp lệ.",
+                )
+            validated_citations = list(citation_outcome.citations)
+            rag_grounded_verified = citation_outcome.citation_present
+
         validated_sections = [
             TutorSection(
                 title=section.title,
                 content_md=section.content_md,
-                source_basis=section.source_basis,
+                source_basis=(
+                    "rag_grounded"
+                    if rag_grounded_verified and context.mode == TutorMode.DSA_KNOWLEDGE
+                    else section.source_basis
+                ),
             )
             for section in payload.sections
         ]
@@ -279,6 +305,11 @@ class StructuredResponseValidator:
             diagnostics=validated_diagnostics,
             complexity=complexity,
             next_steps=payload.next_steps,
-            citations=[],  # C10: always empty until State 6.6.4 RAG integration
-            disclaimer=DEFAULT_TUTOR_DISCLAIMER,
+            citations=validated_citations,  # Server-built from packed evidence only (empty when RAG disabled)
+            disclaimer=(
+                "Nhận định này kết hợp phân tích AI Code Tutor và trích dẫn tài liệu hệ thống Hybrid RAG; "
+                "chưa có kết quả chấm từ Judge."
+                if rag_grounded_verified
+                else DEFAULT_TUTOR_DISCLAIMER
+            ),
         )

@@ -14,7 +14,14 @@ from .context_builder import JudgeResultProvider, TutorContextBuilder
 from .llm_gateway import GroqTutorGateway, TutorLLMProvider, map_llm_error
 from .prompt_builder import TutorPromptBuilder
 from .quota import TutorRateLimiterProtocol, enforce_token_budget
+from .rag_adapter import (
+    GroundingStatus,
+    HybridRAGAdapter,
+    RAG_OPTIONAL_MODES,
+    RAG_REQUIRED_MODES,
+)
 from .schemas import (
+    DEFAULT_TUTOR_DISCLAIMER,
     ENABLED_TUTOR_MODES,
     MAX_ADMISSION_TOKENS,
     MAX_COMPLETION_TOKENS,
@@ -22,6 +29,7 @@ from .schemas import (
     TutorAssistRequest,
     TutorAssistResponse,
     TutorMode,
+    TutorSection,
     resolve_completion_budget,
 )
 from .validator import StructuredResponseValidator
@@ -39,6 +47,7 @@ class TutorService:
         rate_limiter: TutorRateLimiterProtocol,
         llm_provider: TutorLLMProvider | None = None,
         judge_provider: JudgeResultProvider | None = None,
+        rag_adapter: HybridRAGAdapter | None = None,
         context_builder: TutorContextBuilder | None = None,
         prompt_builder: TutorPromptBuilder | None = None,
         response_validator: StructuredResponseValidator | None = None,
@@ -50,6 +59,7 @@ class TutorService:
         self.rate_limiter = rate_limiter
         self.llm_provider = llm_provider or GroqTutorGateway()
         self.judge_provider = judge_provider
+        self.rag_adapter = rag_adapter
         self.context_builder = context_builder or TutorContextBuilder()
         self.prompt_builder = prompt_builder or TutorPromptBuilder()
         self.response_validator = response_validator or StructuredResponseValidator()
@@ -61,9 +71,18 @@ class TutorService:
         self.max_admission_tokens = max_admission_tokens
         self.max_completion_tokens = max_completion_tokens
 
+    @property
+    def _rag_feature_active(self) -> bool:
+        return self.rag_adapter is not None and self.rag_adapter.feature_enabled
+
     def _validate_mode_and_feature_gates(self, request: TutorAssistRequest) -> None:
-        # 1. Mode registry gate (8/9 modes enabled in 6.6.3; dsa_knowledge disabled until 6.6.4)
-        if request.mode not in ENABLED_TUTOR_MODES:
+        # 1. Mode registry gate (default runtime: 8/9 modes enabled; dsa_knowledge gated until 6.6.4B)
+        enabled_modes = (
+            ENABLED_TUTOR_MODES | {TutorMode.DSA_KNOWLEDGE}
+            if self._rag_feature_active
+            else ENABLED_TUTOR_MODES
+        )
+        if request.mode not in enabled_modes:
             raise auth_error(
                 422,
                 "tutor_mode_not_available",
@@ -78,8 +97,8 @@ class TutorService:
                 "Tích hợp Judge (submission_id) chưa khả dụng ở giai đoạn hiện tại.",
             )
 
-        # 3. Explicit RAG gate (no silent ignore)
-        if request.include_rag_knowledge:
+        # 3. Explicit RAG gate (no silent ignore; disabled in default runtime)
+        if request.include_rag_knowledge and not self._rag_feature_active:
             raise auth_error(
                 422,
                 "rag_integration_unavailable",
@@ -148,6 +167,74 @@ class TutorService:
                 request.hint_level,
                 max_completion_cap=self.max_completion_tokens,
             )
+
+            # Step 5b (State 6.6.4A gated): Optional/Required Hybrid RAG retrieval & budget-aware packing
+            packed_evidences: tuple[dict, ...] | None = None
+            require_citations = False
+            use_rag = self._rag_feature_active and (
+                request.mode in RAG_REQUIRED_MODES
+                or (request.include_rag_knowledge and request.mode in RAG_OPTIONAL_MODES)
+            )
+            if use_rag and self.rag_adapter is not None:
+                required_rag = request.mode in RAG_REQUIRED_MODES
+                rag_res = self.rag_adapter.retrieve_and_pack(
+                    context=context,
+                    base_system_prompt=built.system_prompt,
+                    base_user_prompt=built.user_prompt,
+                    response_format=built.response_format,
+                    completion_budget=completion_budget,
+                    required=required_rag,
+                    deadline=deadline,
+                )
+                if rag_res.grounding_status == GroundingStatus.RETRIEVAL_UNAVAILABLE:
+                    self._check_deadline(deadline)
+                    raise auth_error(
+                        503,
+                        "tutor_retrieval_unavailable",
+                        rag_res.error_detail or "Hệ thống truy xuất Hybrid RAG hiện không khả dụng.",
+                    )
+                if required_rag and rag_res.grounding_status in {
+                    GroundingStatus.ABSTAINED_NO_EVIDENCE,
+                    GroundingStatus.ABSTAINED_BUDGET_EXCEEDED,
+                }:
+                    return TutorAssistResponse(
+                        request_id=trace_id,
+                        problem_id=context.problem.id,
+                        problem_version_id=context.problem.version_id,
+                        language=context.language,
+                        mode=context.mode,
+                        hint_level=context.hint_level,
+                        generation_mode="abstained",
+                        generation_error=rag_res.grounding_status.value,
+                        judge_context_status="not_provided",
+                        summary=(
+                            "Không tìm thấy đủ bằng chứng hợp lệ trong kho tri thức DSA hệ thống "
+                            "trong giới hạn ngân sách token để trả lời có trích dẫn."
+                        ),
+                        sections=[
+                            TutorSection(
+                                title="Từ chối trả lời có kiểm soát (Abstention)",
+                                content_md=(
+                                    "Hệ thống không tạo câu trả lời không có nguồn dẫn ở chế độ tri thức DSA. "
+                                    "Vui lòng cụ thể hóa câu hỏi hoặc rút gọn ngữ cảnh."
+                                ),
+                                source_basis="problem_statement",
+                            )
+                        ],
+                        diagnostics=[],
+                        complexity=None,
+                        next_steps=["Thử đặt câu hỏi hẹp hơn theo chủ đề thuật toán của bài tập."],
+                        citations=[],
+                        disclaimer=DEFAULT_TUTOR_DISCLAIMER,
+                    )
+                if rag_res.has_evidence and rag_res.packed is not None:
+                    packed_evidences = rag_res.packed.evidences
+                    require_citations = required_rag
+                    built = self.prompt_builder.build(
+                        context,
+                        evidence_block=rag_res.packed.formatted_prompt_block,
+                    )
+
             reserved_estimate = enforce_token_budget(
                 built.messages,
                 built.response_format,
@@ -182,6 +269,8 @@ class TutorService:
                 raw_output,
                 context=context,
                 request_id=trace_id,
+                packed_evidences=packed_evidences,
+                require_citations=require_citations,
             )
             # Privacy-safe log: NEVER log raw source_code, user_question, prompt, or secrets
             logger.info(

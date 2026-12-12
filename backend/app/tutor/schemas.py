@@ -361,12 +361,15 @@ class LLMTutorPayload(BaseModel):
 # Public API Response Schemas (server-controlled provenance & identifiers)
 # ---------------------------------------------------------------------------
 
+ServerProvenance = Literal["ai_inferred", "problem_statement", "rag_grounded"]
+
+
 class TutorSection(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     title: str
     content_md: str
-    source_basis: AllowedProvenance663
+    source_basis: ServerProvenance
 
 
 class TutorDiagnostic(BaseModel):
@@ -399,7 +402,7 @@ class TutorAssistResponse(BaseModel):
     language: SupportedLanguage
     mode: TutorMode
     hint_level: int
-    generation_mode: Literal["llm"] = "llm"
+    generation_mode: Literal["llm", "abstained"] = "llm"
     generation_error: str | None = None
     judge_context_status: Literal["not_provided"] = "not_provided"
     summary: str
