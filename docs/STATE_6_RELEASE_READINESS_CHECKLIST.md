@@ -16,7 +16,8 @@
 | **6.6.1–6.6.4 AI Code Tutor Backend** | `VERIFIED` | `9/9` Backend modes, System KB v1.1.0 APPROVED, real Qdrant + PG16 PASS; `6.6.2B`/`6.6.5`/`6.6.6` pending |
 | **6.7.0–6.7.5 Learning Integration** | `VERIFIED` | C62–C67 closed; `15/15` PG16 (incl. least-privilege runtime role) + Real Edge Full-Stack E2E PASS; `6.7.6` `BLOCKED` |
 | **6.8.0–6.8.8 Supporting Features** | `PARTIAL` | 100% offline verified (`756/756` Backend + `66/66` Frontend); Live Eval Waves 1–3 runner (`C68`) verified on all `32` authoritative cases (`0` live calls) |
-| **6.9 Integration & Testing** | `PARTIAL` | Pre-integration real full-stack E2E PASS (scope & Groq hard-block reconciled `C70`); State 7 pending human package prepared (`C69`); full Compose acceptance waits `6.4` + `6.5` + `6.6.5` + `6.7.6` |
+| **6.9 Integration & Testing** | `PARTIAL` | Pre-integration real full-stack E2E PASS (`C70`); Integration audit completed (`STATE_6_FINAL_INTEGRATION_EXECUTION_PLAN.md`: only `2` Frontend file overlaps with State 6.4); full Compose acceptance waits `6.4` + `6.5` + `6.6.5` + `6.7.6` |
+| **7.0 Ground Truth V2 Prep** | `PARTIAL` | `evaluation/state7/ground_truth/` verified (`4/4` tests PASS): `107` concepts (`8` PENDING), `2,219` retrieval (`0` PENDING), `ROB_UNANS_01` flagged `REQUIRES_RE_ADJUDICATION` + `4` pending negative controls |
 
 ## 2. Final Integration Checklist (When State 6.4 & 6.5 Arrive)
 
