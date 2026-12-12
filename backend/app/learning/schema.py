@@ -214,7 +214,8 @@ _PG_UPGRADE_6C02 = (
         version INTEGER NOT NULL DEFAULT 1,
         snapshot_json JSONB NOT NULL DEFAULT '{}'::jsonb,
         created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-        updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        CONSTRAINT uq_learning_roadmap_user_topic_ver UNIQUE (user_id, topic, version)
     )
     """,
     "CREATE INDEX IF NOT EXISTS ix_learning_saved_roadmaps_user_id ON learning_saved_roadmaps (user_id)",
@@ -293,6 +294,28 @@ def learning_schema_ready(engine: Engine) -> bool:
     """Return True iff all State 6.7 learning tables exist."""
     existing = set(inspect(engine).get_table_names())
     return set(LEARNING_TABLES).issubset(existing)
+
+
+def grant_learning_runtime_role(engine: Engine, runtime_role: str) -> None:
+    """Grant least-privilege DML-only permissions on learning_* tables (C67).
+
+    Runtime roles receive SELECT/INSERT/UPDATE/DELETE on operational learning tables
+    and read-only SELECT on `learning_schema_versions`, with ZERO DDL (CREATE/DROP) rights.
+    """
+    import re
+    if not re.fullmatch(r"[a-zA-Z_][a-zA-Z0-9_]{0,62}", runtime_role):
+        raise ValueError(f"Invalid PostgreSQL role identifier: {runtime_role!r}")
+    if engine.dialect.name != "postgresql":
+        return
+    dml_tables = [t for t in LEARNING_TABLES if t != "learning_schema_versions"]
+    with engine.begin() as conn:
+        conn.execute(text(f"GRANT USAGE ON SCHEMA public TO {runtime_role}"))
+        conn.execute(text(f"GRANT SELECT ON learning_schema_versions TO {runtime_role}"))
+        conn.execute(
+            text(
+                f"GRANT SELECT, INSERT, UPDATE, DELETE ON {', '.join(dml_tables)} TO {runtime_role}"
+            )
+        )
 
 
 def learning_schema_status(engine: Engine) -> dict[str, Any]:

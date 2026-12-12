@@ -9,12 +9,14 @@ Strictly separates:
 from __future__ import annotations
 
 import re
+import unicodedata
 from datetime import datetime, timezone
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
-from sqlalchemy import select
+from sqlalchemy import func, select, text
 from sqlalchemy.engine import Engine
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.learning.models import (
@@ -22,6 +24,8 @@ from app.learning.models import (
     QuizAttempt,
     QuizAttemptAnswer,
     QuizAttemptQuestion,
+    SavedRoadmapItemRecord,
+    SavedRoadmapRecord,
     TopicProgressRecord,
 )
 
@@ -32,26 +36,38 @@ PROFICIENT_ACCURACY_THRESHOLD = 80.0
 _SLUG_RE = re.compile(r"[^a-z0-9]+")
 
 
+def _ascii_fold(value: str) -> str:
+    """Fold Vietnamese/Unicode diacritics to ASCII lowercase for bilingual canonical matching (C66)."""
+    folded = value.replace("đ", "d").replace("Đ", "D")
+    nfkd = unicodedata.normalize("NFKD", folded)
+    return "".join(ch for ch in nfkd if not unicodedata.combining(ch)).casefold()
+
+
 def canonicalize_topic(raw_topic: str) -> tuple[str, str]:
     """Normalize a topic name into (canonical_topic_id, display_topic).
 
-    Reuses canonical concept IDs from `app.orchestration.concept_inventory` when
-    a known DSA concept alias matches; falls back to deterministic lowercase slug.
+    Reuses the official bilingual alias table (`app.orchestration.intent_router._ALIASES`)
+    so Vietnamese and English topic variants (e.g. "Cây AVL" and "AVL Tree") map to the
+    exact same canonical topic ID; falls back to deterministic ASCII-folded slug.
     """
     display = " ".join((raw_topic or "").strip().split()) or "general-dsa"
     lowered = display.casefold()
+    folded = _ascii_fold(display)
     try:
-        from app.orchestration.concept_inventory import CANONICAL_CONCEPTS
+        from app.orchestration.intent_router import _ALIASES
 
-        for concept in CANONICAL_CONCEPTS:
-            cid = str(concept.get("canonical_id", "")).strip()
-            cname = str(concept.get("name", "")).strip()
-            aliases = [str(a).strip().casefold() for a in concept.get("aliases", [])]
-            if lowered == cid.casefold() or lowered == cname.casefold() or lowered in aliases:
-                return cid, cname
+        for group in _ALIASES:
+            canonical_name = str(group[0]).strip()
+            if any(
+                lowered == str(alias).strip().casefold() or folded == _ascii_fold(str(alias).strip())
+                for alias in group
+                if alias
+            ):
+                cid = _SLUG_RE.sub("_", _ascii_fold(canonical_name)).strip("_")[:120] or "general_dsa"
+                return cid, canonical_name
     except Exception:
         pass
-    slug = _SLUG_RE.sub("_", lowered).strip("_")[:120] or "general_dsa"
+    slug = _SLUG_RE.sub("_", folded).strip("_")[:120] or "general_dsa"
     return slug, display[:200]
 
 
@@ -74,6 +90,37 @@ def _get_or_create_topic_row(
     display_topic: str,
     now: datetime,
 ) -> TopicProgressRecord:
+    """Concurrency-safe upsert + row lock for TopicProgressRecord (C66).
+
+    Prevents first-insert unique-violation races when two concurrent quiz attempts
+    for the same canonical topic run simultaneously.
+    """
+    dialect = db.bind.dialect.name if db.bind is not None else ""
+    if dialect == "postgresql":
+        db.execute(
+            text(
+                """
+                INSERT INTO learning_topic_progress (
+                    id, user_id, canonical_topic, display_topic,
+                    quiz_attempts_count, questions_answered, questions_correct,
+                    quiz_accuracy, study_activities_count, roadmap_items_completed,
+                    estimated_mastery_level, last_activity_at, updated_at
+                )
+                VALUES (
+                    :id, :user_id, :canonical_topic, :display_topic,
+                    0, 0, 0, NULL, 0, 0, 'insufficient_evidence', :now, :now
+                )
+                ON CONFLICT (user_id, canonical_topic) DO NOTHING
+                """
+            ),
+            {
+                "id": uuid4(),
+                "user_id": user_id,
+                "canonical_topic": canonical_topic,
+                "display_topic": display_topic[:200],
+                "now": now,
+            },
+        )
     stmt = (
         select(TopicProgressRecord)
         .where(
@@ -84,23 +131,59 @@ def _get_or_create_topic_row(
     )
     row = db.scalars(stmt).first()
     if row is None:
-        row = TopicProgressRecord(
-            user_id=user_id,
-            canonical_topic=canonical_topic,
-            display_topic=display_topic[:200],
-            quiz_attempts_count=0,
-            questions_answered=0,
-            questions_correct=0,
-            quiz_accuracy=None,
-            study_activities_count=0,
-            roadmap_items_completed=0,
-            estimated_mastery_level="insufficient_evidence",
-            last_activity_at=now,
-            updated_at=now,
-        )
-        db.add(row)
-        db.flush()
+        try:
+            with db.begin_nested():
+                row = TopicProgressRecord(
+                    user_id=user_id,
+                    canonical_topic=canonical_topic,
+                    display_topic=display_topic[:200],
+                    quiz_attempts_count=0,
+                    questions_answered=0,
+                    questions_correct=0,
+                    quiz_accuracy=None,
+                    study_activities_count=0,
+                    roadmap_items_completed=0,
+                    estimated_mastery_level="insufficient_evidence",
+                    last_activity_at=now,
+                    updated_at=now,
+                )
+                db.add(row)
+                db.flush()
+        except IntegrityError:
+            row = db.scalars(stmt).one()
     return row
+
+
+def sync_roadmap_completed_count_for_topic(
+    db: Session,
+    *,
+    user_id: UUID,
+    topic: str,
+) -> int:
+    """Recompute currently completed roadmap items for a canonical topic (C66).
+
+    Ensures Complete -> Uncomplete -> Complete and roadmap deletion always reflect
+    actual active completed items, decoupled from historical engagement count.
+    """
+    cid, disp = canonicalize_topic(topic)
+    now = datetime.now(timezone.utc)
+    all_completed_titles = list(
+        db.scalars(
+            select(SavedRoadmapItemRecord.title)
+            .join(SavedRoadmapRecord, SavedRoadmapItemRecord.roadmap_id == SavedRoadmapRecord.id)
+            .where(
+                SavedRoadmapRecord.user_id == user_id,
+                SavedRoadmapItemRecord.completed.is_(True),
+            )
+        )
+    )
+    actual_count = sum(1 for t in all_completed_titles if canonicalize_topic(t)[0] == cid)
+    row = _get_or_create_topic_row(
+        db, user_id=user_id, canonical_topic=cid, display_topic=disp, now=now
+    )
+    row.roadmap_items_completed = actual_count
+    row.updated_at = now
+    return actual_count
 
 
 def update_progress_from_quiz_submission(

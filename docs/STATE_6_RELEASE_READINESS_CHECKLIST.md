@@ -1,0 +1,29 @@
+# State 6 — Release Readiness & Final Integration Checklist
+
+- **Date:** 2026-12-12
+- **Branch:** `feat/state-6-support`
+- **Overall Classification:** `PRE-INTEGRATION READY (Independent Scope VERIFIED; Final Release BLOCKED pending State 6.4/6.5 & Live Eval)`
+
+## 1. Component Status Matrix
+
+| Area | Status | Evidence |
+|---|---|---|
+| **6.1 Authentication & Security** | `VERIFIED` | Merged (`main`), real PG16 + real E2E login/refresh/CSRF PASS |
+| **6.2 User Management** | `PARTIAL` | Auth profile/password + Account Study Data (`6.7.1`) + History (`6.7.3`) + Progress (`6.7.4`) VERIFIED; Coding Practice Progress waits `6.7.6` |
+| **6.3 DSA Problem Bank** | `MERGED` | Non-Golden PG16 PASS; 6 Golden-only seed tests `BLOCKED` (missing `golden-private.json`) |
+| **6.4 Coding Workspace** | `BLOCKED` | Implemented on `origin/feat/state-6-coding-workspace` (`bf84a34d`), not yet merged to `main` |
+| **6.5 Code Execution & Judging** | `BLOCKED` | `HANDOVER PENDING` (not yet on GitHub) |
+| **6.6.1–6.6.4 AI Code Tutor Backend** | `VERIFIED` | `9/9` Backend modes, System KB v1.1.0 APPROVED, real Qdrant + PG16 PASS; `6.6.2B`/`6.6.5`/`6.6.6` pending |
+| **6.7.0–6.7.5 Learning Integration** | `VERIFIED` | C62–C67 closed; `15/15` PG16 (incl. least-privilege runtime role) + Real Edge Full-Stack E2E PASS; `6.7.6` `BLOCKED` |
+| **6.8.0–6.8.8 Supporting Features** | `PARTIAL` | 100% offline verified (`752/752` Backend + `66/66` Frontend); Live Eval Waves 1–3 `NOT VERIFIED` (runner dry-run ready) |
+| **6.9 Integration & Testing** | `PARTIAL` | Pre-integration real full-stack E2E PASS; full Compose acceptance waits `6.4` + `6.5` + `6.6.5` + `6.7.6` |
+
+## 2. Final Integration Checklist (When State 6.4 & 6.5 Arrive)
+
+- [ ] Merge State 6.4 (`bf84a34d`) into `main` and rebase/sync `feat/state-6-support`.
+- [ ] Verify State 6.5 Judge contract & Alembic `6a04` migration against untouched `6a03` + independent learning schema `6c02`.
+- [ ] Implement State 6.6.2B (`JudgeResultAdapter`), State 6.6.5 (Frontend Tutor Panel), and State 6.7.6 (Coding Practice Progress).
+- [ ] Wire `cleanup_account_external_data()` into self-service account deletion workflow if enabled.
+- [ ] Receive `golden-private.json` via secure channel and run 6 Golden-only Problem Bank tests.
+- [ ] Execute approved Live Evaluation Waves 1–4 via `scripts/run_live_eval_waves.py` and record human review verdicts.
+- [ ] Run full Docker Compose E2E & regression to close State 6.9 before entering State 7.

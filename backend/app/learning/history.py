@@ -171,6 +171,10 @@ def get_conversation(
         return payload
 
 
+_ALLOWED_GENERATION_MODES = frozenset({"llm", "extractive", "abstained", "unavailable", "error"})
+_ALLOWED_TUTOR_STATUSES = frozenset({"ok", "abstained", "unavailable", "failed", "error"})
+
+
 def append_chat_message(
     engine: Engine,
     *,
@@ -183,13 +187,22 @@ def append_chat_message(
     generation_error: str | None = None,
     provenance: str | None = None,
     topic_hint: str | None = None,
+    server_verified: bool = False,
 ) -> dict[str, Any]:
     if role not in {"user", "assistant"}:
         raise ValueError("role phải là 'user' hoặc 'assistant'.")
+    norm_mode = (generation_mode or "").strip().casefold() or None
+    if norm_mode is not None and norm_mode not in _ALLOWED_GENERATION_MODES:
+        norm_mode = "unavailable"
     is_abstained = bool(
         generation_error is not None
-        or (generation_mode or "").strip().casefold() in {"abstained", "unavailable", "error"}
+        or norm_mode in {"abstained", "unavailable", "error"}
     )
+    # C66: Never trust client-supplied provenance claims (e.g. rag_grounded / judge_confirmed)
+    if server_verified:
+        safe_provenance = provenance or ("rag_chat" if role == "assistant" else "user_input")
+    else:
+        safe_provenance = "client_reported_chat" if role == "assistant" else "user_input"
     now = datetime.now(timezone.utc)
     with Session(engine) as db:
         conv = db.get(ChatConversation, conversation_id)
@@ -203,9 +216,9 @@ def append_chat_message(
             role=role,
             content=content,
             citations_json=list(citations or []),
-            generation_mode=generation_mode,
+            generation_mode=norm_mode,
             generation_error=generation_error,
-            provenance=provenance or ("rag_chat" if role == "assistant" else "user_input"),
+            provenance=safe_provenance,
             is_abstained=is_abstained,
             created_at=now,
         )
@@ -341,15 +354,20 @@ def record_tutor_interaction(
     problem_slug: str | None = None,
     question_summary: str | None = None,
     response_summary: str | None = None,
-    provenance: str = "ai_analysis",
+    provenance: str = "client_reported_tutor",
     generation_status: str = "ok",
     topic_hint: str | None = None,
+    server_verified: bool = False,
 ) -> dict[str, Any]:
     """Persist Tutor interaction metadata WITHOUT raw source code (`source_code_stored=False`)."""
     now = datetime.now(timezone.utc)
     clean_q = " ".join((question_summary or "").strip().split())[:300] or None
     clean_r = (response_summary or "").strip()[:1000] or None
-    is_failed = (generation_status or "").strip().casefold() in {"failed", "error", "abstained", "unavailable"}
+    norm_status = (generation_status or "ok").strip().casefold()
+    if norm_status not in _ALLOWED_TUTOR_STATUSES:
+        norm_status = "error"
+    is_failed = norm_status in {"failed", "error", "abstained", "unavailable"}
+    safe_provenance = (provenance[:64] if server_verified else "client_reported_tutor")
 
     with Session(engine) as db:
         row = TutorInteractionRecord(
@@ -359,8 +377,8 @@ def record_tutor_interaction(
             mode=mode[:64],
             question_summary=clean_q,
             response_summary=clean_r,
-            provenance=provenance[:64],
-            generation_status=generation_status[:32],
+            provenance=safe_provenance,
+            generation_status=norm_status[:32],
             source_code_stored=False,
             created_at=now,
         )

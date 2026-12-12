@@ -18,6 +18,7 @@ from app.auth.dependencies import get_current_user
 from app.auth.models import AccountStatus, Role, User
 from app.auth.service import Principal
 from app.learning.models import LearningWorkspace
+from app.learning.schema import upgrade_learning_schema
 from app.learning.workspaces import (
     ACCOUNT_CORPUS,
     account_upload_dir,
@@ -60,7 +61,7 @@ def _make_sqlite_engine():
         conn.exec_driver_sql(
             "CREATE TABLE auth_users (id CHAR(32) PRIMARY KEY, email VARCHAR(254) UNIQUE NOT NULL)"
         )
-    LearningWorkspace.__table__.create(engine)
+    upgrade_learning_schema(engine)
     return engine
 
 

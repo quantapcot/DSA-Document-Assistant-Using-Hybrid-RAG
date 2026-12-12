@@ -6,7 +6,7 @@ const baseURL = externalWebUrl ?? "http://127.0.0.1:4173";
 
 export default defineConfig({
   testDir: "./e2e",
-  testMatch: realStack ? "**/auth.real.spec.ts" : "**/app.spec.ts",
+  testMatch: realStack ? "**/*.real.spec.ts" : "**/app.spec.ts",
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,

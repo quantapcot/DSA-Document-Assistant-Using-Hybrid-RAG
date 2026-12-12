@@ -12,10 +12,11 @@ import {
   Square,
 } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
 import { apiClient } from "@/api/client";
 import { ApiClientError, isAbortError } from "@/api/errors";
+import { useAuth } from "@/auth/context";
 import { MAX_TOPIC_LENGTH, validateTopicInput } from "@/api/validation";
 import { CitationList } from "@/components/shared/CitationList";
 import { EmptyState, ErrorBanner } from "@/components/shared/EmptyAndError";
@@ -44,14 +45,55 @@ function groupByCategory(concepts: ConceptRecord[]): Array<[string, ConceptRecor
 
 export function StudyTopicsPage() {
   const navigate = useNavigate();
-  const { session, status, sessionEpoch, isEpochCurrent } = useSession();
+  const queryClient = useQueryClient();
+  const { status: authStatus, auth } = useAuth();
+  const { session, status, workspaceMode, sessionEpoch, isEpochCurrent } = useSession();
   const { studyTopicsState, setStudyTopicsState, setChatDraft, setQuizState } = useWorkspaceStore();
 
+  const isAccountRoadmapMode = workspaceMode === "account" && authStatus === "authenticated";
   const [filterInput, setFilterInput] = useState(studyTopicsState.topicFilter);
   const [filterError, setFilterError] = useState<string | null>(null);
   const [roadmapLoading, setRoadmapLoading] = useState(false);
   const [roadmapValidationError, setRoadmapValidationError] = useState<string | null>(null);
+  const [savingRoadmap, setSavingRoadmap] = useState(false);
+  const [savedRoadmapBanner, setSavedRoadmapBanner] = useState<{ version: number; title: string } | null>(null);
+  const [saveRoadmapError, setSaveRoadmapError] = useState<string | null>(null);
   const roadmapAbortRef = useRef<AbortController | null>(null);
+
+  const handleSaveRoadmap = async () => {
+    const rm = studyTopicsState.roadmapResult;
+    if (!rm || rm.items.length === 0 || !isAccountRoadmapMode || savingRoadmap) return;
+    setSavingRoadmap(true);
+    setSaveRoadmapError(null);
+    try {
+      const saved = await auth.requestWithAccess((token) =>
+        apiClient.saveRoadmap(token, {
+          topic: studyTopicsState.roadmapTopic || rm.query || "DSA Roadmap",
+          title: `Lộ trình: ${studyTopicsState.roadmapTopic || rm.query || "DSA"}`,
+          items: rm.items.map((it) => ({
+            id: it.id,
+            title: it.title,
+            objective: it.objective,
+            prerequisites: it.prerequisites,
+            key_knowledge: it.key_knowledge,
+          })),
+          snapshot: {
+            query: rm.query,
+            generation_mode: rm.generation_mode,
+            uncovered_topics: rm.uncovered_topics,
+          },
+        }),
+      );
+      setSavedRoadmapBanner({ version: saved.version, title: saved.title });
+      void queryClient.invalidateQueries({ queryKey: ["learning", "dashboard"] });
+    } catch (err) {
+      setSaveRoadmapError(
+        err instanceof ApiClientError ? err.message : "Không thể lưu lộ trình học tập.",
+      );
+    } finally {
+      setSavingRoadmap(false);
+    }
+  };
 
   useEffect(() => {
     setFilterInput(studyTopicsState.topicFilter);
@@ -519,7 +561,45 @@ export function StudyTopicsPage() {
 
               <Card>
                 <CardContent className="space-y-3 p-5">
-                  <p className="text-sm font-medium">{studyTopicsState.roadmapResult.answer}</p>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-sm font-medium">{studyTopicsState.roadmapResult.answer}</p>
+                    {studyTopicsState.roadmapResult.items.length > 0 && (
+                      isAccountRoadmapMode ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          loading={savingRoadmap}
+                          disabled={savingRoadmap}
+                          onClick={() => void handleSaveRoadmap()}
+                        >
+                          <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Lưu lộ trình vào tài khoản</span>
+                        </Button>
+                      ) : (
+                        <span className="text-xs text-[var(--text-muted)]">
+                          Chuyển sang Không gian tài khoản để lưu lộ trình.
+                        </span>
+                      )
+                    )}
+                  </div>
+                  {savedRoadmapBanner && (
+                    <div
+                      role="status"
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-xs text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-200"
+                    >
+                      <span>
+                        Đã lưu <strong>{savedRoadmapBanner.title}</strong> (v{savedRoadmapBanner.version}) — tiến độ các phiên bản trước vẫn được giữ nguyên.
+                      </span>
+                      <Link to="/dashboard" className="font-semibold underline">
+                        Mở Bảng điều khiển →
+                      </Link>
+                    </div>
+                  )}
+                  {saveRoadmapError && (
+                    <p role="alert" className="text-xs text-[var(--danger-text)]">
+                      {saveRoadmapError}
+                    </p>
+                  )}
                   {studyTopicsState.roadmapResult.warnings.map((w) => (
                     <div
                       key={w}

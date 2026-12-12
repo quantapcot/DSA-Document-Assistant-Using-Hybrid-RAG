@@ -111,10 +111,23 @@ async def lifespan(app: FastAPI):
         db_engine = getattr(auth_sessions, "kw", {}).get("bind")
         if db_engine is not None:
             try:
-                from app.learning.schema import upgrade_learning_schema
-                await asyncio.to_thread(upgrade_learning_schema, db_engine)
+                from app.learning.schema import learning_schema_status
+                # C67: Runtime role performs read-only readiness check only (never executes DDL at startup).
+                status = await asyncio.to_thread(learning_schema_status, db_engine)
+                app.state.learning_schema_status = status
+                if status["ready"]:
+                    logger.info("Learning schema verified ready (version=%s).", status["current_version"])
+                else:
+                    logger.warning(
+                        "Learning schema not ready (current=%s, expected=%s, missing=%s). "
+                        "Run `python -m app.learning.schema upgrade` under the migration role.",
+                        status["current_version"],
+                        status["expected_version"],
+                        status["missing_tables"],
+                    )
             except Exception as exc:
-                logger.warning("Learning schema bootstrap notice: %s", type(exc).__name__)
+                app.state.learning_schema_status = {"ready": False, "error": type(exc).__name__}
+                logger.warning("Learning schema readiness check notice: %s", type(exc).__name__)
         yield
 
 

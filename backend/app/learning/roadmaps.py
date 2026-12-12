@@ -14,8 +14,8 @@ from sqlalchemy import func, select
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
-from app.learning.models import SavedRoadmapItemRecord, SavedRoadmapRecord
-from app.learning.progress import record_engagement_activity
+from app.learning.models import LearningWorkspace, SavedRoadmapItemRecord, SavedRoadmapRecord
+from app.learning.progress import record_engagement_activity, sync_roadmap_completed_count_for_topic
 
 
 class RoadmapNotFoundError(Exception):
@@ -79,6 +79,10 @@ def save_roadmap(
 
     now = datetime.now(timezone.utc)
     with Session(engine) as db:
+        # C66: Serialize concurrent version assignments per user by locking the workspace row
+        db.scalars(
+            select(LearningWorkspace).where(LearningWorkspace.user_id == user_id).with_for_update()
+        ).first()
         max_ver = db.scalar(
             select(func.max(SavedRoadmapRecord.version)).where(
                 SavedRoadmapRecord.user_id == user_id,
@@ -239,7 +243,7 @@ def update_roadmap_item_completion(
             target.completed = bool(completed)
             target.completed_at = now if completed else None
             rm.updated_at = now
-            delta = 1 if completed else -1
+            db.flush()
             if completed:
                 record_engagement_activity(
                     db,
@@ -249,19 +253,10 @@ def update_roadmap_item_completion(
                     reference_id=f"{rm.id}:{target.item_key}",
                     dedupe_key=f"roadmap_item_done:{rm.id}:{target.item_key}",
                     metadata={"roadmap_id": str(rm.id), "item_key": target.item_key},
-                    roadmap_delta=delta,
+                    roadmap_delta=0,
                 )
-            else:
-                record_engagement_activity(
-                    db,
-                    user_id=user_id,
-                    activity_type="roadmap_item_completed",
-                    topic=target.title,
-                    reference_id=f"{rm.id}:{target.item_key}",
-                    dedupe_key=None,
-                    metadata={"roadmap_id": str(rm.id), "item_key": target.item_key, "reverted": True},
-                    roadmap_delta=delta,
-                )
+            # C66: Always recompute active completed items independently of historical engagement dedupe
+            sync_roadmap_completed_count_for_topic(db, user_id=user_id, topic=target.title)
             db.commit()
             db.refresh(rm)
 
@@ -280,6 +275,18 @@ def delete_roadmap(
             raise RoadmapNotFoundError("Không tìm thấy lộ trình học tập.")
         if rm.user_id != user_id:
             raise RoadmapForbiddenError("Bạn không có quyền xóa lộ trình này.")
+        affected_titles = list(
+            db.scalars(
+                select(SavedRoadmapItemRecord.title).where(
+                    SavedRoadmapItemRecord.roadmap_id == rm.id,
+                    SavedRoadmapItemRecord.completed.is_(True),
+                )
+            )
+        )
         db.delete(rm)
+        db.flush()
+        # C66: Recompute active completed roadmap items for any affected topics after deletion
+        for title in set(affected_titles):
+            sync_roadmap_completed_count_for_topic(db, user_id=user_id, topic=title)
         db.commit()
         return True

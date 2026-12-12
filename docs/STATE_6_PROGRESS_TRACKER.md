@@ -1,10 +1,10 @@
 # STATE 6 — PROGRESS TRACKER
 
-**Last Updated:** `2026-12-12T22:00:00+07:00`
+**Last Updated:** `2026-12-12T22:30:00+07:00`
 **Repository:** `https://github.com/quantapcot/DSA-Document-Assistant-Using-Hybrid-RAG`
 **Verified `origin/main` HEAD:** `df9cb3c33fca62edeb8e45db9b98bcc3403d6709`
 **State 4 Closure Tag:** `state-4-evaluation-closed-v1` (tag object `fae16795cd8d2ee055957f52eae158e8a1d19fb4` → peeled commit `b37e13c59c69d6f42ff48d34e6b389fdbde4060e`)
-**Support Branch:** `feat/state-6-support` (State 6.8.0–6.8.8 offline closure COMPLETED; State 6.7.0–6.7.5 independent scope VERIFIED; `752/752` Backend + `66/66` Frontend + `13/13` Real PG16 PASS)
+**Support Branch:** `feat/state-6-support` (Pre-Integration Verification PASS: `C65–C67` closed, `752/752` Backend + `66/66` Frontend + `15/15` Real PG16 + Real Edge Full-Stack E2E PASS; `0` live calls)
 **Status Vocabulary:** `NOT STARTED` · `IN PROGRESS` · `PARTIAL` · `BLOCKED` · `IMPLEMENTED` · `VERIFIED` · `COMPLETED` · `MERGED`
 
 ---
@@ -22,7 +22,7 @@
 | **6.6** | AI Code Tutor | `IN PROGRESS` | 6.3, 6.4, 6.5 (cho Judge), 6.8.1 (cho RAG) | *(State 6.6.4B on `feat/state-6-support`)* | `6.6.0=PARTIAL`, `6.6.1=VERIFIED`, `6.6.2A=VERIFIED`, `6.6.2B=BLOCKED`, `6.6.3=VERIFIED`, `6.6.4=VERIFIED` (**`9/9` Backend Tutor Modes**); `96/96` Tutor (`92` offline + `4` PG16) + `707/707` offline regression + real Qdrant `v1.20.3` PASS | State 6.5 `HANDOVER PENDING` (chặn `6.6.2B`); State 6.4 chưa merge `main` (chặn `6.6.5`); 6 Golden tests `BLOCKED`; live LLM `NOT VERIFIED` | Nhận bàn giao State 6.5 (`6.6.2B`) & merge State 6.4 (`6.6.5`) | `2026-12-12T19:56:00+07:00` |
 | **6.7** | Learning Integration (Account-Scoped Study, Quiz Grading, History, Progress, Roadmaps & Dashboard) | `PARTIAL` | 6.1, 6.6 (6.4/6.5 cho `6.7.6`) | `1e66a08`..*(6.7.5 commit)* | **Toàn bộ phạm vi độc lập `6.7.0–6.7.5` & `C62–C64` VERIFIED** (`752/752` Backend offline + `13/13` Real PG16 + Real Qdrant `v1.20.3` + `66/66` Frontend + `tsc` + `vite build` PASS; `0` live calls) | `6.7.6` Coding Practice & Judge integration `BLOCKED` bởi State 6.4/6.5 | Chờ bàn giao State 6.4/6.5 để mở `6.7.6` và full Compose E2E tại `6.9` | `2026-12-12T22:00:00+07:00` |
 | **6.8** | Supporting Features (gồm `6.8.0`–`6.8.8`) | `PARTIAL` | State 4 handover (`b37e13c59c`) | `5d2e275` + *(6.8.8 commit)* | **Toàn bộ `6.8.0–6.8.8` hoàn tất triển khai offline** (`6.8.0=COMPLETED`, `6.8.1=VERIFIED`, `6.8.2–6.8.4=PARTIAL` offline VERIFIED, `6.8.5=VERIFIED`, `6.8.6–6.8.8=VERIFIED` offline/mock); **`741/741` Backend + `62/62` Frontend + `tsc` + `vite build` PASS** (`0` live calls) | Live Chat (`HO20 G4-07`/`G4-10`), Live Quiz (`G4-12`/`G4-13`/`QZ_08`) & Live Roadmap chờ ngân sách theo `STATE_6_CONSOLIDATED_LIVE_EVALUATION_PLAN.md` | Chạy Wave 1–4 Live Evaluation khi được duyệt ngân sách hoặc tích hợp State 6.4/6.5 khi bàn giao | `2026-12-12T21:35:00+07:00` |
-| **6.9** | Integration & Testing (Full Docker Stack & Regression) | `NOT STARTED` | 6.1 – 6.8 | `N/A` | Chưa có | Phụ thuộc hoàn tất 6.4–6.8 và Docker Desktop | Chạy full Compose smoke + regression trước State 7 | `2026-12-12T17:00:00+07:00` |
+| **6.9** | Integration & Testing (Full Stack E2E & Release Readiness) | `PARTIAL` | 6.1 – 6.8 | *(pre-int commit)* | **Independent Pre-Integration VERIFIED:** Real Edge Playwright E2E (`pre_integration.real.spec.ts` `1/1` PASS trên PG16 + Qdrant `v1.20.3` + FastAPI + React), `15/15` Real PG16 (gồm least-privilege runtime role `C67` & concurrency `C66`), `752/752` Backend + `66/66` Frontend PASS, Live Eval Waves 1–3 dry-run runner PASS | Chưa thể `COMPLETED` do State 6.4 chưa merge, State 6.5 `HANDOVER PENDING`, 6 Golden tests & Live Eval Waves 1–4 chờ duyệt | Chạy full Compose acceptance sau khi State 6.4/6.5 bàn giao & duyệt ngân sách Live Eval | `2026-12-12T22:30:00+07:00` |
 
 ---
 

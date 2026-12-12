@@ -383,3 +383,168 @@ def test_postgres_state673_675_full_e2e_workflows_and_cross_account_isolation(po
             pass
     finally:
         engine.dispose()
+
+
+def test_postgres_c66_concurrency_and_toggle_integrity(postgres_database, migrate):
+    """C66: Verify Complete->Uncomplete->Complete, roadmap delete, concurrent saves, and first-insert quiz race on PG16."""
+    from app.learning.progress import canonicalize_topic, get_learning_progress
+    from app.learning.roadmaps import delete_roadmap, save_roadmap, update_roadmap_item_completion
+
+    engine = auth_engine(postgres_database)
+    try:
+        migrate(engine)
+        upgrade_learning_schema(engine)
+        alice = _seed_pg_user(engine, "alice_c66@example.com")
+        ws = ensure_account_workspace(engine, alice.id)
+
+        # 1. Bilingual Vietnamese/English canonical normalization
+        cid_vi, _ = canonicalize_topic("Cây AVL")
+        cid_en, _ = canonicalize_topic("AVL Tree")
+        assert cid_vi == cid_en
+
+        # 2. Complete -> Uncomplete -> Complete -> Duplicate -> Delete roadmap consistency
+        rm = save_roadmap(
+            engine,
+            user_id=alice.id,
+            workspace_id=ws.workspace_id,
+            topic="Trees",
+            title="Lộ trình AVL",
+            items=[{"id": "avl", "title": "AVL Tree", "objective": "Hiểu AVL", "prerequisites": []}],
+        )
+        rm_id = UUID(rm["roadmap_id"])
+        update_roadmap_item_completion(engine, user_id=alice.id, roadmap_id=rm_id, item_key="avl", completed=True)
+        update_roadmap_item_completion(engine, user_id=alice.id, roadmap_id=rm_id, item_key="avl", completed=False)
+        update_roadmap_item_completion(engine, user_id=alice.id, roadmap_id=rm_id, item_key="avl", completed=True)
+        # Duplicate completion request is a no-op
+        update_roadmap_item_completion(engine, user_id=alice.id, roadmap_id=rm_id, item_key="avl", completed=True)
+
+        p1 = get_learning_progress(engine, user_id=alice.id)
+        avl_row = next(t for t in p1["topics"] if t["canonical_topic"] == cid_en)
+        assert avl_row["engagement"]["roadmap_items_completed"] == 1
+
+        # Deleting the roadmap resets active completed items to 0 without erasing historical engagement
+        delete_roadmap(engine, user_id=alice.id, roadmap_id=rm_id)
+        p2 = get_learning_progress(engine, user_id=alice.id)
+        avl_after_del = next(t for t in p2["topics"] if t["canonical_topic"] == cid_en)
+        assert avl_after_del["engagement"]["roadmap_items_completed"] == 0
+        assert avl_after_del["engagement"]["study_activities_count"] >= 1
+
+        # 3. 6 concurrent roadmap saves for same (user, topic) -> strictly unique versions 1..6
+        def _save_worker(i: int):
+            return save_roadmap(
+                engine,
+                user_id=alice.id,
+                workspace_id=ws.workspace_id,
+                topic="ConcurrentTopic",
+                title=f"Roadmap {i}",
+                items=[{"id": "s1", "title": "Step 1", "objective": "Obj", "prerequisites": []}],
+            )["version"]
+
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            versions = sorted(pool.map(_save_worker, range(6)))
+        assert versions == [1, 2, 3, 4, 5, 6]
+
+        # 4. Two concurrent quiz submissions for DIFFERENT attempts on the SAME brand-new topic (first-insert race!)
+        q_vi = _sample_quiz()
+        for q in q_vi.questions:
+            q.topic = "Đồ thị BFS"
+        q_en = _sample_quiz()
+        for q in q_en.questions:
+            q.topic = "Do thi BFS"
+        att1 = create_quiz_attempt(engine, user_id=alice.id, workspace_id=ws.workspace_id, topic="Đồ thị BFS", quiz=q_vi, mode="exam")
+        att2 = create_quiz_attempt(engine, user_id=alice.id, workspace_id=ws.workspace_id, topic="Do thi BFS", quiz=q_en, mode="exam")
+
+        def _submit_att(aid: str):
+            return submit_quiz_attempt(
+                engine,
+                user_id=alice.id,
+                attempt_id=UUID(aid),
+                submitted_answers=[{"question_index": 0, "selected_index": 1}],
+            )
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            f1 = pool.submit(_submit_att, att1["attempt_id"])
+            f2 = pool.submit(_submit_att, att2["attempt_id"])
+            f1.result()
+            f2.result()
+
+        p3 = get_learning_progress(engine, user_id=alice.id)
+        bfs_cid, _ = canonicalize_topic("Do thi BFS")
+        bfs_row = next(t for t in p3["topics"] if t["canonical_topic"] == bfs_cid)
+        assert bfs_row["assessment"]["quiz_attempts_count"] == 2
+        assert bfs_row["assessment"]["questions_graded"] == 6
+        assert bfs_row["assessment"]["questions_correct"] == 2
+    finally:
+        engine.dispose()
+
+
+def test_postgres_c67_separate_migration_and_least_privilege_runtime_roles(postgres_database, migrate):
+    """C67: Verify least-privilege runtime role has ZERO DDL rights yet executes all learning operations."""
+    from sqlalchemy import text
+    from sqlalchemy.engine import make_url
+    from sqlalchemy.exc import ProgrammingError
+
+    from app.learning.dashboard import get_personal_dashboard
+    from app.learning.schema import grant_learning_runtime_role, learning_schema_status
+
+    admin_engine = auth_engine(postgres_database)
+    role_name = f"learning_rt_{uuid4().hex[:10]}"
+    role_pass = "RuntimePass#2026!"
+    runtime_engine = None
+    try:
+        migrate(admin_engine)
+        assert not learning_schema_ready(admin_engine)
+
+        # Create non-superuser role with ZERO DDL privileges on public schema
+        with admin_engine.begin() as conn:
+            conn.execute(text("REVOKE CREATE ON SCHEMA public FROM PUBLIC"))
+            conn.execute(text(f"CREATE ROLE {role_name} LOGIN PASSWORD '{role_pass}' NOSUPERUSER NOCREATEDB NOCREATEROLE"))
+
+        # Migration role upgrades schema and grants DML-only privileges
+        upgrade_learning_schema(admin_engine)
+        grant_learning_runtime_role(admin_engine, role_name)
+        alice = _seed_pg_user(admin_engine, "alice_c67@example.com")
+
+        # Connect as least-privilege runtime role
+        rt_url = make_url(postgres_database).set(username=role_name, password=role_pass)
+        runtime_engine = auth_engine(rt_url.render_as_string(hide_password=False))
+
+        # Runtime role MUST NOT be able to execute DDL (CREATE/DROP TABLE)
+        for ddl in ("CREATE TABLE learning_ddl_blocked (id int)", "DROP TABLE learning_workspaces"):
+            try:
+                with runtime_engine.begin() as conn:
+                    conn.execute(text(ddl))
+                raise AssertionError(f"Runtime role should not execute DDL: {ddl}")
+            except ProgrammingError:
+                pass
+
+        # Yet runtime role CAN read schema status and execute all State 6.7 runtime operations!
+        st = learning_schema_status(runtime_engine)
+        assert st["ready"] is True
+        assert st["current_version"] == "6c02"
+
+        ws = ensure_account_workspace(runtime_engine, alice.id)
+        att = create_quiz_attempt(
+            runtime_engine,
+            user_id=alice.id,
+            workspace_id=ws.workspace_id,
+            topic="Graphs",
+            quiz=_sample_quiz(),
+            mode="exam",
+        )
+        graded = submit_quiz_attempt(
+            runtime_engine,
+            user_id=alice.id,
+            attempt_id=UUID(att["attempt_id"]),
+            submitted_answers=[{"question_index": 0, "selected_index": 1}],
+        )
+        assert graded["status"] == "submitted"
+        dash = get_personal_dashboard(runtime_engine, user_id=alice.id)
+        assert dash["is_empty"] is False
+    finally:
+        if runtime_engine is not None:
+            runtime_engine.dispose()
+        with admin_engine.begin() as conn:
+            conn.execute(text(f"DROP OWNED BY {role_name} CASCADE"))
+            conn.execute(text(f"DROP ROLE IF EXISTS {role_name}"))
+        admin_engine.dispose()

@@ -142,8 +142,13 @@ def get_account_workspace(
     request: Request,
     principal: Annotated[Principal, Depends(get_current_user)],
 ):
-    """Return (and lazily provision) the authenticated user's persistent study workspace (State 6.7.1, C64)."""
+    """Return (and lazily provision) the authenticated user's persistent study workspace (State 6.7.1, C64/C67)."""
     engine = _require_db_engine(request)
+    if not learning_schema_ready(engine):
+        raise HTTPException(
+            503,
+            "Lược đồ dữ liệu học tập chưa được khởi tạo. Vui lòng chạy migration học tập trước khi sử dụng.",
+        )
     try:
         record = ensure_account_workspace(engine, principal.user.id)
     except Exception:
