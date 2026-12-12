@@ -52,10 +52,31 @@ class TutorPublicContext:
     static_syntax_note: str | None = None
 
 
+_MAX_STATIC_PARSE_LINES = 1500
+_MAX_STATIC_BRACKET_DEPTH = 64
+
+
+def _exceeds_nesting_cap(source_code: str, max_depth: int = _MAX_STATIC_BRACKET_DEPTH) -> bool:
+    """Fast O(n) bracket-depth pre-check to guard ast.parse against pathological nesting (C19)."""
+    depth = 0
+    for ch in source_code:
+        if ch in "([{":
+            depth += 1
+            if depth > max_depth:
+                return True
+        elif ch in ")]}":
+            depth = max(0, depth - 1)
+    return False
+
+
 def _safe_python_syntax_note(source_code: str) -> str | None:
-    """Deterministic, non-executing Python AST syntax check (never executes user code)."""
+    """Deterministic, bounded, non-executing Python AST syntax check (C19)."""
     if not source_code.strip():
         return None
+    if len(source_code.encode("utf-8")) > 32 * 1024:
+        return "Mã nguồn Python vượt giới hạn phân tích cú pháp tĩnh an toàn."
+    if source_code.count("\n") + 1 > _MAX_STATIC_PARSE_LINES or _exceeds_nesting_cap(source_code):
+        return "Mã nguồn Python có độ sâu lồng nhau hoặc số dòng vượt giới hạn phân tích tĩnh."
     try:
         ast.parse(source_code)
         return None
@@ -63,7 +84,7 @@ def _safe_python_syntax_note(source_code: str) -> str | None:
         line = exc.lineno if exc.lineno is not None else "?"
         msg = exc.msg or "invalid syntax"
         return f"Phát hiện nghi vấn lỗi cú pháp Python tại dòng {line}: {msg}"
-    except (RecursionError, ValueError):
+    except (RecursionError, MemoryError, ValueError, TypeError):
         return "Mã nguồn Python vượt giới hạn phân tích cú pháp tĩnh an toàn."
 
 

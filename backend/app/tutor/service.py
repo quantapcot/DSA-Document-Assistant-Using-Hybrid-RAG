@@ -1,4 +1,4 @@
-"""Orchestration service for AI Code Tutor Foundation (State 6.6.1)."""
+"""Orchestration service for AI Code Tutor (State 6.6.3 / C18 & C25)."""
 from __future__ import annotations
 
 import logging
@@ -18,9 +18,11 @@ from .schemas import (
     ENABLED_TUTOR_MODES,
     MAX_ADMISSION_TOKENS,
     MAX_COMPLETION_TOKENS,
+    SOURCE_REQUIRED_MODES,
     TutorAssistRequest,
     TutorAssistResponse,
     TutorMode,
+    resolve_completion_budget,
 )
 from .validator import StructuredResponseValidator
 
@@ -60,7 +62,7 @@ class TutorService:
         self.max_completion_tokens = max_completion_tokens
 
     def _validate_mode_and_feature_gates(self, request: TutorAssistRequest) -> None:
-        # 1. Mode registry gate (only explain_code and context_qa enabled in 6.6.1)
+        # 1. Mode registry gate (8/9 modes enabled in 6.6.3; dsa_knowledge disabled until 6.6.4)
         if request.mode not in ENABLED_TUTOR_MODES:
             raise auth_error(
                 422,
@@ -93,10 +95,7 @@ class TutorService:
             )
 
         # 5. Mode-specific input requirements
-        if (
-            request.mode in {TutorMode.EXPLAIN_CODE, TutorMode.DEBUG_ASSISTANCE, TutorMode.CODE_REVIEW}
-            and not request.source_code.strip()
-        ):
+        if request.mode in SOURCE_REQUIRED_MODES and not request.source_code.strip():
             raise auth_error(
                 400,
                 "invalid_tutor_mode_input",
@@ -109,6 +108,14 @@ class TutorService:
                 "Chế độ hỏi đáp theo ngữ cảnh yêu cầu user_question không được để trống.",
             )
 
+    def _check_deadline(self, deadline: float) -> None:
+        if time.monotonic() >= deadline:
+            raise auth_error(
+                504,
+                "tutor_timeout",
+                "AI Code Tutor đã vượt quá thời gian xử lý cho phép.",
+            )
+
     def assist(
         self,
         *,
@@ -117,62 +124,75 @@ class TutorService:
         request_id: str | None = None,
     ) -> TutorAssistResponse:
         trace_id = request_id or f"tutor_{uuid4().hex[:16]}"
-
-        # Step 1: Feature gates & mode-specific validation (before DB/rate-limit/LLM)
-        self._validate_mode_and_feature_gates(request)
-
-        # Step 2: Per-user rate limit (atomic PostgreSQL bucket in production)
-        self.rate_limiter.check(user_id)
-
-        # Step 3: Load trusted public problem context via dsa_practice_api
-        context = self.context_builder.build(self.catalog, request)
-
-        # Step 4: Build trusted prompt & strict JSON schema
-        built = self.prompt_builder.build(context)
-
-        # Step 5: Enforce single-margin admission token budget (<= 3,800 tokens) before provider call
-        reserved_estimate = enforce_token_budget(
-            built.messages,
-            built.response_format,
-            max_completion_tokens=self.max_completion_tokens,
-            max_admission_tokens=self.max_admission_tokens,
-        )
-
-        # Step 6: Invoke LLM gateway under request deadline
-        deadline_token = request_deadline.set(time.monotonic() + self.request_timeout_seconds)
+        # C25: Full-pipeline request deadline covering all stages (not only the LLM call)
+        deadline = time.monotonic() + self.request_timeout_seconds
+        deadline_token = request_deadline.set(deadline)
         try:
-            raw_output = self.llm_provider.generate(
-                built.system_prompt,
-                built.user_prompt,
-                response_format=built.response_format,
-                max_tokens=self.max_completion_tokens,
-                temperature=0.2,
+            # Step 1: Feature gates & mode-specific validation (before DB/rate-limit/LLM)
+            self._validate_mode_and_feature_gates(request)
+
+            # Step 2: Per-user rate limit (atomic PostgreSQL bucket in production)
+            self.rate_limiter.check(user_id)
+            self._check_deadline(deadline)
+
+            # Step 3: Load trusted public problem context via dsa_practice_api
+            context = self.context_builder.build(self.catalog, request)
+            self._check_deadline(deadline)
+
+            # Step 4: Build compact trusted prompt & strict JSON schema
+            built = self.prompt_builder.build(context)
+
+            # Step 5: Resolve mode-specific completion budget & enforce admission token budget (C18)
+            completion_budget = resolve_completion_budget(
+                request.mode,
+                request.hint_level,
+                max_completion_cap=self.max_completion_tokens,
             )
-        except LLMError as exc:
-            logger.warning(
-                "tutor_llm_error request_id=%s mode=%s language=%s code=%s",
+            reserved_estimate = enforce_token_budget(
+                built.messages,
+                built.response_format,
+                max_completion_tokens=completion_budget,
+                max_admission_tokens=self.max_admission_tokens,
+            )
+            self._check_deadline(deadline)
+
+            # Step 6: Invoke LLM gateway using the EXACT SAME completion_budget
+            try:
+                raw_output = self.llm_provider.generate(
+                    built.system_prompt,
+                    built.user_prompt,
+                    response_format=built.response_format,
+                    max_tokens=completion_budget,
+                    temperature=0.2,
+                )
+            except LLMError as exc:
+                logger.warning(
+                    "tutor_llm_error request_id=%s mode=%s language=%s code=%s",
+                    trace_id,
+                    request.mode.value,
+                    request.language.value,
+                    exc.code,
+                )
+                raise map_llm_error(exc) from None
+
+            self._check_deadline(deadline)
+
+            # Step 7: Strictly validate LLM output and build server-controlled response
+            response = self.response_validator.validate_and_build(
+                raw_output,
+                context=context,
+                request_id=trace_id,
+            )
+            # Privacy-safe log: NEVER log raw source_code, user_question, prompt, or secrets
+            logger.info(
+                "tutor_assist_ok request_id=%s mode=%s language=%s problem_id=%s reserved_est=%d comp_budget=%d",
                 trace_id,
                 request.mode.value,
                 request.language.value,
-                exc.code,
+                context.problem.id,
+                reserved_estimate,
+                completion_budget,
             )
-            raise map_llm_error(exc) from None
+            return response
         finally:
             request_deadline.reset(deadline_token)
-
-        # Step 7: Strictly validate LLM output and build server-controlled response
-        response = self.response_validator.validate_and_build(
-            raw_output,
-            context=context,
-            request_id=trace_id,
-        )
-        # Privacy-safe log: NEVER log raw source_code, user_question, prompt, or secrets
-        logger.info(
-            "tutor_assist_ok request_id=%s mode=%s language=%s problem_id=%s reserved_est=%d",
-            trace_id,
-            request.mode.value,
-            request.language.value,
-            context.problem.id,
-            reserved_estimate,
-        )
-        return response

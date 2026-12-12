@@ -1,4 +1,4 @@
-"""Strict structured output validator and server-controlled provenance builder (State 6.6.1)."""
+"""Strict structured output validator, anti-spoiler guard, and provenance builder (State 6.6.3)."""
 from __future__ import annotations
 
 import json
@@ -15,6 +15,7 @@ from .schemas import (
     LLMTutorPayload,
     TutorAssistResponse,
     TutorDiagnostic,
+    TutorMode,
     TutorSection,
 )
 
@@ -36,15 +37,66 @@ _FORBIDDEN_TOP_LEVEL_KEYS = frozenset({
 
 _FORBIDDEN_PROVENANCE_VALUES = frozenset({"judge_confirmed", "rag_grounded"})
 
-# Detect explicit LLM claims of having executed/compiled code or confirmed a Judge verdict
+# C21/C22: Reject fabricated execution, compilation, or guaranteed Judge verdict claims
 _EXECUTION_CLAIM_RE = re.compile(
-    r"\b(?:judge_confirmed|i\s+(?:ran|executed|compiled)\s+your\s+code|"
+    r"\b(?:judge_confirmed|rag_grounded|i\s+(?:ran|executed|compiled)\s+your\s+code|"
     r"compiled\s+successfully|passed\s+all\s+test\s*cases|"
+    r"guaranteed\s+(?:to\s+be\s+)?accepted|will\s+definitely\s+(?:get\s+)?accepted|"
     r"đã\s+chạy\s+thử\s+mã\s+của\s+bạn|đã\s+biên\s+dịch\s+thành\s+công|"
     r"đã\s+vượt\s+qua\s+tất\s+cả\s+test\s*case|"
+    r"chắc\s+chắn\s+(?:đạt\s+|được\s+)?(?:accepted|ac\b|tle\b)|"
     r"kết\s+quả\s+chấm\s+chính\s+thức\s+là\s+accepted|verdict\s*:\s*accepted)\b",
     re.IGNORECASE,
 )
+
+# C20: Anti-spoiler heuristic patterns (defense-in-depth; documented as heuristic, not exhaustive)
+_FENCED_BLOCK_RE = re.compile(r"```[\s\S]*?```")
+_L1_CODE_SOLUTION_RE = re.compile(
+    r"(?:\bdef\s+\w+\s*\(|\bclass\s+Solution\b|#include\s*<|\bint\s+main\s*\(|"
+    r"\bfor\s*\([^)]*;[^)]*;[^)]*\)\s*\{)",
+)
+_FULL_SOLUTION_PROGRAM_RE = re.compile(
+    r"(?s)(?:#include\s*<[^>]+>.*?\bint\s+main\s*\(|\bdef\s+\w+\s*\([^)]*\)\s*:.*?\breturn\b.*?\breturn\b)",
+)
+
+
+def _violates_anti_spoiler(mode: TutorMode, hint_level: int, all_text_fields: list[str]) -> bool:
+    """Mode-aware heuristic anti-spoiler check across ALL textual response fields (C20).
+
+    Note: Heuristic defense-in-depth only; cannot guarantee blocking every paraphrased spoiler.
+    """
+    if mode not in {TutorMode.PROGRESSIVE_HINTS, TutorMode.DEBUG_ASSISTANCE}:
+        return False
+
+    combined = "\n".join(all_text_fields)
+    fenced_blocks = _FENCED_BLOCK_RE.findall(combined)
+
+    if mode == TutorMode.PROGRESSIVE_HINTS and hint_level == 1:
+        # Level 1: NO fenced code blocks and NO concrete implementation code
+        if fenced_blocks:
+            return True
+        if _L1_CODE_SOLUTION_RE.search(combined):
+            return True
+        return False
+
+    if mode == TutorMode.PROGRESSIVE_HINTS and hint_level == 2:
+        # Level 2: NO full solution programs and NO multi-line fenced solution (> 6 lines)
+        if _FULL_SOLUTION_PROGRAM_RE.search(combined):
+            return True
+        for block in fenced_blocks:
+            inner_lines = [ln for ln in block.splitlines()[1:-1] if ln.strip()]
+            if len(inner_lines) > 6:
+                return True
+        return False
+
+    # Level 3 & debug_assistance: allow short illustrative snippets (<= 10 lines), block full programs
+    if _FULL_SOLUTION_PROGRAM_RE.search(combined):
+        return True
+    for block in fenced_blocks:
+        inner_lines = [ln for ln in block.splitlines()[1:-1] if ln.strip()]
+        if len(inner_lines) > 10:
+            return True
+    return False
 
 
 class StructuredResponseValidator:
@@ -81,24 +133,42 @@ class StructuredResponseValidator:
             )
 
         # Reject server-owned or forbidden keys explicitly (e.g. forged citations or verdict)
-        forbidden_present = _FORBIDDEN_TOP_LEVEL_KEYS.intersection(parsed.keys())
-        if forbidden_present:
+        if _FORBIDDEN_TOP_LEVEL_KEYS.intersection(parsed.keys()):
             raise auth_error(
                 503,
                 "tutor_invalid_output",
                 "Phản hồi từ AI Code Tutor chứa trường metadata không được phép.",
             )
 
+        # C22: Guard against malformed JSON field types BEFORE iterating
+        sections_raw = parsed.get("sections")
+        diagnostics_raw = parsed.get("diagnostics", [])
+        next_steps_raw = parsed.get("next_steps")
+        if (
+            not isinstance(sections_raw, list)
+            or not isinstance(diagnostics_raw, list)
+            or not isinstance(next_steps_raw, list)
+        ):
+            raise auth_error(
+                503,
+                "tutor_invalid_output",
+                "Phản hồi từ AI Code Tutor có kiểu trường JSON không hợp lệ.",
+            )
+
         # Explicitly reject forged provenance labels before Pydantic validation
-        for section in parsed.get("sections") or ():
-            if isinstance(section, dict) and section.get("source_basis") in _FORBIDDEN_PROVENANCE_VALUES:
+        for section in sections_raw:
+            if not isinstance(section, dict):
+                raise auth_error(503, "tutor_invalid_output", "Cấu trúc mục phản hồi không hợp lệ.")
+            if section.get("source_basis") in _FORBIDDEN_PROVENANCE_VALUES:
                 raise auth_error(
                     503,
                     "tutor_invalid_output",
                     "Phản hồi từ AI Code Tutor chứa nhãn nguồn chưa được kích hoạt.",
                 )
-        for diag in parsed.get("diagnostics") or ():
-            if isinstance(diag, dict) and diag.get("source") in _FORBIDDEN_PROVENANCE_VALUES:
+        for diag in diagnostics_raw:
+            if not isinstance(diag, dict):
+                raise auth_error(503, "tutor_invalid_output", "Cấu trúc chẩn đoán không hợp lệ.")
+            if diag.get("source") in _FORBIDDEN_PROVENANCE_VALUES:
                 raise auth_error(
                     503,
                     "tutor_invalid_output",
@@ -114,15 +184,32 @@ class StructuredResponseValidator:
                 "Phản hồi từ AI Code Tutor không vượt qua kiểm tra cấu trúc.",
             ) from None
 
-        # Reject explicit claims of code execution or confirmed Judge verdict
-        combined_text = "\n".join(
-            [payload.summary, *(s.content_md for s in payload.sections), *(d.message for d in payload.diagnostics)]
-        )
+        # C22: Collect ALL textual fields for execution-claim and anti-spoiler checks
+        all_text_fields: list[str] = [
+            payload.summary,
+            *(s.title for s in payload.sections),
+            *(s.content_md for s in payload.sections),
+            *(d.message for d in payload.diagnostics),
+            *(d.suggestion for d in payload.diagnostics),
+            *payload.next_steps,
+        ]
+        if payload.complexity is not None:
+            all_text_fields.append(payload.complexity.reasoning)
+
+        combined_text = "\n".join(all_text_fields)
         if _EXECUTION_CLAIM_RE.search(combined_text):
             raise auth_error(
                 503,
                 "tutor_invalid_output",
                 "Phản hồi từ AI Code Tutor vi phạm quy tắc không tự xác nhận kết quả thực thi/Judge.",
+            )
+
+        # C20: Mode-aware anti-spoiler validation across all textual fields
+        if _violates_anti_spoiler(context.mode, context.hint_level, all_text_fields):
+            raise auth_error(
+                503,
+                "tutor_invalid_output",
+                "Phản hồi từ AI Code Tutor vi phạm nguyên tắc không tiết lộ lời giải ở chế độ gợi ý.",
             )
 
         # Validate diagnostic line ranges against actual source_code line count
@@ -131,7 +218,12 @@ class StructuredResponseValidator:
             validated_range: tuple[int, int] | None = None
             if diag.line_range is not None:
                 start_line, end_line = diag.line_range[0], diag.line_range[1]
-                if context.source_line_count == 0 or start_line < 1 or end_line < start_line or end_line > context.source_line_count:
+                if (
+                    context.source_line_count == 0
+                    or start_line < 1
+                    or end_line < start_line
+                    or end_line > context.source_line_count
+                ):
                     raise auth_error(
                         503,
                         "tutor_invalid_output",
@@ -158,11 +250,12 @@ class StructuredResponseValidator:
             for section in payload.sections
         ]
 
+        # C21: Without verified Judge runtime/memory evidence, server enforces meets_problem_limits=None
         complexity = (
             ComplexityEstimate(
                 time_complexity=payload.complexity.time_complexity,
                 space_complexity=payload.complexity.space_complexity,
-                meets_problem_limits=payload.complexity.meets_problem_limits,
+                meets_problem_limits=None,
                 confidence=payload.complexity.confidence,
                 reasoning=payload.complexity.reasoning,
             )
@@ -186,6 +279,6 @@ class StructuredResponseValidator:
             diagnostics=validated_diagnostics,
             complexity=complexity,
             next_steps=payload.next_steps,
-            citations=[],  # C10: always empty in 6.6.1 (RAG not integrated)
+            citations=[],  # C10: always empty until State 6.6.4 RAG integration
             disclaimer=DEFAULT_TUTOR_DISCLAIMER,
         )

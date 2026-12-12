@@ -1,7 +1,7 @@
 # STATE 6.6 — AI CODE TUTOR API CONTRACT
 
-**Trạng thái tài liệu:** `SYNCED WITH OPENAPI — STATE 6.6.2A (4 MODES ENABLED)`  
-**Cập nhật lần cuối:** `2026-12-12` (UTC+7 — Addendum `C13` đồng bộ OpenAPI thực tế)  
+**Trạng thái tài liệu:** `SYNCED WITH OPENAPI — STATE 6.6.3 (8/9 MODES ENABLED)`
+**Cập nhật lần cuối:** `2026-12-12` (UTC+7 — Addendum `C24` đồng bộ 8 modes & completion budgets)
 **Nhánh làm việc:** `feat/state-6-support` (tách từ `origin/main` @ `df9cb3c33fca62edeb8e45db9b98bcc3403d6709`)  
 **Phạm vi:** Hợp đồng API Backend ↔ Frontend cho AI Code Tutor (`State 6.6.1` – `6.6.6`). **Không** tạo migration hay mã nguồn triển khai trong State 6.6.0.  
 **Trạng thái tích hợp State 6.5 (Judge):** **`PROVISIONAL (HANDOVER PENDING)`** — mã nguồn State 6.5 chưa có trên GitHub (`origin/main` chỉ mới đến PR #29 / State 6.3.6; State 6.4 mới ở nhánh `origin/feat/state-6-coding-workspace` @ `bf84a34d58`).
@@ -49,9 +49,9 @@
 
 ## 3. Endpoints
 
-### 3.1. `POST /api/practice/tutor/assist` (Core Tutor Endpoint — State 6.6.1 / 6.6.2A)
+### 3.1. `POST /api/practice/tutor/assist` (Core Tutor Endpoint — State 6.6.3)
 
-*(Lưu ý `C13` — Đồng bộ OpenAPI thực tế: hiện tại ở State 6.6.2A, 4 modes đang bật là `explain_code`, `context_qa`, `debug_assistance`, `code_review`; 5 modes còn lại trả `422 tutor_mode_not_available`; `submission_id` non-null trả `422 judge_integration_unavailable`; `include_rag_knowledge=true` trả `422 rag_integration_unavailable`; `study_session_token` non-null trả `422 study_session_not_supported`.)*
+*(Lưu ý `C13`/`C24` — Đồng bộ OpenAPI thực tế: hiện tại ở State 6.6.3, **8/9 modes đang bật** gồm `explain_code`, `context_qa`, `debug_assistance`, `code_review`, `progressive_hints`, `algorithm_explanation`, `complexity_analysis`, `optimization_suggestions`; duy nhất `dsa_knowledge` giữ `disabled` (`422 tutor_mode_not_available`) chờ State 6.6.4. `submission_id` non-null trả `422 judge_integration_unavailable`; `include_rag_knowledge=true` trả `422 rag_integration_unavailable`; `study_session_token` non-null trả `422 study_session_not_supported`; `meets_problem_limits` luôn do server ép `null` khi chưa có Judge.)*
 
 Thực thi một lượt hỗ trợ AI Code Tutor có cấu trúc cho bài tập đang mở.
 
@@ -88,7 +88,7 @@ Tất cả model request sử dụng `ConfigDict(extra="forbid")`.
   "hint_level": 1,
   "user_question": "Tại sao vòng lặp while của mình bị vượt giới hạn thời gian ở mảng lớn?",
   "submission_id": null,
-  "include_rag_knowledge": true,
+  "include_rag_knowledge": false,
   "study_session_token": null
 }
 ```
@@ -196,7 +196,7 @@ Tất cả model response sử dụng `ConfigDict(extra="forbid")`.
   "complexity": {
     "time_complexity": "O(n)",
     "space_complexity": "O(n)",
-    "meets_problem_limits": true,
+    "meets_problem_limits": null,
     "confidence": "medium",
     "reasoning": "Suy luận tĩnh dựa trên một vòng lặp duyệt mảng độ dài n."
   },

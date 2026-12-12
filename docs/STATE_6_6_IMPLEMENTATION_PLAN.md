@@ -1,7 +1,7 @@
 # STATE 6.6 — AI CODE TUTOR ARCHITECTURE & IMPLEMENTATION PLAN
 
-**Trạng thái tài liệu:** `DESIGN READY — PENDING PROJECT OWNER APPROVAL`  
-**Cập nhật lần cuối:** `2026-12-12` (UTC+7)  
+**Trạng thái tài liệu:** `ACTIVE — UPDATED THROUGH STATE 6.6.3 (8/9 MODES VERIFIED OFFLINE + REAL PG)`  
+**Cập nhật lần cuối:** `2026-12-12` (UTC+7 — Đồng bộ `C30`)  
 **Nhánh làm việc:** `feat/state-6-support` (tách từ `origin/main` @ `df9cb3c33fca62edeb8e45db9b98bcc3403d6709`)  
 **Phạm vi:** Thiết kế kiến trúc, phân tích phụ thuộc Hybrid RAG (kèm kế hoạch State 6.8.1 Runtime RAG Alignment), chiến lược Prompt Engineering, mô hình mối đe dọa (Threat Model), chiến lược kiểm thử và lộ trình triển khai chi tiết `6.6.0` – `6.6.6`.  
 **Tình trạng phụ thuộc:**
