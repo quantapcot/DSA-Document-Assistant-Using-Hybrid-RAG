@@ -5,7 +5,7 @@ import {
   FileCode2,
   HardDrive,
 } from "lucide-react";
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { createPracticeApi, PracticeApiError } from "@/api/practice";
@@ -18,6 +18,8 @@ import {
   formatMemoryLimit,
 } from "@/components/practice/practiceDisplay";
 import { CodingWorkspace } from "@/components/practice/workspace/CodingWorkspace";
+import { TutorPanel } from "@/components/practice/TutorPanel";
+import type { WorkspaceHandle } from "@/types/practiceWorkspace";
 import { EmptyState, ErrorBanner } from "@/components/shared/EmptyAndError";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -42,6 +44,7 @@ function PracticeProblemContent({
 }) {
   const { auth } = useAuth();
   const practiceApi = useMemo(() => createPracticeApi(auth), [auth]);
+  const workspaceRef = useRef<WorkspaceHandle | null>(null);
 
   const problemQuery = useQuery({
     queryKey: ["practice", "problem", user.id, slug],
@@ -146,8 +149,15 @@ function PracticeProblemContent({
 
       <CodingWorkspace
         key={JSON.stringify([user.id, problem.id, problem.version_id])}
+        ref={workspaceRef}
         accountId={user.id}
         problem={problem}
+      />
+
+      <TutorPanel
+        accountId={user.id}
+        problem={problem}
+        workspaceRef={workspaceRef}
       />
     </div>
   );
