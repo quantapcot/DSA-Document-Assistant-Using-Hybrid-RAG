@@ -102,6 +102,32 @@ test.describe("Independent Pre-Integration Real Full-Stack E2E (Real PG16 + Real
     await expect(page.getByText("Bảng điều khiển học tập")).toBeVisible();
     await page.setViewportSize({ width: 1280, height: 800 });
 
+    // 8b. Practice Problem Bank -> Coding Workspace -> AI Code Tutor Panel (State 6.4 + 6.6.5 Pre-Judge)
+    await page.goto("/practice");
+    await expect(page.getByText("Two Sum (E2E Synthetic)")).toBeVisible({ timeout: 15_000 });
+    await page.getByRole("link", { name: /Two Sum \(E2E Synthetic\)/i }).click();
+    await expect(page).toHaveURL(/\/practice\/two-sum-e2e$/, { timeout: 15_000 });
+    await expect(page.getByTestId("tutor-panel")).toBeVisible({ timeout: 15_000 });
+
+    // Open AI Code Tutor Panel, verify Judge-unavailable notice & live backend /modes + /assist
+    await page.getByTestId("tutor-toggle-button").click();
+    await expect(page.getByTestId("tutor-judge-unavailable-notice")).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId("tutor-mode-explain_code")).toBeVisible({ timeout: 10_000 });
+
+    const assistPromise = page.waitForResponse(
+      (res) => res.url().includes("/api/practice/tutor/assist") && res.request().method() === "POST",
+    );
+    await page.getByTestId("tutor-submit-button").click();
+    const assistRes = await assistPromise;
+    expect(assistRes.status()).toBe(200);
+    const assistReqBody = assistRes.request().postDataJSON();
+    expect(assistReqBody.submission_id).toBeNull();
+    expect(assistReqBody).not.toHaveProperty("executionResult");
+    const assistJson = await assistRes.json();
+    expect(assistJson.judge_context_status).toBe("not_provided");
+    await expect(page.getByTestId("tutor-response-card")).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId("tutor-summary")).toContainText(/bảng băm/i);
+
     // 9. Cross-account isolation via real API: Bob logs in, sees empty dashboard & gets 403 on Alice's attempt!
     const bobLogin = await request.post(`${BACKEND_URL}/api/auth/login`, {
       headers: { "X-CSRF-Protection": "1", Origin: "http://127.0.0.1:15173" },

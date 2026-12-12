@@ -24,6 +24,7 @@ from app.auth.database import auth_engine
 from app.auth.models import AccountStatus, Role, User
 from app.auth.security import hash_password
 from app.learning.schema import upgrade_learning_schema
+from app.practice.models import Problem, ProblemVersion, TestCase, Topic, VersionLanguage, VersionTopic
 from app.schemas.contracts import Citation, QuizQuestion, QuizResponse, RAGResponse, RoadmapItem, RoadmapResponse
 
 
@@ -51,6 +52,77 @@ def _bootstrap_db(db_url: str) -> None:
                             verified_at=datetime.now(UTC),
                         )
                     )
+            # Seed 1 synthetic published problem for Pre-Judge Coding Workspace + AI Code Tutor E2E
+            existing_problem = db.query(Problem).filter(Problem.slug == "two-sum-e2e").first()
+            if not existing_problem:
+                topic = db.query(Topic).filter(Topic.slug == "arrays").first()
+                if not topic:
+                    topic = Topic(id=uuid4(), slug="arrays", label="Mảng & Chuỗi")
+                    db.add(topic)
+                    db.flush()
+                prob_id = uuid4()
+                ver_id = uuid4()
+                prob = Problem(id=prob_id, slug="two-sum-e2e", published_version_id=None)
+                db.add(prob)
+                db.flush()
+                ver = ProblemVersion(
+                    id=ver_id,
+                    problem_id=prob_id,
+                    version=1,
+                    title="Two Sum (E2E Synthetic)",
+                    difficulty="easy",
+                    description_md="Cho mảng số nguyên `nums` và số nguyên `target`. Tìm hai chỉ số có tổng bằng `target`.",
+                    input_md="Dòng 1: `n target`. Dòng 2: `n` số nguyên.",
+                    output_md="Hai chỉ số 0-based.",
+                    constraints_md="$2 \\le n \\le 10^5$",
+                    checker="tokens",
+                    cpu_limit_ms=1000,
+                    memory_limit_kib=262144,
+                    published_at=None,
+                )
+                db.add(ver)
+                db.flush()
+                db.add(VersionTopic(version_id=ver_id, topic_id=topic.id))
+                db.add(
+                    VersionLanguage(
+                        version_id=ver_id,
+                        language="cpp17",
+                        starter_source="#include <iostream>\nusing namespace std;\nint main() {\n    // TODO: solve two sum\n    return 0;\n}\n",
+                        reference_source="#include <iostream>\nint main() { return 0; }\n",
+                    )
+                )
+                db.add(
+                    VersionLanguage(
+                        version_id=ver_id,
+                        language="python3",
+                        starter_source="def solve():\n    pass\n",
+                        reference_source="print('0 1')\n",
+                    )
+                )
+                db.add(
+                    TestCase(
+                        version_id=ver_id,
+                        visibility="public",
+                        position=1,
+                        stdin="4 9\n2 7 11 15\n",
+                        expected_stdout="0 1\n",
+                        explanation_md="nums[0] + nums[1] = 2 + 7 = 9.",
+                    )
+                )
+                db.add(
+                    TestCase(
+                        version_id=ver_id,
+                        visibility="hidden",
+                        position=1,
+                        stdin="2 6\n3 3\n",
+                        expected_stdout="0 1\n",
+                        explanation_md=None,
+                    )
+                )
+                db.flush()
+                ver.published_at = datetime.now(UTC)
+                db.flush()
+                prob.published_version_id = ver_id
             db.commit()
     finally:
         engine.dispose()
@@ -62,8 +134,10 @@ def _install_mocked_llm() -> None:
     import app.api.routes.learning as learning_route
     import app.api.routes.quiz as quiz_route
     import app.api.routes.revision as revision_route
+    import app.api.routes.tutor as tutor_route
     import app.core.config as cfg_mod
     import app.generation.llm_client as llm_client
+    import json
 
     cfg_mod.settings.GROQ_API_KEY = ""
 
@@ -168,18 +242,57 @@ def _install_mocked_llm() -> None:
             warnings=[],
         )
 
+    class _MockTutorLLM:
+        def generate(self, system_prompt, user_prompt, *, response_format, max_tokens=700, temperature=0.2) -> str:
+            return json.dumps(
+                {
+                    "summary": "Mã nguồn hiện tại là khung khởi tạo C++17; bạn có thể dùng bảng băm để đạt O(n).",
+                    "sections": [
+                        {
+                            "title": "Phân tích tĩnh mã nguồn",
+                            "content_md": "Hàm `main()` hiện mới trả về `0` và chưa đọc dữ liệu đầu vào.",
+                            "source_basis": "ai_inferred",
+                        }
+                    ],
+                    "diagnostics": [
+                        {
+                            "category": "logic",
+                            "severity": "medium",
+                            "line_range": [3, 6],
+                            "message": "Chưa xử lý đọc đầu vào và tìm cặp phần tử.",
+                            "suggestion": "Dùng unordered_map để lưu phần bù target - x trong một lượt duyệt.",
+                        }
+                    ],
+                    "complexity": {
+                        "time_complexity": "O(n)",
+                        "space_complexity": "O(n)",
+                        "meets_problem_limits": True,
+                        "confidence": "high",
+                        "reasoning": "Với n <= 10^5, thuật toán O(n) đáp ứng tốt giới hạn 1 giây.",
+                    },
+                    "next_steps": [
+                        "Đọc n, target và mảng nums từ stdin.",
+                        "Kiểm tra trường hợp hai chỉ số không trùng nhau.",
+                    ],
+                },
+                ensure_ascii=False,
+            )
+
     chat_route.build_chat_response = _mock_chat
     quiz_route.generate_quiz = _mock_quiz
     learning_route.generate_quiz = _mock_quiz
     revision_route.generate_roadmap = _mock_roadmap
+    return _MockTutorLLM
 
 
 def main() -> None:
     db_url = os.environ["AUTH_DATABASE_URL"]
     _bootstrap_db(db_url)
-    _install_mocked_llm()
+    mock_tutor_cls = _install_mocked_llm()
 
+    import app.api.routes.tutor as tutor_route
     import app.main as main_mod
+    main_mod.app.dependency_overrides[tutor_route.get_tutor_llm_provider] = lambda: mock_tutor_cls()
     # Skip slow 2.7GB model warmup thread during fast E2E smoke; real Qdrant + PG16 remain 100% live!
     main_mod._warmup_models = lambda _cfg: None
 
