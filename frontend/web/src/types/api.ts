@@ -40,6 +40,9 @@ export interface DocumentRecord {
   file_type: string;
   size_kb: number | null;
   uploaded_at: string | null;
+  document_sha256?: string | null;
+  embedding_model?: string | null;
+  source_quality_warning_count?: number;
 }
 
 export interface DocumentsListResponse {
@@ -47,6 +50,19 @@ export interface DocumentsListResponse {
   total: number;
   workspace_id: string;
   corpus_id: string;
+}
+
+export interface CleaningAuditStats {
+  pages_total?: number;
+  empty_pages_skipped?: number;
+  repeated_headers_footers_removed?: number;
+  page_number_lines_removed?: number;
+  boilerplate_lines_removed?: number;
+  toc_lines_removed?: number;
+  duplicate_lines_removed?: number;
+  code_blocks_preserved?: number;
+  chars_before?: number;
+  chars_after?: number;
 }
 
 export interface UploadResponse {
@@ -61,6 +77,10 @@ export interface UploadResponse {
   stored_as: string;
   size_kb: number;
   replaced: boolean;
+  duplicate_content?: boolean;
+  document_sha256?: string;
+  cleaning_audit?: CleaningAuditStats;
+  source_quality_warning_count?: number;
   message: string;
 }
 
@@ -72,12 +92,13 @@ export interface DeleteDocumentResponse {
   corpus_id: string;
   deleted_chunks: number;
   deleted_physical_files: string[];
+  pending_file_cleanup?: string[];
   message: string;
 }
 
 export interface Citation {
   filename: string;
-  page: number;
+  page: number | null;
   section: string | null;
   snippet: string;
   label: number | null;

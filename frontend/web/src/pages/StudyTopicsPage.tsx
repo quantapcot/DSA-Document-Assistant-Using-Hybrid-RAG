@@ -572,7 +572,13 @@ export function StudyTopicsPage() {
                     </blockquote>
                     {step.prerequisites.length > 0 && (
                       <p className="text-xs text-[var(--text-muted)]">
-                        Kiến thức nền liên quan: {step.prerequisites.join(", ")}
+                        Kiến thức tiên quyết:{" "}
+                        {step.prerequisites
+                          .map((pid) => {
+                            const target = studyTopicsState.roadmapResult?.items.find((it) => it.id === pid);
+                            return target ? `${target.title} (${pid})` : pid;
+                          })
+                          .join(", ")}
                       </p>
                     )}
                   </CardContent>
