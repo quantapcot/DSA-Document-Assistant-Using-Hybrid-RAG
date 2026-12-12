@@ -8,10 +8,11 @@
 
 ## 1. Tập đánh giá & Đối chiếu Baseline
 
-| Tập đánh giá | Số lượng | Baseline State 4 | Target State 6.8.3 |
+| Tập đánh giá / Gate (`C56`) | Số lượng / Denominator | Baseline State 4 (Authoritative) | Target Chính thức (State 4 Matrix) |
 |---|---|---|---|
-| **G4-12 / G4-13 Core Topics** (`BST`, `AVL`, `QuickSort`, `MergeSort`, `Stack & Queue`, `Hash Table`, `Binary Search`, `Dijkstra`) | `8` runs × `5` câu = `40` slots | `1/8` clean `5/5` sets; `9/15` (`58.33%`) partial; `13/40` joint PASS | **Yield `>= 80%`**, **Joint PASS `>= 80%`**, `0` đáp án trùng |
-| **QZ_08 Broad Topic** | `1`–`2` runs | `0/5` (`0%`) | Không fail do lỗi quote/citation |
+| **G4-12 — Clean Complete 5-Question Sets** (`BST`, `AVL`, `QuickSort`, `MergeSort`, `Stack & Queue`, `Hash Table`, `Binary Search`, `Dijkstra`) | `8` sets × `5` câu | `1/8` clean `5/5` sets (`1/4` ở Day 3) | **`>= 6/8` (`>= 75%`)** clean complete sets đạt QA |
+| **G4-13 — Joint Content + Grounding PASS** | `40` question slots | `13/40` (`32.5%`) Day 5; `9/15` (`60.0%`) Day 3 partial | **`>= 32/40` (`>= 80%`)** joint PASS; `0` duplicate/simultaneously valid options (`#03`, `#28`) |
+| **QZ_08 — Broad Topic Regression** | `1`–`2` runs (`5` câu/run) | `0/5` (`0%`) | Không fail toàn bộ do lỗi quote/citation hoặc thiếu precondition |
 | **Regression Spot Check** (`HO20` / `S3` sample) | `2`–`3` runs | — | Xác nhận không hồi quy abstention |
 
 ---

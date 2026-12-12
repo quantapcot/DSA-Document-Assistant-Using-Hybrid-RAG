@@ -185,12 +185,11 @@ def _near_duplicate(norm_text: str, seen_word_sets: list[set[str]], threshold: f
 
 
 def _pack(groups, *, max_context_tokens: int | None = 2560, max_passages: int = 15):
-    """Pack multi-concept evidence with duplicate/overlap removal and strict token-budget awareness (P0-02 / C50)."""
+    """Pack multi-concept evidence with duplicate/overlap removal and exact formatted token budget (P0-02 / C50 / C55)."""
     from app.generation.citations import format_evidence_for_prompt
     from app.generation.provider_budget import _count_text_tokens
 
     selected, seen_ids, seen_text, seen_word_sets = [], set(), set(), []
-    tokens_used = 0
     limit_passages = max(1, max_passages)
     for rank in range(max(map(len, groups.values()), default=0)):
         for candidates in groups.values():
@@ -200,16 +199,17 @@ def _pack(groups, *, max_context_tokens: int | None = 2560, max_passages: int = 
             identifier, text = _key(item), match_text(item["text"])
             if identifier in seen_ids or text in seen_text or _near_duplicate(text, seen_word_sets):
                 continue
-            formatted_item = format_evidence_for_prompt([item], max_chunks=1)
-            sep_tokens = 4 if selected else 0
-            item_tokens = _count_text_tokens(formatted_item) + sep_tokens
-            if max_context_tokens is not None and (tokens_used + item_tokens > max_context_tokens):
-                continue
-            selected.append(item)
+            candidate_selected = [*selected, item]
+            if max_context_tokens is not None:
+                formatted_ctx = format_evidence_for_prompt(
+                    candidate_selected, max_chunks=len(candidate_selected)
+                )
+                if _count_text_tokens(formatted_ctx) > max_context_tokens:
+                    continue
+            selected = candidate_selected
             seen_ids.add(identifier)
             seen_text.add(text)
             seen_word_sets.append(set(text.split()))
-            tokens_used += item_tokens
             if len(selected) >= limit_passages:
                 return selected
     return selected

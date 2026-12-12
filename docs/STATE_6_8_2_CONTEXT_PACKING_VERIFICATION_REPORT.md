@@ -15,7 +15,7 @@
 
 ## 2. Thay đổi Triển khai (`backend/app/orchestration/chat_retrieval.py` & `rag_engine.py`)
 - `_near_duplicate()`: Chuyển sang **Jaccard đối xứng** (`inter / union >= 0.75`, chuẩn hóa `casefold()`) để giữ lại đoạn bổ trợ dài hơn trong khi vẫn loại đoạn trùng lặp/soi gương.
-- `_pack()`: Cập nhật mặc định `max_context_tokens = 2560`, `max_passages = 15`, tôn trọng `max_passages` do caller chỉ định, không bỏ qua token cap đối với đoạn đầu tiên (`C50`), và tính token trên chuỗi đã format thực tế từ `format_evidence_for_prompt()`.
+- `_pack()`: Cập nhật mặc định `max_context_tokens = 2560`, `max_passages = 15`, tôn trọng `max_passages` do caller chỉ định, không bỏ qua token cap đối với đoạn đầu tiên (`C50`), và đo chính xác trên toàn bộ chuỗi formatted candidate context (`format_evidence_for_prompt(candidate_selected, max_chunks=len(candidate_selected))`) bao gồm citation labels thực tế và separators (`C55`).
 - `build_chat_response()`: Truyền `evidence = evidences[:15]` và `format_evidence_for_prompt(evidence, max_chunks=len(evidence))`.
 - **Giữ nguyên 100% cấu hình retrieval:** `Recursive 512/100`, `intfloat/multilingual-e5-small`, `BAAI/bge-reranker-v2-m3`, `pre_rrf_top_k = 60`, `rrf_k = 60`, `candidate_top_k = 20`, `final_top_k = 5`, `reranker_max_length = 256`.
 
@@ -27,4 +27,5 @@
 |---|---:|---:|---:|---:|---|
 | Baseline State 4 (`max_tok=2048`, `max_p=10`, containment `0.80`) | `60.00%` | `24 / 40` | — | `<= 2048` | **FAIL** |
 | Jaccard `0.80` (`max_tok=2048`, `max_p=10..15`) | `65.00%` | `26 / 40` | `1,824–1,981` | `2,047` | Chưa đạt (`-5.0 pp`) |
-| **Candidate State 6.8.2 (`max_tok=2560`, `max_p=15`, Jaccard `0.75`, C50 formatted token check)** | **`75.00%`** | **`30 / 40`** | **`2,405`** | **`2,571`** *(chênh `11` tok từ separator/2-digit labels)* | **PASS (`+15.0 pp`)** |
+| Candidate State 6.8.2 (`C50` per-item estimate) | `75.00%` | `30 / 40` | `2,405` | `2,571` *(vượt `11` tok)* | Đạt CER nhưng overshoot cap |
+| **Candidate State 6.8.2 (`C55` exact full-formatted check `<= 2560`, `max_p=15`, Jaccard `0.75`)** | **`75.00%`** | **`30 / 40`** | **`2,399.7`** | **`2,560`** *(chặt `<= 2,560`)* | **PASS (`+15.0 pp`, `0` overshoot)** |

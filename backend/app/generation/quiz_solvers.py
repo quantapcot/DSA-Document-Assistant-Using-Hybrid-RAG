@@ -10,16 +10,31 @@ import re
 from typing import Any, Mapping, Sequence
 
 
+def _require_int(value: Any, name: str = "value") -> int:
+    """Strictly require an integer without silently coercing floats or booleans (C54)."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(f"{name} must be an integer, got {type(value).__name__}: {value!r}")
+    return value
+
+
+def _require_int_seq(values: Sequence[Any], name: str = "values") -> list[int]:
+    if isinstance(values, (str, bytes)) or not isinstance(values, Sequence):
+        raise ValueError(f"{name} must be a sequence of integers")
+    return [_require_int(v, f"{name}[{i}]") for i, v in enumerate(values)]
+
+
 def solve_linear_probing(keys: Sequence[int], table_size: int) -> list[int | None]:
     """Insert integer keys into a hash table of size `table_size` using h(k) = k mod M with linear probing."""
-    if table_size <= 0 or len(keys) > table_size:
+    size = _require_int(table_size, "table_size")
+    int_keys = _require_int_seq(keys, "keys")
+    if size <= 0 or len(int_keys) > size:
         raise ValueError("Invalid table_size or too many keys for linear probing.")
-    table: list[int | None] = [None] * table_size
-    for k in keys:
-        idx = int(k) % table_size
+    table: list[int | None] = [None] * size
+    for k in int_keys:
+        idx = k % size
         while table[idx] is not None:
-            idx = (idx + 1) % table_size
-        table[idx] = int(k)
+            idx = (idx + 1) % size
+        table[idx] = k
     return table
 
 
@@ -37,8 +52,7 @@ def solve_bst_traversal(keys: Sequence[int], order: str = "inorder") -> list[int
             self.right: _Node | None = None
 
     root: _Node | None = None
-    for raw_k in keys:
-        k = int(raw_k)
+    for k in _require_int_seq(keys, "keys"):
         if root is None:
             root = _Node(k)
             continue
@@ -78,8 +92,8 @@ def solve_bst_traversal(keys: Sequence[int], order: str = "inorder") -> list[int
 def solve_min_heap_insert(keys: Sequence[int]) -> list[int]:
     """Return the array representation of a binary min-heap after sequential insertions."""
     heap: list[int] = []
-    for k in keys:
-        heapq.heappush(heap, int(k))
+    for k in _require_int_seq(keys, "keys"):
+        heapq.heappush(heap, k)
     return heap
 
 
@@ -160,7 +174,8 @@ def solve_queue_ops(ops: Sequence[Sequence[Any]]) -> list[Any]:
 
 def solve_binary_search_trace(arr: Sequence[int], target: int) -> list[int]:
     """Return the exact sequence of `mid` indices checked on [0, n-1] with mid = l + (r - l) // 2."""
-    nums = [int(x) for x in arr]
+    nums = _require_int_seq(arr, "arr")
+    tgt = _require_int(target, "target")
     if nums != sorted(nums):
         raise ValueError("Binary Search requires a sorted array")
     l, r = 0, len(nums) - 1
@@ -168,9 +183,9 @@ def solve_binary_search_trace(arr: Sequence[int], target: int) -> list[int]:
     while l <= r:
         mid = l + (r - l) // 2
         mids.append(mid)
-        if nums[mid] == int(target):
+        if nums[mid] == tgt:
             break
-        if nums[mid] < int(target):
+        if nums[mid] < tgt:
             l = mid + 1
         else:
             r = mid - 1
@@ -179,10 +194,11 @@ def solve_binary_search_trace(arr: Sequence[int], target: int) -> list[int]:
 
 def solve_insertion_sort_pass(arr: Sequence[int], passes: int) -> list[int]:
     """Return the array state after `passes` outer iterations (i = 1..passes) of Insertion Sort."""
-    nums = [int(x) for x in arr]
-    if passes < 0 or passes >= len(nums):
+    nums = _require_int_seq(arr, "arr")
+    pass_count = _require_int(passes, "passes")
+    if pass_count < 0 or pass_count >= len(nums):
         raise ValueError("Invalid pass count for Insertion Sort")
-    for i in range(1, passes + 1):
+    for i in range(1, pass_count + 1):
         key = nums[i]
         j = i - 1
         while j >= 0 and nums[j] > key:
@@ -192,6 +208,11 @@ def solve_insertion_sort_pass(arr: Sequence[int], passes: int) -> list[int]:
     return nums
 
 
+# Canonical complexity facts under standard textbook assumptions (C54):
+# - dijkstra: binary min-heap on non-negative edge weights with adjacency list
+# - bellman_ford: adjacency/edge list, V vertices and E edges
+# - hash_table expected: simple uniform hashing with bounded load factor (amortized/expected)
+# - stack_push_pop / queue_enqueue_dequeue: linked-list or deque O(1) (dynamic array amortized O(1))
 _CANONICAL_COMPLEXITY: dict[tuple[str, str], str] = {
     ("binary_search", "worst_time"): "O(log n)",
     ("merge_sort", "worst_time"): "O(n log n)",
@@ -247,7 +268,7 @@ def verify_deterministic_problem(spec: Mapping[str, Any]) -> dict[str, Any]:
         return {"supported": False, "error": f"Unsupported solver_kind: {kind!r}"}
     try:
         if kind == "linear_probing":
-            ans = solve_linear_probing(spec["keys"], int(spec["table_size"]))
+            ans = solve_linear_probing(spec["keys"], _require_int(spec["table_size"], "table_size"))
         elif kind == "bst_traversal":
             ans = solve_bst_traversal(spec["keys"], str(spec.get("order") or "inorder"))
         elif kind == "min_heap_insert":
@@ -265,9 +286,9 @@ def verify_deterministic_problem(spec: Mapping[str, Any]) -> dict[str, Any]:
         elif kind == "queue_ops":
             ans = solve_queue_ops(spec["ops"])
         elif kind == "binary_search_trace":
-            ans = solve_binary_search_trace(spec["arr"], int(spec["target"]))
+            ans = solve_binary_search_trace(spec["arr"], _require_int(spec["target"], "target"))
         elif kind == "insertion_sort_pass":
-            ans = solve_insertion_sort_pass(spec["arr"], int(spec["passes"]))
+            ans = solve_insertion_sort_pass(spec["arr"], _require_int(spec["passes"], "passes"))
         else:
             ans = verify_complexity_fact(str(spec["algorithm"]), str(spec["facet"]))
             if ans is None:

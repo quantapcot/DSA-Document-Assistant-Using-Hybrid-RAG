@@ -196,3 +196,24 @@ def test_c51_sparse_citation_label_identity_and_array_index_exclusion(monkeypatc
     # Mismatched label identity (e.g. forged label=1 when answer cites [3], [7]) must fail validation
     forged = [c.model_copy(update={"label": idx}) for idx, c in enumerate(resp.citations, 1)]
     assert not validate_sparse_citations(resp.answer, len(evidences), forged)
+
+
+def test_c55_pack_never_exceeds_exact_formatted_context_token_cap():
+    """C55: _pack() measures the full formatted candidate context (labels + separators) and never exceeds max_context_tokens."""
+    from app.generation.citations import format_evidence_for_prompt
+    from app.generation.provider_budget import _count_text_tokens
+
+    chunks = [
+        _chunk(
+            f"p{i}",
+            f"Đoạn số {i} phân tích thuật toán đồ thị và độ phức tạp "
+            + " ".join(f"term{i}_{j}" for j in range(55)),
+            page=i,
+        )
+        for i in range(1, 20)
+    ]
+    cap = 600
+    packed = _pack({"Graph": chunks}, max_context_tokens=cap, max_passages=15)
+    assert packed
+    fmt = format_evidence_for_prompt(packed, max_chunks=len(packed))
+    assert _count_text_tokens(fmt) <= cap

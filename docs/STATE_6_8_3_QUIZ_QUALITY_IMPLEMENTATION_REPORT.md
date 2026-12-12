@@ -13,9 +13,9 @@ Các tài liệu đánh giá State 4 ghi nhận bốn chỉ số trên các tậ
 
 | Chỉ số Baseline | Tập con / Nguồn | Ý nghĩa chính xác |
 |---|---|---|
-| **`1/8`** (`1/4` S2, `0/4` S3) | `task7_consolidated_summary.json` | Tỷ lệ bộ quiz **5/5 câu hoàn chỉnh** (clean 5-question sets) trên Option B; `0/4` S3 do `invalid_output` + `quota_exceeded`. |
-| **`9/15`** (`58.33%`–`60%` joint) | Day 3/4 partial topic sets | Tỷ lệ câu đạt joint content + grounding trên 3 chủ đề (`BST`, `AVL`, `QS`/`MS`). |
-| **`13/40`** | `STATE4_ROOT_CAUSE_BACKLOG.md` (Day 5) | Tổng số slot đạt joint PASS trên 40 slots đánh giá (`G4-13`). |
+| **`1/8`** (`1/4` ở Day 3 checkpoint; `1/8` trên cả hai nhánh ở Day 5) | `STATE4_DRAFT_QUALITY_GATE_UPDATE.md` & `STATE4_ROOT_CAUSE_BACKLOG.md` | Tỷ lệ bộ quiz **5/5 câu hoàn chỉnh đạt QA (`G4-12`)**; target chính thức là **`>= 6/8` (`>= 75%`)** clean complete sets. |
+| **`9/15`** (`60.0%` joint trên 15 câu đã chạy ở Day 3) | `STATE4_DRAFT_QUALITY_GATE_UPDATE.md` | Tỷ lệ câu đạt joint content + grounding tại checkpoint trung gian Day 3 (`Content PASS 13/15`, `Joint PASS 9/15`, grounding `58.33%`). |
+| **`13/40`** (`32.5%` trên 40 slots ở Day 5) | `STATE4_ROOT_CAUSE_BACKLOG.md` (Day 5) | Tổng số câu đạt **Joint content + grounding PASS (`G4-13`)** trên 40 slots; target chính thức là **`>= 32/40` (`>= 80%`)**. |
 | **`QZ_08 = 0/5`** | State 4 broad-topic failure | Chủ đề tổng quát rộng bị fail toàn bộ do thiếu evidence/quote matching và lỗi điều kiện tiên quyết. |
 
 ### Nguyên nhân gốc rễ đã xác định (`P0-04`, `P1-02`)
@@ -33,14 +33,16 @@ Các tài liệu đánh giá State 4 ghi nhận bốn chỉ số trên các tậ
   - `solve_queue_ops(ops)`: mô phỏng `enqueue`/`dequeue` FIFO.
   - `solve_binary_search_trace(arr, target)`: truy vết dãy chỉ số `mid` (0-based, `l + (r - l) // 2`).
   - `solve_insertion_sort_pass(arr, pass_idx)`: trạng thái mảng sau lượt chèn thứ `pass_idx`.
-- Mở rộng `_CANONICAL_COMPLEXITY` cho `dijkstra`, `bellman_ford`, `hash_table`, `stack_push_pop`, `queue_enqueue_dequeue`.
+- Mở rộng `_CANONICAL_COMPLEXITY` cho `dijkstra` *(binary min-heap, trọng số không âm)*, `bellman_ford` *(danh sách cạnh/kề, `O(V * E)`)*, `hash_table` *(expected `O(1)` dưới giả định hàm băm đều & hệ số tải bị chặn, worst-case `O(n)`)*, `stack_push_pop` & `queue_enqueue_dequeue` *(`O(1)` trên danh sách liên kết/deque hoặc amortized `O(1)` trên mảng động)*.
+- **Kiểm tra kiểu số nguyên nghiêm ngặt (`C54`):** Bổ sung `_require_int()` và `_require_int_seq()` để từ chối `float` và `bool` (không âm thầm ép `2.7 -> 2` hoặc `True -> 1` qua `int()`).
 - Tích hợp vào `SUPPORTED_SOLVERS`, `verify_deterministic_problem()`, và `build_deterministic_questions()`.
-- Trong `backend/app/generation/quiz_generator.py`, truyền `pending[1:]` khi `len(pending) >= 2` để giữ `slot 1` cho câu hỏi khái niệm do LLM sinh (bảo toàn tương thích pipeline hiện hữu) và phân bổ câu hỏi tính toán/truy vết tất định vào `slot >= 2`.
+- Bảo toàn truyền `pending` vào `build_deterministic_questions()` và siết điều kiện evidence cho Binary Search (`mid`/`index`/`chỉ số`/`chia đôi`/`giữa`) để không phá vỡ test hiện hữu.
 
 ### 2.2. Lọc trùng ý nghĩa & Chuẩn hóa Prompt (`backend/app/generation/quiz_generator.py`)
-- Bổ sung `_options_semantically_overlapping(options)`:
-  - Tính Jaccard similarity trên tập từ đã chuẩn hóa (`>= 0.72`) để loại các phương án trùng ý nghĩa.
+- Bổ sung `_options_semantically_overlapping(options)` (`C54`):
+  - **Heuristic lexical overlap:** Tính Jaccard similarity trên tập từ đã chuẩn hóa (`len >= 4`, ngưỡng thực tế **`>= 0.85`** trong `quiz_generator.py`, đồng bộ lại từ ghi nhận sai `0.72` trước đó) để lọc nhanh các phương án diễn đạt gần trùng.
   - Bảo toàn ngoại lệ cho các biểu thức Big-O / số học phân biệt (`O(log n)` vs `O(n)` vs `O(n log n)` vs `O(1)`).
+  - **Giới hạn rõ ràng:** Heuristic Jaccard `>= 0.85` chỉ bắt được phương án lặp từ cao; các phương án đồng nghĩa nhưng ít từ trùng (semantic paraphrase) vẫn phải dựa vào tầng `quiz.checker` (`unique_answer=True`) và đánh giá live (`G4-13`).
 - Tăng cường instruction trong `_draft_batch()` về điều kiện tiên quyết thuật toán, tách biệt câu hỏi lý thuyết với câu hỏi tính toán/truy vết, và tính loại trừ lẫn nhau của 4 phương án.
 
 ### 2.3. Chống chịu Provider & Parsing Header Duration (`backend/app/generation/llm_client.py`)

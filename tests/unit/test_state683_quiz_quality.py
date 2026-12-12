@@ -255,3 +255,28 @@ def test_quiz_abstention_timeout_and_hidden_source_rejection(monkeypatch):
     assert failed.generation_mode == "unavailable"
     assert failed.generation_error == "timeout"
     assert failed.generated_count == 0
+
+
+def test_c54_solver_rejects_floats_and_bools_and_overlap_threshold_behavior():
+    """C54: Solvers never silently truncate floats/bools to ints; lexical Jaccard threshold is 0.85 (not semantic equivalence)."""
+    # Floats and booleans must be rejected rather than silently cast via int()
+    assert verify_deterministic_problem({"solver_kind": "binary_search_trace", "arr": [1, 2, 3], "target": 2.7})["supported"] is False
+    assert verify_deterministic_problem({"solver_kind": "binary_search_trace", "arr": [1.5, 2, 3], "target": 2})["supported"] is False
+    assert verify_deterministic_problem({"solver_kind": "insertion_sort_pass", "arr": [3, 1, 2], "passes": 1.9})["supported"] is False
+    assert verify_deterministic_problem({"solver_kind": "linear_probing", "keys": [5, 10], "table_size": True})["supported"] is False
+    assert verify_deterministic_problem({"solver_kind": "bst_traversal", "keys": [5, True], "order": "inorder"})["supported"] is False
+
+    # Lexical Jaccard >= 0.85 catches high-overlap restatements, while low-word-overlap paraphrases require LLM checker
+    assert _options_semantically_overlapping([
+        "Thuật toán duyệt đồ thị theo chiều rộng dùng hàng đợi",
+        "Thuật toán duyệt đồ thị theo chiều rộng dùng hàng đợi FIFO",  # Jaccard = 10/11 = 0.91 >= 0.85
+        "Ngăn xếp LIFO",
+        "Bảng băm",
+    ])
+    # Legitimately different Big-O options remain allowed even when surrounding words overlap
+    assert not _options_semantically_overlapping([
+        "Độ phức tạp thời gian trường hợp xấu nhất là O(n log n)",
+        "Độ phức tạp thời gian trường hợp xấu nhất là O(n^2)",
+        "Độ phức tạp thời gian trường hợp xấu nhất là O(log n)",
+        "Độ phức tạp thời gian trường hợp xấu nhất là O(n)",
+    ])
