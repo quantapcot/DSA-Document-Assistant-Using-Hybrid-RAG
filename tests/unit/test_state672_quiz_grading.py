@@ -22,6 +22,7 @@ from app.learning.models import (
     QuizAttemptAnswer,
     QuizAttemptQuestion,
 )
+from app.learning.schema import upgrade_learning_schema
 from app.learning.workspaces import ACCOUNT_CORPUS, account_workspace_id
 from app.schemas.contracts import Citation, QuizQuestion, QuizResponse
 
@@ -37,10 +38,7 @@ def _make_sqlite_engine():
         conn.exec_driver_sql(
             "CREATE TABLE auth_users (id CHAR(32) PRIMARY KEY, email VARCHAR(254) UNIQUE NOT NULL)"
         )
-    LearningWorkspace.__table__.create(engine)
-    QuizAttempt.__table__.create(engine)
-    QuizAttemptQuestion.__table__.create(engine)
-    QuizAttemptAnswer.__table__.create(engine)
+    upgrade_learning_schema(engine)
     return engine
 
 

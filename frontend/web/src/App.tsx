@@ -6,6 +6,7 @@ import type { AuthStore } from "@/auth/store";
 import { AccountPage, ForgotPasswordPage, LoginPage, RegisterPage, ResetPasswordPage, VerifyEmailPage } from "@/auth/pages";
 import { AppShell } from "@/components/shared/AppShell";
 import { ChatPage } from "@/pages/ChatPage";
+import { DashboardPage } from "@/pages/DashboardPage";
 import { DocumentsPage } from "@/pages/DocumentsPage";
 import { OverviewPage } from "@/pages/OverviewPage";
 import { PracticeBankPage } from "@/pages/PracticeBankPage";
@@ -49,6 +50,7 @@ export function AppRoutes() {
   return (
     <Routes>
       <Route path="/" element={<OverviewPage />} />
+      <Route path="/dashboard" element={<DashboardPage />} />
       <Route path="/documents" element={<DocumentsPage />} />
       <Route path="/chat" element={<ChatPage />} />
       <Route path="/quiz" element={<QuizPage />} />

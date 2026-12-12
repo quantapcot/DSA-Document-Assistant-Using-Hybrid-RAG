@@ -214,3 +214,172 @@ def test_postgres_concurrent_quiz_submission_atomicity_and_idempotency(postgres_
             assert answer_rows == 3
     finally:
         engine.dispose()
+
+
+def test_postgres_state673_675_full_e2e_workflows_and_cross_account_isolation(postgres_database, migrate):
+    """Real PostgreSQL 16 verification of all 6 mandatory Phase 7 workflows (0 live LLM calls)."""
+    from app.learning.dashboard import get_personal_dashboard
+    from app.learning.history import (
+        HistoryForbiddenError,
+        append_chat_message,
+        create_conversation,
+        get_conversation,
+        list_quiz_attempt_history,
+        record_tutor_interaction,
+    )
+    from app.learning.progress import get_learning_progress
+    from app.learning.roadmaps import (
+        RoadmapForbiddenError,
+        get_roadmap,
+        save_roadmap,
+        update_roadmap_item_completion,
+    )
+    from app.learning.schema import learning_schema_status
+
+    engine = auth_engine(postgres_database)
+    try:
+        migrate(engine)
+        upgrade_learning_schema(engine)
+        st = learning_schema_status(engine)
+        assert st["ready"] is True
+        assert st["current_version"] == "6c02"
+
+        alice = _seed_pg_user(engine, "alice_e2e@example.com")
+        bob = _seed_pg_user(engine, "bob_e2e@example.com")
+        ws_a = ensure_account_workspace(engine, alice.id)
+        ws_b = ensure_account_workspace(engine, bob.id)
+        assert ws_a.workspace_id != ws_b.workspace_id
+
+        # Workflow 2: Exam quiz -> submit -> server score -> history & weak topic
+        att = create_quiz_attempt(
+            engine,
+            user_id=alice.id,
+            workspace_id=ws_a.workspace_id,
+            topic="Graphs",
+            quiz=_sample_quiz(),
+            mode="exam",
+        )
+        assert all(q["correct_index"] is None and q["evidence"] == [] for q in att["questions"])
+        graded = submit_quiz_attempt(
+            engine,
+            user_id=alice.id,
+            attempt_id=UUID(att["attempt_id"]),
+            submitted_answers=[
+                {"question_index": 0, "selected_index": 1},  # correct
+                {"question_index": 1, "selected_index": 0},  # wrong
+                {"question_index": 2, "selected_index": 0},  # wrong
+            ],
+        )
+        assert graded["score_percent"] == 33.33
+        # Replay does not double-count progress
+        replay = submit_quiz_attempt(
+            engine,
+            user_id=alice.id,
+            attempt_id=UUID(att["attempt_id"]),
+            submitted_answers=[{"question_index": 0, "selected_index": 1}],
+        )
+        assert replay["idempotent_replay"] is True
+        hist = list_quiz_attempt_history(engine, user_id=alice.id)
+        assert hist["total"] == 1
+        prog = get_learning_progress(engine, user_id=alice.id)
+        assert prog["summary"]["total_exam_attempts"] == 1
+        assert prog["summary"]["total_questions_graded"] == 3
+        assert prog["summary"]["weak_topics_count"] == 1
+
+        # Workflow 3: Persist & reopen Chat conversation + Tutor history (no raw source code)
+        conv = create_conversation(engine, user_id=alice.id, workspace_id=ws_a.workspace_id, title="BFS & DFS")
+        append_chat_message(
+            engine,
+            user_id=alice.id,
+            conversation_id=UUID(conv["conversation_id"]),
+            role="user",
+            content="BFS khác DFS thế nào?",
+        )
+        append_chat_message(
+            engine,
+            user_id=alice.id,
+            conversation_id=UUID(conv["conversation_id"]),
+            role="assistant",
+            content="BFS dùng Queue, DFS dùng Stack [1].",
+            citations=[{"filename": "removed.md", "label": 1, "snippet": "BFS uses Queue"}],
+            generation_mode="llm",
+            provenance="rag_chat",
+            topic_hint="BFS",
+        )
+        reopened = get_conversation(
+            engine,
+            user_id=alice.id,
+            conversation_id=UUID(conv["conversation_id"]),
+            active_filenames=set(),
+        )
+        assert len(reopened["messages"]) == 2
+        assert reopened["messages"][1]["citations"][0]["source_deleted"] is True
+
+        ti = record_tutor_interaction(
+            engine,
+            user_id=alice.id,
+            workspace_id=ws_a.workspace_id,
+            mode="progressive_hints",
+            problem_slug="shortest-path",
+            question_summary="Gợi ý BFS?",
+            response_summary="Dùng hàng đợi FIFO.",
+        )
+        assert ti["source_code_stored"] is False
+
+        # Workflow 4: Save Roadmap v1 -> complete item -> save v2 -> v1 progress intact
+        rm1 = save_roadmap(
+            engine,
+            user_id=alice.id,
+            workspace_id=ws_a.workspace_id,
+            topic="Graphs",
+            title="Lộ trình Đồ thị",
+            items=[
+                {"id": "bfs", "title": "BFS", "objective": "Học BFS", "prerequisites": []},
+                {"id": "dijkstra", "title": "Dijkstra", "objective": "Học Dijkstra", "prerequisites": ["bfs"]},
+            ],
+        )
+        rm1_done = update_roadmap_item_completion(
+            engine,
+            user_id=alice.id,
+            roadmap_id=UUID(rm1["roadmap_id"]),
+            item_key="bfs",
+            completed=True,
+        )
+        assert rm1_done["completion_percent"] == 50.0
+        rm2 = save_roadmap(
+            engine,
+            user_id=alice.id,
+            workspace_id=ws_a.workspace_id,
+            topic="Graphs",
+            title="Lộ trình Đồ thị v2",
+            items=[{"id": "topo", "title": "Topological Sort", "objective": "Học Topo", "prerequisites": []}],
+        )
+        assert rm2["version"] == 2
+        assert get_roadmap(engine, user_id=alice.id, roadmap_id=UUID(rm1["roadmap_id"]))["completed_items"] == 1
+
+        # Workflow 5: Personal Dashboard reflects real metrics & rule-based recommendations
+        dash_a = get_personal_dashboard(engine, user_id=alice.id)
+        assert dash_a["is_empty"] is False
+        assert dash_a["overview"]["saved_roadmaps_count"] == 2
+        assert dash_a["overview"]["conversations_count"] == 1
+        assert dash_a["overview"]["tutor_interactions_count"] == 1
+        rule_codes = {r["rule_code"] for r in dash_a["recommendations"]}
+        assert "weak_quiz_topic" in rule_codes
+        assert "roadmap_next_prerequisite" in rule_codes
+
+        # Workflow 6: Bob cannot access Alice's data & Bob's dashboard is cleanly empty
+        dash_b = get_personal_dashboard(engine, user_id=bob.id)
+        assert dash_b["is_empty"] is True
+        assert dash_b["recommendations"] == []
+        try:
+            get_conversation(engine, user_id=bob.id, conversation_id=UUID(conv["conversation_id"]))
+            raise AssertionError("Expected HistoryForbiddenError")
+        except HistoryForbiddenError:
+            pass
+        try:
+            get_roadmap(engine, user_id=bob.id, roadmap_id=UUID(rm1["roadmap_id"]))
+            raise AssertionError("Expected RoadmapForbiddenError")
+        except RoadmapForbiddenError:
+            pass
+    finally:
+        engine.dispose()

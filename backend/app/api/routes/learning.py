@@ -11,6 +11,22 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.auth.dependencies import get_current_user
 from app.auth.service import Principal
 from app.generation.quiz_generator import generate_quiz
+from app.learning.dashboard import get_personal_dashboard
+from app.learning.history import (
+    HistoryForbiddenError,
+    HistoryNotFoundError,
+    append_chat_message,
+    create_conversation,
+    delete_conversation,
+    delete_tutor_interaction,
+    get_conversation,
+    list_conversations,
+    list_quiz_attempt_history,
+    list_tutor_interactions,
+    record_tutor_interaction,
+    rename_conversation,
+)
+from app.learning.progress import get_learning_progress
 from app.learning.quiz_grading import (
     QuizAttemptForbiddenError,
     QuizAttemptNotFoundError,
@@ -19,6 +35,16 @@ from app.learning.quiz_grading import (
     get_quiz_attempt,
     submit_quiz_attempt,
 )
+from app.learning.roadmaps import (
+    RoadmapForbiddenError,
+    RoadmapNotFoundError,
+    delete_roadmap,
+    get_roadmap,
+    list_roadmaps,
+    save_roadmap,
+    update_roadmap_item_completion,
+)
+from app.learning.schema import learning_schema_ready, learning_schema_status
 from app.learning.workspaces import ACCOUNT_CORPUS, account_workspace_id, ensure_account_workspace
 from app.orchestration.request_flow import (
     resolve_quiz_concepts,
@@ -116,24 +142,29 @@ def get_account_workspace(
     request: Request,
     principal: Annotated[Principal, Depends(get_current_user)],
 ):
-    """Return (and lazily provision) the authenticated user's persistent study workspace (State 6.7.1)."""
-    engine = _get_db_engine(request)
-    if engine is not None:
+    """Return (and lazily provision) the authenticated user's persistent study workspace (State 6.7.1, C64)."""
+    engine = _require_db_engine(request)
+    try:
         record = ensure_account_workspace(engine, principal.user.id)
-        return AccountWorkspaceResponse(
-            workspace_id=record.workspace_id,
-            corpus_id=record.corpus_id,
-            user_id=str(record.user_id),
-            persistent=True,
-            created_at=record.created_at,
-        )
+    except Exception:
+        raise HTTPException(503, "Không gian học tập tài khoản chưa sẵn sàng (lỗi khởi tạo cơ sở dữ liệu).") from None
     return AccountWorkspaceResponse(
-        workspace_id=account_workspace_id(principal.user.id),
-        corpus_id=ACCOUNT_CORPUS,
-        user_id=str(principal.user.id),
+        workspace_id=record.workspace_id,
+        corpus_id=record.corpus_id,
+        user_id=str(record.user_id),
         persistent=True,
-        created_at=None,
+        created_at=record.created_at,
     )
+
+
+@router.get("/api/learning/schema-status")
+def get_learning_schema_status(
+    request: Request,
+    principal: Annotated[Principal, Depends(get_current_user)],
+):
+    """Return learning schema readiness and version metadata (C64)."""
+    engine = _require_db_engine(request)
+    return learning_schema_status(engine)
 
 
 @router.post("/api/quiz/attempts", response_model=QuizAttemptResponse)
@@ -194,7 +225,15 @@ async def create_quiz_attempt_endpoint(
         mode=body.mode,
     )
     payload["generation_status"] = quiz.generation_mode or "answered"
-    payload["message"] = quiz.answer or None
+    # C62: In exam mode, never forward free-form LLM text in message before submission.
+    if body.mode == "exam":
+        payload["message"] = (
+            f"Đã tạo {len(quiz.questions)}/{body.num_questions} câu hỏi."
+            if len(quiz.questions) < body.num_questions
+            else None
+        )
+    else:
+        payload["message"] = quiz.answer or None
     return QuizAttemptResponse(**payload)
 
 
@@ -245,3 +284,411 @@ async def submit_quiz_attempt_endpoint(
     except QuizValidationError as exc:
         raise HTTPException(422, str(exc)) from None
     return QuizAttemptResponse(**payload)
+
+
+# ==========================================
+# STATE 6.7.3 — PERSISTENT LEARNING HISTORY
+# ==========================================
+
+class CreateConversationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    title: str = Field(min_length=1, max_length=200)
+
+
+class RenameConversationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    title: str = Field(min_length=1, max_length=200)
+
+
+class AppendChatMessageRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=20000)
+    citations: list[dict[str, Any]] = Field(default_factory=list)
+    generation_mode: str | None = Field(default=None, max_length=32)
+    generation_error: str | None = Field(default=None, max_length=64)
+    provenance: str | None = Field(default=None, max_length=64)
+    topic_hint: str | None = Field(default=None, max_length=200)
+
+
+class RecordTutorInteractionRequest(BaseModel):
+    """Explicitly forbids raw source_code persistence (extra='forbid')."""
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    mode: str = Field(min_length=1, max_length=64)
+    problem_slug: str | None = Field(default=None, max_length=120)
+    question_summary: str | None = Field(default=None, max_length=300)
+    response_summary: str | None = Field(default=None, max_length=1000)
+    provenance: str = Field(default="ai_analysis", max_length=64)
+    generation_status: str = Field(default="ok", max_length=32)
+    topic_hint: str | None = Field(default=None, max_length=200)
+
+
+class SaveRoadmapItemInput(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    id: str | None = None
+    item_key: str | None = None
+    title: str = Field(min_length=1, max_length=200)
+    objective: str = Field(default="")
+    prerequisites: list[str] = Field(default_factory=list)
+    key_knowledge: list[str] = Field(default_factory=list)
+
+
+class SaveRoadmapRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    topic: str = Field(min_length=1, max_length=200)
+    title: str | None = Field(default=None, max_length=200)
+    items: list[SaveRoadmapItemInput] = Field(min_length=1, max_length=50)
+    snapshot: dict[str, Any] = Field(default_factory=dict)
+
+
+class ToggleRoadmapItemRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    completed: bool
+
+
+def _active_account_filenames(request: Request, workspace_id: str) -> set[str] | None:
+    """Resolve currently indexed filenames in the user's account workspace (best-effort)."""
+    engine = getattr(request.app.state, "retrieval_engine", None)
+    if engine is None:
+        return None
+    try:
+        from app.retrieval.indexing import scope_filter
+
+        client = engine.client
+        collection = engine.config.collection
+        if not client.collection_exists(collection):
+            return set()
+        filenames: set[str] = set()
+        offset = None
+        while True:
+            pts, offset = client.scroll(
+                collection_name=collection,
+                scroll_filter=scope_filter(ACCOUNT_CORPUS, workspace_id),
+                with_payload=["filename"],
+                limit=256,
+                offset=offset,
+            )
+            for pt in pts:
+                fn = (pt.payload or {}).get("filename")
+                if fn:
+                    filenames.add(str(fn))
+            if offset is None:
+                break
+        return filenames
+    except Exception:
+        return None
+
+
+@router.get("/api/learning/conversations")
+async def list_conversations_endpoint(
+    request: Request,
+    principal: Annotated[Principal, Depends(get_current_user)],
+    limit: int = 20,
+    offset: int = 0,
+):
+    engine = _require_db_engine(request)
+    return await run_in_threadpool(
+        list_conversations, engine, user_id=principal.user.id, limit=limit, offset=offset
+    )
+
+
+@router.post("/api/learning/conversations")
+async def create_conversation_endpoint(
+    body: CreateConversationRequest,
+    request: Request,
+    principal: Annotated[Principal, Depends(get_current_user)],
+):
+    engine = _require_db_engine(request)
+    ws_id = account_workspace_id(principal.user.id)
+    await run_in_threadpool(ensure_account_workspace, engine, principal.user.id)
+    return await run_in_threadpool(
+        create_conversation, engine, user_id=principal.user.id, workspace_id=ws_id, title=body.title
+    )
+
+
+@router.get("/api/learning/conversations/{conversation_id}")
+async def get_conversation_endpoint(
+    conversation_id: UUID,
+    request: Request,
+    principal: Annotated[Principal, Depends(get_current_user)],
+):
+    engine = _require_db_engine(request)
+    ws_id = account_workspace_id(principal.user.id)
+    active_files = await run_in_threadpool(_active_account_filenames, request, ws_id)
+    try:
+        return await run_in_threadpool(
+            get_conversation,
+            engine,
+            user_id=principal.user.id,
+            conversation_id=conversation_id,
+            active_filenames=active_files,
+        )
+    except HistoryNotFoundError as exc:
+        raise HTTPException(404, str(exc)) from None
+    except HistoryForbiddenError as exc:
+        raise HTTPException(403, str(exc)) from None
+
+
+@router.post("/api/learning/conversations/{conversation_id}/messages")
+async def append_chat_message_endpoint(
+    conversation_id: UUID,
+    body: AppendChatMessageRequest,
+    request: Request,
+    principal: Annotated[Principal, Depends(get_current_user)],
+):
+    engine = _require_db_engine(request)
+    try:
+        return await run_in_threadpool(
+            append_chat_message,
+            engine,
+            user_id=principal.user.id,
+            conversation_id=conversation_id,
+            role=body.role,
+            content=body.content,
+            citations=body.citations,
+            generation_mode=body.generation_mode,
+            generation_error=body.generation_error,
+            provenance=body.provenance,
+            topic_hint=body.topic_hint,
+        )
+    except HistoryNotFoundError as exc:
+        raise HTTPException(404, str(exc)) from None
+    except HistoryForbiddenError as exc:
+        raise HTTPException(403, str(exc)) from None
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None
+
+
+@router.patch("/api/learning/conversations/{conversation_id}")
+async def rename_conversation_endpoint(
+    conversation_id: UUID,
+    body: RenameConversationRequest,
+    request: Request,
+    principal: Annotated[Principal, Depends(get_current_user)],
+):
+    engine = _require_db_engine(request)
+    try:
+        return await run_in_threadpool(
+            rename_conversation,
+            engine,
+            user_id=principal.user.id,
+            conversation_id=conversation_id,
+            title=body.title,
+        )
+    except HistoryNotFoundError as exc:
+        raise HTTPException(404, str(exc)) from None
+    except HistoryForbiddenError as exc:
+        raise HTTPException(403, str(exc)) from None
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None
+
+
+@router.delete("/api/learning/conversations/{conversation_id}")
+async def delete_conversation_endpoint(
+    conversation_id: UUID,
+    request: Request,
+    principal: Annotated[Principal, Depends(get_current_user)],
+):
+    engine = _require_db_engine(request)
+    try:
+        await run_in_threadpool(
+            delete_conversation, engine, user_id=principal.user.id, conversation_id=conversation_id
+        )
+    except HistoryNotFoundError as exc:
+        raise HTTPException(404, str(exc)) from None
+    except HistoryForbiddenError as exc:
+        raise HTTPException(403, str(exc)) from None
+    return {"deleted": True, "conversation_id": str(conversation_id)}
+
+
+@router.get("/api/learning/quiz-history")
+async def list_quiz_history_endpoint(
+    request: Request,
+    principal: Annotated[Principal, Depends(get_current_user)],
+    limit: int = 20,
+    offset: int = 0,
+):
+    engine = _require_db_engine(request)
+    return await run_in_threadpool(
+        list_quiz_attempt_history, engine, user_id=principal.user.id, limit=limit, offset=offset
+    )
+
+
+@router.get("/api/learning/tutor-history")
+async def list_tutor_history_endpoint(
+    request: Request,
+    principal: Annotated[Principal, Depends(get_current_user)],
+    limit: int = 20,
+    offset: int = 0,
+):
+    engine = _require_db_engine(request)
+    return await run_in_threadpool(
+        list_tutor_interactions, engine, user_id=principal.user.id, limit=limit, offset=offset
+    )
+
+
+@router.post("/api/learning/tutor-history")
+async def record_tutor_history_endpoint(
+    body: RecordTutorInteractionRequest,
+    request: Request,
+    principal: Annotated[Principal, Depends(get_current_user)],
+):
+    engine = _require_db_engine(request)
+    ws_id = account_workspace_id(principal.user.id)
+    await run_in_threadpool(ensure_account_workspace, engine, principal.user.id)
+    return await run_in_threadpool(
+        record_tutor_interaction,
+        engine,
+        user_id=principal.user.id,
+        workspace_id=ws_id,
+        mode=body.mode,
+        problem_slug=body.problem_slug,
+        question_summary=body.question_summary,
+        response_summary=body.response_summary,
+        provenance=body.provenance,
+        generation_status=body.generation_status,
+        topic_hint=body.topic_hint,
+    )
+
+
+@router.delete("/api/learning/tutor-history/{interaction_id}")
+async def delete_tutor_history_endpoint(
+    interaction_id: UUID,
+    request: Request,
+    principal: Annotated[Principal, Depends(get_current_user)],
+):
+    engine = _require_db_engine(request)
+    try:
+        await run_in_threadpool(
+            delete_tutor_interaction, engine, user_id=principal.user.id, interaction_id=interaction_id
+        )
+    except HistoryNotFoundError as exc:
+        raise HTTPException(404, str(exc)) from None
+    except HistoryForbiddenError as exc:
+        raise HTTPException(403, str(exc)) from None
+    return {"deleted": True, "interaction_id": str(interaction_id)}
+
+
+# ==========================================
+# STATE 6.7.4 — LEARNING PROGRESS
+# ==========================================
+
+@router.get("/api/learning/progress")
+async def get_learning_progress_endpoint(
+    request: Request,
+    principal: Annotated[Principal, Depends(get_current_user)],
+    recent_limit: int = 15,
+):
+    engine = _require_db_engine(request)
+    return await run_in_threadpool(
+        get_learning_progress, engine, user_id=principal.user.id, recent_limit=recent_limit
+    )
+
+
+# ==========================================
+# STATE 6.7.5 — SAVED ROADMAPS & DASHBOARD
+# ==========================================
+
+@router.get("/api/learning/roadmaps")
+async def list_roadmaps_endpoint(
+    request: Request,
+    principal: Annotated[Principal, Depends(get_current_user)],
+    limit: int = 20,
+    offset: int = 0,
+):
+    engine = _require_db_engine(request)
+    return await run_in_threadpool(
+        list_roadmaps, engine, user_id=principal.user.id, limit=limit, offset=offset
+    )
+
+
+@router.post("/api/learning/roadmaps")
+async def save_roadmap_endpoint(
+    body: SaveRoadmapRequest,
+    request: Request,
+    principal: Annotated[Principal, Depends(get_current_user)],
+):
+    engine = _require_db_engine(request)
+    ws_id = account_workspace_id(principal.user.id)
+    await run_in_threadpool(ensure_account_workspace, engine, principal.user.id)
+    try:
+        return await run_in_threadpool(
+            save_roadmap,
+            engine,
+            user_id=principal.user.id,
+            workspace_id=ws_id,
+            topic=body.topic,
+            title=body.title,
+            items=[i.model_dump() for i in body.items],
+            snapshot=body.snapshot,
+        )
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None
+
+
+@router.get("/api/learning/roadmaps/{roadmap_id}")
+async def get_roadmap_endpoint(
+    roadmap_id: UUID,
+    request: Request,
+    principal: Annotated[Principal, Depends(get_current_user)],
+):
+    engine = _require_db_engine(request)
+    try:
+        return await run_in_threadpool(
+            get_roadmap, engine, user_id=principal.user.id, roadmap_id=roadmap_id
+        )
+    except RoadmapNotFoundError as exc:
+        raise HTTPException(404, str(exc)) from None
+    except RoadmapForbiddenError as exc:
+        raise HTTPException(403, str(exc)) from None
+
+
+@router.patch("/api/learning/roadmaps/{roadmap_id}/items/{item_key}")
+async def toggle_roadmap_item_endpoint(
+    roadmap_id: UUID,
+    item_key: str,
+    body: ToggleRoadmapItemRequest,
+    request: Request,
+    principal: Annotated[Principal, Depends(get_current_user)],
+):
+    engine = _require_db_engine(request)
+    try:
+        return await run_in_threadpool(
+            update_roadmap_item_completion,
+            engine,
+            user_id=principal.user.id,
+            roadmap_id=roadmap_id,
+            item_key=item_key,
+            completed=body.completed,
+        )
+    except RoadmapNotFoundError as exc:
+        raise HTTPException(404, str(exc)) from None
+    except RoadmapForbiddenError as exc:
+        raise HTTPException(403, str(exc)) from None
+
+
+@router.delete("/api/learning/roadmaps/{roadmap_id}")
+async def delete_roadmap_endpoint(
+    roadmap_id: UUID,
+    request: Request,
+    principal: Annotated[Principal, Depends(get_current_user)],
+):
+    engine = _require_db_engine(request)
+    try:
+        await run_in_threadpool(
+            delete_roadmap, engine, user_id=principal.user.id, roadmap_id=roadmap_id
+        )
+    except RoadmapNotFoundError as exc:
+        raise HTTPException(404, str(exc)) from None
+    except RoadmapForbiddenError as exc:
+        raise HTTPException(403, str(exc)) from None
+    return {"deleted": True, "roadmap_id": str(roadmap_id)}
+
+
+@router.get("/api/learning/dashboard")
+async def get_personal_dashboard_endpoint(
+    request: Request,
+    principal: Annotated[Principal, Depends(get_current_user)],
+):
+    engine = _require_db_engine(request)
+    return await run_in_threadpool(get_personal_dashboard, engine, user_id=principal.user.id)
