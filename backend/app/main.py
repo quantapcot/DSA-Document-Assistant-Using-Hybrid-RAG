@@ -7,7 +7,7 @@ import logging
 from pathlib import Path
 from fastapi import FastAPI
 from app.core.config import settings
-from app.api.routes import health, chat, practice, quiz, revision, study_topics, upload, documents, sessions
+from app.api.routes import health, chat, practice, quiz, revision, study_topics, tutor, upload, documents, sessions
 from app.api.middleware.observability import ObservabilityMiddleware
 from app.auth.application import auth_lifespan, install_auth
 from app.auth.config import AuthSettings
@@ -144,6 +144,7 @@ app.include_router(upload.router)
 app.include_router(documents.router)
 app.include_router(sessions.router)
 app.include_router(practice.router)
+app.include_router(tutor.router)
 
 @app.get("/", tags=["Root"])
 async def root():
