@@ -44,11 +44,33 @@ def get_upload_backend(request):
     return client, config
 
 
+READ_ONLY_SCOPES = {
+    ("benchmark-v1", "research"),
+    ("dsa-eval-v1", "evaluation"),
+    ("system_dsa_v1", "system_dsa_knowledge"),
+}
+_READ_ONLY_CORPORA = {"benchmark-v1", "dsa-eval-v1", "system_dsa_v1"}
+_READ_ONLY_WORKSPACES = {"research", "evaluation", "system_dsa_knowledge"}
+_UNSAFE_FILENAME_RE = re.compile(r"[\x00-\x1f\x7f]")
+
+
 def validate_mutable_scope(corpus_id, workspace_id):
     if not corpus_id.strip() or not workspace_id.strip():
         raise HTTPException(status_code=400, detail="Both scope IDs are required.")
-    if (corpus_id, workspace_id) in {("benchmark-v1", "research"), ("dsa-eval-v1", "evaluation")}:
+    if (corpus_id, workspace_id) in READ_ONLY_SCOPES or corpus_id in _READ_ONLY_CORPORA or workspace_id in _READ_ONLY_WORKSPACES:
+        if corpus_id == "system_dsa_v1" or workspace_id == "system_dsa_knowledge":
+            raise HTTPException(status_code=403, detail="The system knowledge base scope is read-only.")
         raise HTTPException(status_code=403, detail="The benchmark scope is read-only.")
+
+
+def _sanitize_upload_filename(raw_name: str | None) -> str:
+    raw = raw_name or ""
+    if _UNSAFE_FILENAME_RE.search(raw):
+        raise HTTPException(status_code=400, detail="Invalid characters in filename.")
+    cleaned = Path(raw.replace("\\", "/")).name.strip()
+    if not cleaned or cleaned in {".", ".."} or len(cleaned) > 200:
+        raise HTTPException(status_code=400, detail="Invalid upload filename.")
+    return cleaned
 
 
 def _upload_path(root, corpus_id, workspace_id, document_id, revision, suffix):
@@ -90,7 +112,7 @@ def _prior_uploads(client, config, corpus_id, workspace_id, filename, document_i
     while True:
         points, offset = client.scroll(
             config.collection, scroll_filter=selector, offset=offset, limit=256,
-            with_payload=["document_id", "filename", "metadata.upload_revision"],
+            with_payload=["document_id", "filename", "metadata.upload_revision", "metadata.document_sha256"],
             with_vectors=False,
         )
         for point in points:
@@ -105,6 +127,7 @@ def _prior_uploads(client, config, corpus_id, workspace_id, filename, document_i
 
 def _save_and_index(content, filename, suffix, client, config, corpus_id, workspace_id, registry=None):
     document_id = upload_document_id(filename)
+    content_sha256 = sha256(content).hexdigest()
     revision = uuid4().hex
     with scope_mutation_lock(config.collection, corpus_id, workspace_id):
         if registry is not None:
@@ -112,6 +135,10 @@ def _save_and_index(content, filename, suffix, client, config, corpus_id, worksp
         root = registry.directory(workspace_id) / "uploads" if registry is not None else resolve_upload_dir()
         path = _upload_path(root, corpus_id, workspace_id, document_id, revision, suffix)
         previous = _prior_uploads(client, config, corpus_id, workspace_id, filename, document_id)
+        duplicate_content = any(
+            (p.get("metadata") or {}).get("document_sha256") == content_sha256
+            for p in previous.values()
+        )
         path.parent.mkdir(parents=True, exist_ok=True)
         try:
             with path.open("xb") as stream:
@@ -123,6 +150,7 @@ def _save_and_index(content, filename, suffix, client, config, corpus_id, worksp
                 legacy_document_ids=tuple(old_id for old_id in previous if old_id != document_id),
                 upload_metadata={
                     "upload_revision": revision,
+                    "document_sha256": content_sha256,
                     "size_kb": round(len(content) / 1024, 2),
                     "uploaded_at": datetime.now(timezone.utc).isoformat(),
                 },
@@ -138,8 +166,15 @@ def _save_and_index(content, filename, suffix, client, config, corpus_id, worksp
                 except OSError:
                     logger.exception("Could not remove previous upload %s", old_path.name)
         invalidate_concept_cache(workspace_id, corpus_id)
-    return {**result, "status": "success", "stored_as": path.name,
-            "size_kb": round(len(content) / 1024, 2), "replaced": bool(previous)}
+    return {
+        **result,
+        "status": "success",
+        "stored_as": path.name,
+        "document_sha256": content_sha256,
+        "size_kb": round(len(content) / 1024, 2),
+        "replaced": bool(previous),
+        "duplicate_content": duplicate_content,
+    }
 
 
 @router.post("/api/upload", tags=["Upload & Ingestion"])
@@ -151,7 +186,7 @@ async def upload_document(
 ):
     workspace_id, corpus_id = resolve_scope(request, workspace_id, corpus_id)
     validate_mutable_scope(corpus_id, workspace_id)
-    filename = Path((file.filename or "").replace("\\", "/")).name
+    filename = _sanitize_upload_filename(file.filename)
     suffix = Path(filename).suffix.lower()
     if suffix not in (".pdf", ".docx"):
         raise HTTPException(status_code=400, detail="Only PDF and DOCX files are supported.")

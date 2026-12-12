@@ -57,6 +57,11 @@ def list_documents(
         "chunk_count": 0,
         "pages": set(),
         "file_type": "unknown",
+        "size_kb": None,
+        "uploaded_at": None,
+        "document_sha256": None,
+        "embedding_model": None,
+        "source_quality_warning_count": 0,
     })
 
     offset = None
@@ -81,6 +86,13 @@ def list_documents(
             meta = payload.get("metadata") or {}
             d["size_kb"] = meta.get("size_kb")
             d["uploaded_at"] = meta.get("uploaded_at")
+            if meta.get("document_sha256"):
+                d["document_sha256"] = meta.get("document_sha256")
+            if payload.get("embedding_model"):
+                d["embedding_model"] = payload.get("embedding_model")
+            sq_list = meta.get("source_quality_warnings")
+            if isinstance(sq_list, list):
+                d["source_quality_warning_count"] += len(sq_list)
             page = payload.get("page")
             if page:
                 d["pages"].add(page)
@@ -100,6 +112,9 @@ def list_documents(
             "file_type": d["file_type"],
             "size_kb": d["size_kb"],
             "uploaded_at": d["uploaded_at"],
+            "document_sha256": d["document_sha256"],
+            "embedding_model": d["embedding_model"],
+            "source_quality_warning_count": d["source_quality_warning_count"],
         })
 
     result.sort(key=lambda x: x["filename"])
@@ -126,6 +141,8 @@ def delete_document(
 
     Sau khi xóa thành công, BM25 cache của scope được invalidate tự động.
     """
+    if not document_id or not document_id.strip() or any(ord(c) < 32 for c in document_id):
+        raise HTTPException(status_code=400, detail="Invalid document_id.")
     workspace_id, corpus_id = resolve_scope(request, workspace_id, corpus_id)
     validate_mutable_scope(corpus_id, workspace_id)
     client, config = get_upload_backend(request)
