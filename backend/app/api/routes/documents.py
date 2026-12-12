@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 from collections import defaultdict
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from threading import Lock
 import time
 
@@ -34,59 +36,139 @@ def _orphan_registry_path(runtime_root: Path) -> Path:
     return runtime_root.resolve() / "pending_cleanup.json"
 
 
-def _record_orphan_file(runtime_root: Path, file_path: Path) -> None:
-    """Record a physical file that could not be unlinked after Qdrant deletion for controlled recovery (C59)."""
+def _atomic_write_json(path: Path, payload: object) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path: Path | None = None
+    try:
+        with NamedTemporaryFile(
+            dir=path.parent, prefix=".pending-cleanup-", suffix=".tmp",
+            mode="w", encoding="utf-8", newline="\n", delete=False,
+        ) as stream:
+            tmp_path = Path(stream.name)
+            json.dump(payload, stream, ensure_ascii=False, indent=2)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(tmp_path, path)
+        tmp_path = None
+    finally:
+        if tmp_path is not None:
+            tmp_path.unlink(missing_ok=True)
+
+
+def _load_orphan_entries(reg: Path) -> list[dict[str, str]] | None:
+    """Load pending orphan records; returns None on corrupt JSON so caller never wipes records (C61)."""
+    if not reg.exists():
+        return []
+    try:
+        loaded = json.loads(reg.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        logger.warning("Orphan cleanup registry unreadable/corrupt; preserving existing file without overwriting")
+        return None
+    if not isinstance(loaded, list):
+        return None
+    normalized: list[dict[str, str]] = []
+    for item in loaded:
+        if isinstance(item, str):
+            normalized.append({"path": item})
+        elif isinstance(item, dict) and isinstance(item.get("path"), str):
+            normalized.append({k: str(v) for k, v in item.items() if v is not None})
+    return normalized
+
+
+def _record_orphan_file(
+    runtime_root: Path,
+    file_path: Path,
+    *,
+    workspace_id: str | None = None,
+    corpus_id: str | None = None,
+    document_id: str | None = None,
+    revision: str | None = None,
+) -> None:
+    """Record a physical file that could not be unlinked after Qdrant deletion (C59/C61)."""
     reg = _orphan_registry_path(runtime_root)
     with _ORPHAN_LOCK:
-        reg.parent.mkdir(parents=True, exist_ok=True)
-        existing: list[str] = []
-        if reg.exists():
+        existing = _load_orphan_entries(reg)
+        if existing is None:
+            # Corrupt registry: back it up rather than silently losing pending records
+            backup = reg.with_suffix(".corrupt.json")
             try:
-                loaded = json.loads(reg.read_text(encoding="utf-8"))
-                if isinstance(loaded, list):
-                    existing = [str(p) for p in loaded if isinstance(p, str)]
-            except (OSError, ValueError):
-                existing = []
+                os.replace(reg, backup)
+            except OSError:
+                return
+            existing = []
         target = str(file_path.resolve())
-        if target not in existing:
-            existing.append(target)
-        reg.write_text(json.dumps(existing, ensure_ascii=False, indent=2), encoding="utf-8")
+        if not any(entry.get("path") == target for entry in existing):
+            rec: dict[str, str] = {"path": target}
+            if workspace_id:
+                rec["workspace_id"] = workspace_id
+            if corpus_id:
+                rec["corpus_id"] = corpus_id
+            if document_id:
+                rec["document_id"] = document_id
+            if revision:
+                rec["revision"] = revision
+            existing.append(rec)
+        _atomic_write_json(reg, existing)
 
 
-def retry_orphan_cleanup(runtime_root: Path, allowed_root: Path) -> dict[str, list[str]]:
-    """Retry removing previously recorded orphan upload files strictly contained under `allowed_root` (C59)."""
+def retry_orphan_cleanup(
+    runtime_root: Path,
+    allowed_root: Path,
+    *,
+    workspace_id: str | None = None,
+    corpus_id: str | None = None,
+    active_paths: set[Path] | None = None,
+) -> dict[str, list[str]]:
+    """Retry removing recorded orphan files under `allowed_root`, preserving records for other workspaces (C61)."""
     reg = _orphan_registry_path(runtime_root)
     resolved_allowed = allowed_root.resolve()
+    resolved_active = {p.resolve() for p in (active_paths or set())}
     removed: list[str] = []
-    remaining: list[str] = []
+    remaining: list[dict[str, str]] = []
+    preserved_other_scope: list[str] = []
     with _ORPHAN_LOCK:
-        if not reg.exists():
-            return {"removed": [], "remaining": []}
-        try:
-            entries = json.loads(reg.read_text(encoding="utf-8"))
-            if not isinstance(entries, list):
-                entries = []
-        except (OSError, ValueError):
-            entries = []
-        for raw in entries:
-            if not isinstance(raw, str):
-                continue
+        entries = _load_orphan_entries(reg)
+        if entries is None:
+            return {"removed": [], "remaining": [], "preserved_other_scope": []}
+        if not entries:
+            return {"removed": [], "remaining": [], "preserved_other_scope": []}
+        for entry in entries:
+            raw = entry["path"]
             cand = Path(raw)
+            # Preserve records belonging to a different workspace/corpus untouched
+            if workspace_id and entry.get("workspace_id") and entry["workspace_id"] != workspace_id:
+                remaining.append(entry)
+                preserved_other_scope.append(cand.name)
+                continue
+            if corpus_id and entry.get("corpus_id") and entry["corpus_id"] != corpus_id:
+                remaining.append(entry)
+                preserved_other_scope.append(cand.name)
+                continue
             try:
                 resolved = cand.resolve()
                 if not resolved.is_relative_to(resolved_allowed):
+                    # Preserve out-of-scope record rather than silently dropping it
+                    remaining.append(entry)
+                    preserved_other_scope.append(cand.name)
+                    continue
+                if resolved in resolved_active:
+                    # Never unlink a file currently referenced by an active revision
                     continue
                 resolved.unlink()
                 removed.append(resolved.name)
             except FileNotFoundError:
                 removed.append(cand.name)
             except OSError:
-                remaining.append(raw)
+                remaining.append(entry)
         if remaining:
-            reg.write_text(json.dumps(remaining, ensure_ascii=False, indent=2), encoding="utf-8")
+            _atomic_write_json(reg, remaining)
         else:
             reg.unlink(missing_ok=True)
-    return {"removed": removed, "remaining": [Path(p).name for p in remaining]}
+    return {
+        "removed": removed,
+        "remaining": [Path(e["path"]).name for e in remaining],
+        "preserved_other_scope": preserved_other_scope,
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -249,9 +331,16 @@ def delete_document(
                         time.sleep(0.02)
                     else:
                         logger.warning("Could not remove upload %s; queued for controlled orphan cleanup", path.name)
-                        _record_orphan_file(runtime_root, path)
+                        _record_orphan_file(
+                            runtime_root,
+                            path,
+                            workspace_id=workspace_id,
+                            corpus_id=corpus_id,
+                            document_id=document_id,
+                            revision=(payload.get("metadata") or {}).get("upload_revision"),
+                        )
                         pending_cleanup.append(path.name)
-        retry_orphan_cleanup(runtime_root, root)
+        retry_orphan_cleanup(runtime_root, root, workspace_id=workspace_id, corpus_id=corpus_id)
     filename = payload.get("filename", "")
     return {
         "status": "deleted_with_pending_file_cleanup" if pending_cleanup else "deleted",

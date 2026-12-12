@@ -10,7 +10,7 @@ from uuid import uuid4
 from pydantic import BaseModel, Field, PrivateAttr
 
 from app.core.config import settings
-from app.core.telemetry import study_metrics
+from app.core.telemetry import record_verification_trace, study_metrics
 from app.document_processing.source_quality import assess_passages_source_quality
 from app.orchestration.study_evidence import normalized_text
 from app.schemas.contracts import QuizContent, QuizQuestion, QuizResponse
@@ -138,8 +138,10 @@ def _candidates(payload, pending, source_count):
             reason = "invalid_citations"
         else:
             accepted[question.slot] = question
+            record_verification_trace(stage, slot=question.slot, status="accepted")
             continue
         reject(stage, reason, slot=question.slot)
+        record_verification_trace(stage, slot=question.slot, status="rejected", reason=reason)
     for slot in pending:
         if slot not in accepted:
             reject(stage, "no_valid_candidate", slot=slot)
@@ -429,6 +431,14 @@ def _verified_questions(topic, evidence, count, calls, *, concept_names=None):
                     det_slots.add(item["slot"])
                     if metrics := study_metrics.get():
                         metrics.deterministic_verified += 1
+                    record_verification_trace(
+                        "quiz.deterministic_template",
+                        slot=item["slot"],
+                        status="verified",
+                        solver_kind=(item.get("problem_spec") or {}).get("solver_kind"),
+                        problem_spec=item.get("problem_spec"),
+                        repair_attempt=attempt,
+                    )
                 if det_slots:
                     llm_pending = [s for s in pending if s not in det_slots]
 

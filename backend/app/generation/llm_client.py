@@ -201,7 +201,8 @@ def generate_answer(system_prompt, user_prompt, *, temperature=0.3, max_tokens=1
                 f"{settings.GROQ_BASE_URL}|{key.get_secret_value()}|{settings.GROQ_MODEL}",
                 estimated_prompt + max_tokens,
                 rpm=settings.GROQ_REQUESTS_PER_MINUTE, tpm=settings.GROQ_TOKENS_PER_MINUTE,
-                rpd=settings.GROQ_REQUESTS_PER_DAY, deadline=deadline,
+                rpd=settings.GROQ_REQUESTS_PER_DAY, tpd=settings.GROQ_TOKENS_PER_DAY,
+                deadline=deadline,
             )
         except BudgetError as error:
             failure = error.code

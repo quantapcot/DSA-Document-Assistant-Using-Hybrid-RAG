@@ -7,7 +7,7 @@ from time import monotonic
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.core.telemetry import study_metrics
+from app.core.telemetry import record_verification_trace, study_metrics
 from app.document_processing.source_quality import assess_passages_source_quality
 from app.orchestration.study_evidence import normalized_text
 from app.schemas.contracts import RoadmapContent, RoadmapItem, RoadmapResponse
@@ -113,12 +113,16 @@ def _valid_drafts(raw_rows, batch, passages):
         text = (draft.objective, *draft.key_knowledge)
         if len(sources) != len(draft.sources) or not sources <= allowed.get(draft.topic_id, set()):
             reject("roadmap.citation", "invalid_topic_sources")
+            record_verification_trace("roadmap.draft", topic_id=draft.topic_id, status="rejected", reason="invalid_topic_sources")
         elif not any(supports_quote(draft.support_quote, passages[label - 1]["text"]) for label in sources):
             reject("roadmap.quote", "unsupported_excerpt")
+            record_verification_trace("roadmap.draft", topic_id=draft.topic_id, status="rejected", reason="unsupported_excerpt")
         elif not all(normalized_text(line) and not _SOURCE_LABEL.search(line) for line in text):
             reject("roadmap.content", "invalid_learning_text")
+            record_verification_trace("roadmap.draft", topic_id=draft.topic_id, status="rejected", reason="invalid_learning_text")
         else:
             accepted[draft.topic_id] = draft
+            record_verification_trace("roadmap.draft", topic_id=draft.topic_id, status="accepted")
     return accepted
 
 
@@ -151,9 +155,23 @@ def _review_drafts(topic, drafts, batch, passages):
             continue
         if review.topic_id not in seen and review.on_topic and review.supported:
             approved.add(review.topic_id)
+            record_verification_trace(
+                "roadmap.review",
+                topic_id=review.topic_id,
+                status="approved",
+                verdict={"on_topic": review.on_topic, "supported": review.supported},
+            )
         else:
             approved.discard(review.topic_id)
-            reject("roadmap.review", "duplicate_review" if review.topic_id in seen else "off_topic_or_unsupported")
+            reason = "duplicate_review" if review.topic_id in seen else "off_topic_or_unsupported"
+            reject("roadmap.review", reason)
+            record_verification_trace(
+                "roadmap.review",
+                topic_id=review.topic_id,
+                status="rejected",
+                reason=reason,
+                verdict={"on_topic": review.on_topic, "supported": review.supported},
+            )
         seen.add(review.topic_id)
     return {identifier: drafts[identifier] for identifier in approved}, error_code
 

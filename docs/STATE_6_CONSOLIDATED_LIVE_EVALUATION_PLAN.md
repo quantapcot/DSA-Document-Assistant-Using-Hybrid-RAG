@@ -10,11 +10,11 @@
 
 | Thứ tự ưu tiên | Sub-state & Gate | Quy mô Runs / Cases | Ước tính API Calls | Expected Tokens | Worst-Case Reservation (gồm retry allowance ~20%) | Hình thức chấm điểm |
 |---|---|---|---:|---:|---:|---|
-| **P1 (Cao nhất)** | **6.8.2 Chat** (`G4-07`, `G4-10`) | `20` cases (`HO20` / `Q40` sample) | `20` calls | `~42,000` tok | `~58,000` tok | Human rubric (ưu tiên thay LLM-as-judge để tiết kiệm quota) |
-| **P2** | **6.8.3 Quiz** (`G4-12 >= 6/8`, `G4-13 >= 32/40`, `QZ_08`) | `9–10` quiz runs (`8` core topics + `QZ_08`) | `45–60` stage calls | `~95,000` tok | `~135,000` tok | Deterministic solver + Human QA |
-| **P3** | **6.8.4 Roadmap** (`RM_02`–`RM_05`) | `4` roadmap runs | `24–36` stage calls | `~50,000` tok | `~70,000` tok | Structural DAG + verbatim check + Human 5D rubric |
-| **P4** | **6.6.6 AI Code Tutor** (`9/9` modes) | `12–18` tutor scenarios | `12–18` calls | `~35,000` tok | `~50,000` tok | Schema/provenance check + Human pedagogical rubric |
-| **TỔNG CỘNG** | **4 Live Evaluation Suites** | **`45–52` runs** | **`101–134` API calls** | **`~222,000` tok** | **`~313,000` tok** | **Chạy theo từng đợt (wave) có checkpoint/resume** |
+| **P1 (Wave 1 — Cao nhất)** | **6.8.2 Chat** (`G4-07`, `G4-10`) | **Đúng `20` cases `HO20`** (`heldout_20_v2.jsonl`, **không** thay thế bằng Q40 sample để tính `G4-07`) | `20` calls | `~42,000` tok | `~58,000+` tok *(ước tính có retry; không phải hard upper bound)* | Human rubric (ưu tiên thay LLM-as-judge) |
+| **P2 (Wave 2)** | **6.8.3 Quiz** (`G4-12 >= 6/8`, `G4-13 >= 32/40`, `QZ_08`) | `9–10` quiz runs (`8` core topics + `QZ_08`) | `45–60` stage calls | `~95,000` tok | `~135,000+` tok *(tùy số vòng refill/repair)* | Deterministic solver + Human QA |
+| **P3 (Wave 3)** | **6.8.4 Roadmap** (`RM_02`–`RM_05`) | `4` roadmap runs | `24–36` stage calls | `~50,000` tok | `~70,000+` tok *(tùy số batch & retry)* | Structural DAG + verbatim check + Human 5D rubric |
+| **P4 (Wave 4)** | **6.6.6 AI Code Tutor** (`9/9` modes) | `12–18` tutor scenarios | `12–18` calls | `~35,000` tok | `~50,000+` tok *(capped `<= 3,800` tok/call)* | Schema/provenance check + Human pedagogical rubric |
+| **TỔNG CỘNG (Ước tính lập kế hoạch)** | **4 Waves** | **`45–52` runs** | **`101–134` API calls** | **`~222,000` tok** | **`~313,000+` tok** *(ước tính lập kế hoạch, **không** coi là hard worst-case đã chứng minh)* | **Chạy theo từng wave có cumulative cap & checkpoint/resume** |
 
 ---
 
