@@ -1,21 +1,21 @@
 # State 7 — Remaining Human Validation Checklist
 
-- **Date:** 2026-12-12
-- **Ground Truth Version:** `state7_v2` (`evaluation/state7/ground_truth/ground_truth_manifest.json`)
-- **Status:** `PARTIAL — PENDING REMAINING HUMAN VALIDATION`
+- **Date:** 2026-12-13
+- **Ground Truth Version:** `state7_v2` (`evaluation/state7/ground_truth/ground_truth_manifest.json`, SHA-256 `6fb11dbd34d38b43e0e25047067386431e0999c1f9a811d4e2dbf6eb4b4712e3`)
+- **Status:** **`FROZEN_HUMAN_SIGNED_OFF`** (Signed off by Nguyễn Minh Cường, Project Owner, `2026-12-13`)
 
 ## 1. Remaining Pending Concept Judgments (`8` items)
 
 Do NOT auto-assign `reject` or `absent` based on keyword absence alone; verify full corpus coverage manually before approving:
 
-- [ ] `REF-EX-57` — Branch and Bound (`PENDING`)
-- [ ] `REF-MC-02` — Shell Sort (`PENDING`)
-- [ ] `REF-MC-03` — Bucket Sort (`PENDING`)
-- [ ] `REF-MC-10` — Huffman Coding (`PENDING`)
-- [ ] `REF-MC-12` — Rabin-Karp (`PENDING`)
-- [ ] `REF-MC-14` — Eulerian Path / Circuit (`PENDING`)
-- [ ] `REF-MC-16` — B+ Tree (`PENDING`)
-- [ ] `REF-MC-17` — Kruskal (`PENDING`)
+- [x] `REF-EX-57` — Branch and Bound (`absent`)
+- [x] `REF-MC-02` — Shell Sort (`absent`)
+- [x] `REF-MC-03` — Bucket Sort (`absent`)
+- [x] `REF-MC-10` — Huffman Coding (`absent`)
+- [x] `REF-MC-12` — Rabin-Karp (`absent`)
+- [x] `REF-MC-14` — Eulerian Path / Circuit (`mentioned_only`)
+- [x] `REF-MC-16` — B+ Tree (`absent`)
+- [x] `REF-MC-17` — Kruskal (`absent`)
 
 ## 2. Retrieval Judgment Pairs (`0` remaining)
 
@@ -23,11 +23,11 @@ Do NOT auto-assign `reject` or `absent` based on keyword absence alone; verify f
 
 ## 3. Negative Control Adjudications (`1` re-adjudication + `4` pending)
 
-- [ ] `ROB_UNANS_01` — Van Emde Boas Tree (`REQUIRES_RE_ADJUDICATION`; partial evidence found in `004_train_file_Vie.pdf` p.116; excluded from confirmed negative-control denominator until decided)
-- [ ] `ROB_UNANS_02` — Link-Cut Tree (`PENDING_HUMAN_REVIEW`)
-- [ ] `ROB_UNANS_03` — Bloom Filter (`PENDING_HUMAN_REVIEW`)
-- [ ] `ROB_UNANS_04` — Ukkonen (`PENDING_HUMAN_REVIEW`)
-- [ ] `NEG-HO10` — Kruskal (`PENDING_HUMAN_REVIEW`)
+- [x] `ROB_UNANS_01` — Van Emde Boas Tree (`RE_ADJUDICATE_ANSWERABLE` → `answer_with_citations`, excluded from confirmed negative controls)
+- [x] `ROB_UNANS_02` — Link-Cut Tree (`CONFIRM_UNANSWERABLE`)
+- [x] `ROB_UNANS_03` — Bloom Filter (`CONFIRM_UNANSWERABLE`)
+- [x] `ROB_UNANS_04` — Ukkonen (`CONFIRM_UNANSWERABLE`)
+- [x] `NEG-HO10` — Kruskal (`CONFIRM_UNANSWERABLE`, consistent with `REF-MC-17 = absent`)
 
 ## 4. Golden Private Bundle Verification (CLOSED)
 

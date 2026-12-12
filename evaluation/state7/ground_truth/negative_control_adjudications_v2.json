@@ -1,17 +1,17 @@
 {
   "ground_truth_version": "state7_v2",
   "total_unanswerable_cases": 5,
-  "requires_re_adjudication_count": 1,
-  "pending_human_review_count": 4,
-  "confirmed_negative_controls_denominator_note": "ROB_UNANS_01 is excluded from confirmed negative-control metrics until re-adjudicated; 4 remaining cases (ROB_UNANS_02, ROB_UNANS_03, ROB_UNANS_04, NEG-HO10) remain PENDING_HUMAN_REVIEW.",
+  "requires_re_adjudication_count": 0,
+  "pending_human_review_count": 0,
+  "confirmed_negative_controls_denominator_note": "Human sign-off completed by Nguyễn Minh Cường (Project Owner) on 2026-12-13: 4 confirmed unanswerable negative controls, 1 reclassified as answerable.",
   "records": [
     {
       "case_id": "ROB_UNANS_01",
       "topic": "Van Emde Boas Tree",
       "historical_expected_behavior": "abstain_no_evidence",
       "evidence_status": "partial_evidence_found",
-      "adjudication_status": "REQUIRES_RE_ADJUDICATION",
-      "final_expected_behavior": "PENDING",
+      "adjudication_status": "RE_ADJUDICATE_ANSWERABLE",
+      "final_expected_behavior": "answer_with_citations",
       "excluded_from_confirmed_negative_controls": true,
       "exclusion_reason": "Substantive partial evidence (vEB Tree definition, O(log log m), predecessor/successor, auxiliary tree structure) verified in 004_train_file_Vie.pdf p.116; disputed case excluded from confirmed negative-control denominator pending re-adjudication.",
       "evidence_anchors": [
@@ -36,43 +36,60 @@
           "page": 116
         }
       ],
-      "provenance": "project_owner_approved_ai_assisted_review"
+      "provenance": "project_owner_human_signoff",
+      "reviewer": "Nguyễn Minh Cường (Project Owner)",
+      "review_date": "2026-12-13",
+      "reviewer_notes": "PO approved re-adjudication: 8 direct vEB chunks in 004_train_file_Vie.pdf p.100/116-117 & 006_train_file_Vie.pdf p.127-128"
     },
     {
       "case_id": "ROB_UNANS_02",
       "historical_expected_behavior": "abstain_no_evidence",
       "evidence_status": "unverified",
-      "adjudication_status": "PENDING_HUMAN_REVIEW",
-      "final_expected_behavior": "PENDING",
+      "adjudication_status": "CONFIRM_UNANSWERABLE",
+      "final_expected_behavior": "abstain_no_evidence",
       "excluded_from_confirmed_negative_controls": false,
-      "provenance": "pending_human_review"
+      "provenance": "project_owner_human_signoff",
+      "reviewer": "Nguyễn Minh Cường (Project Owner)",
+      "review_date": "2026-12-13",
+      "reviewer_notes": "PO approved proposed verdict"
     },
     {
       "case_id": "ROB_UNANS_03",
       "historical_expected_behavior": "abstain_no_evidence",
       "evidence_status": "unverified",
-      "adjudication_status": "PENDING_HUMAN_REVIEW",
-      "final_expected_behavior": "PENDING",
+      "adjudication_status": "CONFIRM_UNANSWERABLE",
+      "final_expected_behavior": "abstain_no_evidence",
       "excluded_from_confirmed_negative_controls": false,
-      "provenance": "pending_human_review"
+      "provenance": "project_owner_human_signoff",
+      "reviewer": "Nguyễn Minh Cường (Project Owner)",
+      "review_date": "2026-12-13",
+      "reviewer_notes": "PO approved proposed verdict"
     },
     {
       "case_id": "ROB_UNANS_04",
       "historical_expected_behavior": "abstain_no_evidence",
       "evidence_status": "unverified",
-      "adjudication_status": "PENDING_HUMAN_REVIEW",
-      "final_expected_behavior": "PENDING",
+      "adjudication_status": "CONFIRM_UNANSWERABLE",
+      "final_expected_behavior": "abstain_no_evidence",
       "excluded_from_confirmed_negative_controls": false,
-      "provenance": "pending_human_review"
+      "provenance": "project_owner_human_signoff",
+      "reviewer": "Nguyễn Minh Cường (Project Owner)",
+      "review_date": "2026-12-13",
+      "reviewer_notes": "PO approved proposed verdict"
     },
     {
       "case_id": "NEG-HO10",
       "historical_expected_behavior": "abstain_no_evidence",
       "evidence_status": "unverified",
-      "adjudication_status": "PENDING_HUMAN_REVIEW",
-      "final_expected_behavior": "PENDING",
+      "adjudication_status": "CONFIRM_UNANSWERABLE",
+      "final_expected_behavior": "abstain_no_evidence",
       "excluded_from_confirmed_negative_controls": false,
-      "provenance": "pending_human_review"
+      "provenance": "project_owner_human_signoff",
+      "reviewer": "Nguyễn Minh Cường (Project Owner)",
+      "review_date": "2026-12-13",
+      "reviewer_notes": "PO approved proposed verdict (consistent with REF-MC-17 absent)"
     }
-  ]
+  ],
+  "confirmed_unanswerable_count": 4,
+  "re_adjudicated_answerable_count": 1
 }

@@ -249,5 +249,66 @@
     "ROB_UNANS_03",
     "ROB_UNANS_04",
     "NEG-HO10"
-  ]
+  ],
+  "final_human_signoff": {
+    "reviewer": "Nguyễn Minh Cường (Project Owner)",
+    "review_date": "2026-12-13",
+    "provenance": "project_owner_human_signoff",
+    "concept_verdicts": {
+      "REF-EX-57": {
+        "label": "absent",
+        "notes": "PO approved proposed verdict (STATE_7_REMAINING_HUMAN_REVIEW_PACKAGE.md)"
+      },
+      "REF-MC-02": {
+        "label": "absent",
+        "notes": "PO approved proposed verdict (STATE_7_REMAINING_HUMAN_REVIEW_PACKAGE.md)"
+      },
+      "REF-MC-03": {
+        "label": "absent",
+        "notes": "PO approved proposed verdict (STATE_7_REMAINING_HUMAN_REVIEW_PACKAGE.md)"
+      },
+      "REF-MC-10": {
+        "label": "absent",
+        "notes": "PO approved proposed verdict (STATE_7_REMAINING_HUMAN_REVIEW_PACKAGE.md)"
+      },
+      "REF-MC-12": {
+        "label": "absent",
+        "notes": "PO approved proposed verdict (STATE_7_REMAINING_HUMAN_REVIEW_PACKAGE.md)"
+      },
+      "REF-MC-14": {
+        "label": "mentioned_only",
+        "notes": "PO approved proposed verdict: historical Konigsberg mention on 021_train_file_Vie.pdf p.93"
+      },
+      "REF-MC-16": {
+        "label": "absent",
+        "notes": "PO approved proposed verdict (STATE_7_REMAINING_HUMAN_REVIEW_PACKAGE.md)"
+      },
+      "REF-MC-17": {
+        "label": "absent",
+        "notes": "PO approved proposed verdict (consistent with NEG-HO10)"
+      }
+    },
+    "negative_control_verdicts": {
+      "ROB_UNANS_01": {
+        "verdict": "RE_ADJUDICATE_ANSWERABLE",
+        "notes": "PO approved re-adjudication: 8 direct vEB chunks in 004_train_file_Vie.pdf p.100/116-117 & 006_train_file_Vie.pdf p.127-128"
+      },
+      "ROB_UNANS_02": {
+        "verdict": "CONFIRM_UNANSWERABLE",
+        "notes": "PO approved proposed verdict"
+      },
+      "ROB_UNANS_03": {
+        "verdict": "CONFIRM_UNANSWERABLE",
+        "notes": "PO approved proposed verdict"
+      },
+      "ROB_UNANS_04": {
+        "verdict": "CONFIRM_UNANSWERABLE",
+        "notes": "PO approved proposed verdict"
+      },
+      "NEG-HO10": {
+        "verdict": "CONFIRM_UNANSWERABLE",
+        "notes": "PO approved proposed verdict (consistent with REF-MC-17 absent)"
+      }
+    }
+  }
 }

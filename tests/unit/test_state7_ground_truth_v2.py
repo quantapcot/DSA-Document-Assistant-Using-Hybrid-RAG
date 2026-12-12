@@ -33,8 +33,8 @@ def test_state7_v2_concept_inventory_denominator_and_decomposition_integrity():
     ci = json.loads((DEFAULT_OUT_DIR / "concept_inventory_judgments_v2.json").read_text(encoding="utf-8"))
     decomp = json.loads((DEFAULT_OUT_DIR / "concept_decomposition_mapping.json").read_text(encoding="utf-8"))
 
-    assert ci["counts"] == {"total": 107, "supported": 91, "mentioned_only": 8, "PENDING": 8}
-    assert sorted(ci["pending_ref_ids"]) == sorted(REMAINING_PENDING_CONCEPT_IDS)
+    assert ci["counts"] == {"total": 107, "supported": 91, "mentioned_only": 9, "absent": 7, "PENDING": 0}
+    assert ci["pending_ref_ids"] == []
 
     records = ci["records"]
     ids = [r["inventory_id"] for r in records]
@@ -51,13 +51,17 @@ def test_state7_v2_concept_inventory_denominator_and_decomposition_integrity():
     assert all(r["human_confirmed"]["label"] == "supported" for r in atomic)
     assert all(len(r["human_confirmed"]["evidence_anchors"]) >= 1 for r in atomic)
 
-    # Verify the 5 single approved concepts
+    # Verify the 5 single approved concepts + 8 PO-signed final concepts
     by_id = {r["inventory_id"]: r for r in records}
     assert by_id["REF-EX-54"]["human_confirmed"]["label"] == "mentioned_only"
     assert by_id["REF-EX-56"]["human_confirmed"]["label"] == "supported"
     assert by_id["REF-EX-61"]["human_confirmed"]["label"] == "supported"
     assert by_id["REF-MC-04"]["human_confirmed"]["label"] == "supported"
     assert by_id["REF-MC-15"]["human_confirmed"]["label"] == "mentioned_only"
+    assert by_id["REF-MC-14"]["human_confirmed"]["label"] == "mentioned_only"
+    for absent_id in ("REF-EX-57", "REF-MC-02", "REF-MC-03", "REF-MC-10", "REF-MC-12", "REF-MC-16", "REF-MC-17"):
+        assert by_id[absent_id]["human_confirmed"]["label"] == "absent"
+        assert by_id[absent_id]["human_confirmed"]["provenance"] == "project_owner_human_signoff"
 
 
 def test_state7_v2_retrieval_uniqueness_and_negative_controls():
@@ -84,19 +88,34 @@ def test_state7_v2_retrieval_uniqueness_and_negative_controls():
 
     neg = json.loads((DEFAULT_OUT_DIR / "negative_control_adjudications_v2.json").read_text(encoding="utf-8"))
     assert neg["total_unanswerable_cases"] == 5
-    assert neg["requires_re_adjudication_count"] == 1
-    assert neg["pending_human_review_count"] == 4
+    assert neg["requires_re_adjudication_count"] == 0
+    assert neg["pending_human_review_count"] == 0
+    assert neg["confirmed_unanswerable_count"] == 4
+    assert neg["re_adjudicated_answerable_count"] == 1
     by_case = {r["case_id"]: r for r in neg["records"]}
-    assert by_case["ROB_UNANS_01"]["adjudication_status"] == "REQUIRES_RE_ADJUDICATION"
+    assert by_case["ROB_UNANS_01"]["adjudication_status"] == "RE_ADJUDICATE_ANSWERABLE"
     assert by_case["ROB_UNANS_01"]["excluded_from_confirmed_negative_controls"] is True
-    assert by_case["ROB_UNANS_01"]["final_expected_behavior"] == "PENDING"
+    assert by_case["ROB_UNANS_01"]["final_expected_behavior"] == "answer_with_citations"
     for cid in ("ROB_UNANS_02", "ROB_UNANS_03", "ROB_UNANS_04", "NEG-HO10"):
-        assert by_case[cid]["adjudication_status"] == "PENDING_HUMAN_REVIEW"
+        assert by_case[cid]["adjudication_status"] == "CONFIRM_UNANSWERABLE"
+        assert by_case[cid]["final_expected_behavior"] == "abstain_no_evidence"
+        assert by_case[cid]["excluded_from_confirmed_negative_controls"] is False
 
 
 def test_state7_v2_builder_is_deterministic_and_idempotent(tmp_path: Path):
     if not (DEFAULT_SOURCE_DIR / "chunks.jsonl").exists():
         return  # Local human-validation source archive is machine-local
-    rebuilt = build_state7_ground_truth_v2(source_dir=DEFAULT_SOURCE_DIR, out_dir=tmp_path)
+    import sys
+
+    scripts_dir = str(Path(__file__).resolve().parents[2] / "scripts")
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
+    import import_state7_human_signoff as imp
+
+    build_state7_ground_truth_v2(source_dir=DEFAULT_SOURCE_DIR, out_dir=tmp_path)
+    decisions = json.loads((DEFAULT_OUT_DIR / "human_validation_decisions.json").read_text(encoding="utf-8"))
+    imp.apply_human_signoff(tmp_path, decisions["final_human_signoff"])
+
+    rebuilt = json.loads((tmp_path / "ground_truth_manifest.json").read_text(encoding="utf-8"))
     committed = json.loads((DEFAULT_OUT_DIR / "ground_truth_manifest.json").read_text(encoding="utf-8"))
     assert rebuilt["output_hashes_sha256"] == committed["output_hashes_sha256"]

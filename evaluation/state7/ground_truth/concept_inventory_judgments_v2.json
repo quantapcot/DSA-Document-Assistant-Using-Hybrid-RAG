@@ -6,19 +6,11 @@
   "counts": {
     "total": 107,
     "supported": 91,
-    "mentioned_only": 8,
-    "PENDING": 8
+    "mentioned_only": 9,
+    "absent": 7,
+    "PENDING": 0
   },
-  "pending_ref_ids": [
-    "REF-EX-57",
-    "REF-MC-02",
-    "REF-MC-03",
-    "REF-MC-10",
-    "REF-MC-12",
-    "REF-MC-14",
-    "REF-MC-16",
-    "REF-MC-17"
-  ],
+  "pending_ref_ids": [],
   "records": [
     {
       "inventory_id": "REF-EX-01",
@@ -659,8 +651,11 @@
       "parent_concept": "—",
       "derived_from": null,
       "human_confirmed": {
-        "label": "PENDING",
-        "provenance": "pending_human_review"
+        "label": "absent",
+        "provenance": "project_owner_human_signoff",
+        "reviewer": "Nguyễn Minh Cường (Project Owner)",
+        "review_date": "2026-12-13",
+        "notes": "PO approved proposed verdict (STATE_7_REMAINING_HUMAN_REVIEW_PACKAGE.md)"
       }
     },
     {
@@ -778,8 +773,11 @@
       "parent_concept": "Sorting",
       "derived_from": null,
       "human_confirmed": {
-        "label": "PENDING",
-        "provenance": "pending_human_review"
+        "label": "absent",
+        "provenance": "project_owner_human_signoff",
+        "reviewer": "Nguyễn Minh Cường (Project Owner)",
+        "review_date": "2026-12-13",
+        "notes": "PO approved proposed verdict (STATE_7_REMAINING_HUMAN_REVIEW_PACKAGE.md)"
       }
     },
     {
@@ -789,8 +787,11 @@
       "parent_concept": "Sorting",
       "derived_from": null,
       "human_confirmed": {
-        "label": "PENDING",
-        "provenance": "pending_human_review"
+        "label": "absent",
+        "provenance": "project_owner_human_signoff",
+        "reviewer": "Nguyễn Minh Cường (Project Owner)",
+        "review_date": "2026-12-13",
+        "notes": "PO approved proposed verdict (STATE_7_REMAINING_HUMAN_REVIEW_PACKAGE.md)"
       }
     },
     {
@@ -874,8 +875,11 @@
       "parent_concept": "Greedy",
       "derived_from": null,
       "human_confirmed": {
-        "label": "PENDING",
-        "provenance": "pending_human_review"
+        "label": "absent",
+        "provenance": "project_owner_human_signoff",
+        "reviewer": "Nguyễn Minh Cường (Project Owner)",
+        "review_date": "2026-12-13",
+        "notes": "PO approved proposed verdict (STATE_7_REMAINING_HUMAN_REVIEW_PACKAGE.md)"
       }
     },
     {
@@ -896,8 +900,11 @@
       "parent_concept": "String Algorithms",
       "derived_from": null,
       "human_confirmed": {
-        "label": "PENDING",
-        "provenance": "pending_human_review"
+        "label": "absent",
+        "provenance": "project_owner_human_signoff",
+        "reviewer": "Nguyễn Minh Cường (Project Owner)",
+        "review_date": "2026-12-13",
+        "notes": "PO approved proposed verdict (STATE_7_REMAINING_HUMAN_REVIEW_PACKAGE.md)"
       }
     },
     {
@@ -918,8 +925,11 @@
       "parent_concept": "Graph",
       "derived_from": null,
       "human_confirmed": {
-        "label": "PENDING",
-        "provenance": "pending_human_review"
+        "label": "mentioned_only",
+        "provenance": "project_owner_human_signoff",
+        "reviewer": "Nguyễn Minh Cường (Project Owner)",
+        "review_date": "2026-12-13",
+        "notes": "PO approved proposed verdict: historical Konigsberg mention on 021_train_file_Vie.pdf p.93"
       }
     },
     {
@@ -948,8 +958,11 @@
       "parent_concept": "B Tree",
       "derived_from": null,
       "human_confirmed": {
-        "label": "PENDING",
-        "provenance": "pending_human_review"
+        "label": "absent",
+        "provenance": "project_owner_human_signoff",
+        "reviewer": "Nguyễn Minh Cường (Project Owner)",
+        "review_date": "2026-12-13",
+        "notes": "PO approved proposed verdict (STATE_7_REMAINING_HUMAN_REVIEW_PACKAGE.md)"
       }
     },
     {
@@ -959,8 +972,11 @@
       "parent_concept": "Minimum Spanning Tree",
       "derived_from": null,
       "human_confirmed": {
-        "label": "PENDING",
-        "provenance": "pending_human_review"
+        "label": "absent",
+        "provenance": "project_owner_human_signoff",
+        "reviewer": "Nguyễn Minh Cường (Project Owner)",
+        "review_date": "2026-12-13",
+        "notes": "PO approved proposed verdict (consistent with NEG-HO10)"
       }
     },
     {
