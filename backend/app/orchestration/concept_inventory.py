@@ -224,6 +224,25 @@ def _build_study_alias_map() -> dict[str, tuple[str, ...]]:
 
 _STUDY_ALIAS_BY_TERM = _build_study_alias_map()
 _STUDY_GENERIC = {"Tree", "Graph", "Sorting", "Searching", "Array", "Linked List", "Queue", "Stack", "Complexity"}
+# Two pre-compiled alternation regexes (specific first, then generic) preserve exact priority at C speed (State 6.8.6).
+_STUDY_SPECIFIC_RE = re.compile(
+    r"\b(?:" + "|".join(
+        re.escape(alias)
+        for alias in sorted(
+            (a for a in _STUDY_ALIAS_BY_TERM if _STUDY_ALIAS_BY_TERM[a][0] not in _STUDY_GENERIC),
+            key=lambda a: (-len(a), a),
+        )
+    ) + r")\b"
+)
+_STUDY_GENERIC_RE = re.compile(
+    r"\b(?:" + "|".join(
+        re.escape(alias)
+        for alias in sorted(
+            (a for a in _STUDY_ALIAS_BY_TERM if _STUDY_ALIAS_BY_TERM[a][0] in _STUDY_GENERIC),
+            key=lambda a: (-len(a), a),
+        )
+    ) + r")\b"
+)
 
 
 def study_concept_targets(text: str) -> tuple[SearchTarget, ...]:
@@ -232,17 +251,13 @@ def study_concept_targets(text: str) -> tuple[SearchTarget, ...]:
     if not normalized:
         return ()
     folded_us = _fold_keep_underscore(text)
-    matches = sorted(
-        (_STUDY_ALIAS_BY_TERM[alias][0] in _STUDY_GENERIC, -len(found[0]), found.start(), alias)
-        for alias in _STUDY_ALIAS_BY_TERM
-        for found in re.finditer(rf"\b{re.escape(alias)}\b", normalized)
-    )
-    selected = []
-    for _, neg_len, start, alias in matches:
-        end = start - neg_len
-        if any(start < o_end and end > o_start for o_start, o_end, _ in selected):
-            continue
-        selected.append((start, end, alias))
+    selected = [(m.start(), m.end(), m.group(0)) for m in _STUDY_SPECIFIC_RE.finditer(normalized)]
+    for m in _STUDY_GENERIC_RE.finditer(normalized):
+        start, end = m.start(), m.end()
+        if not any(start < o_end and end > o_start for o_start, o_end, _ in selected):
+            selected.append((start, end, m.group(0)))
+    if not selected:
+        return ()
 
     targets: dict[str, SearchTarget] = {}
     for _, _, alias in sorted(selected):

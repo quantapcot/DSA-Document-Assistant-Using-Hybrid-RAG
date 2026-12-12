@@ -144,6 +144,26 @@ def match_text(text: str) -> str:
 
 
 _ALIAS_BY_TERM = {match_text(alias): aliases for aliases in _ALIASES for alias in aliases}
+_GENERIC_TARGETS = {"Tree", "Graph", "Sorting", "Searching", "Array", "Linked List", "Queue", "Stack", "Complexity"}
+# Two pre-compiled regexes (specific first, then generic) preserve exact specific-over-generic priority at C speed (State 6.8.6)
+_ROUTER_SPECIFIC_RE = re.compile(
+    r"\b(?:" + "|".join(
+        re.escape(alias)
+        for alias in sorted(
+            (a for a in _ALIAS_BY_TERM if _ALIAS_BY_TERM[a][0] not in _GENERIC_TARGETS),
+            key=lambda a: (-len(a), a),
+        )
+    ) + r")\b"
+)
+_ROUTER_GENERIC_RE = re.compile(
+    r"\b(?:" + "|".join(
+        re.escape(alias)
+        for alias in sorted(
+            (a for a in _ALIAS_BY_TERM if _ALIAS_BY_TERM[a][0] in _GENERIC_TARGETS),
+            key=lambda a: (-len(a), a),
+        )
+    ) + r")\b"
+)
 
 
 _COMPOUND_HEADS = ("tree", "trees", "heap", "heaps", "sort", "search", "graph", "trie", "list", "array")
@@ -210,18 +230,13 @@ def concept_targets(text: str) -> tuple[SearchTarget, ...]:
     Shared by study topic gates. Never use incidental query words as an OR gate.
     """
     normalized = match_text(text)
-    generic = {"Tree", "Graph", "Sorting", "Searching", "Array", "Linked List", "Queue", "Stack", "Complexity"}
-    matches = sorted((_ALIAS_BY_TERM[alias][0] in generic, -len(found[0]), found.start(), alias)
-                     for alias in _ALIAS_BY_TERM
-                     for found in re.finditer(rf"\b{re.escape(alias)}\b", normalized))
-    selected = []
-    for _, negative_length, start, alias in matches:
-        end = start - negative_length
-        if any(start < other_end and end > other_start for other_start, other_end, _ in selected):
-            continue
-        selected.append((start, end, alias))
+    selected = [(m.start(), m.end(), m.group(0)) for m in _ROUTER_SPECIFIC_RE.finditer(normalized)]
+    for m in _ROUTER_GENERIC_RE.finditer(normalized):
+        start, end = m.start(), m.end()
+        if not any(start < o_end and end > o_start for o_start, o_end, _ in selected):
+            selected.append((start, end, m.group(0)))
 
-    has_specific_known = any(_ALIAS_BY_TERM[alias][0] not in generic for _, _, alias in selected)
+    has_specific_known = any(_ALIAS_BY_TERM[alias][0] not in _GENERIC_TARGETS for _, _, alias in selected)
     specific_unregistered = _unregistered_specific_targets(text, has_specific_known=has_specific_known)
     # Track generic heads shadowed by unregistered specific compounds (e.g., "Suffix Tree" shadows "Tree")
     shadowed_generics = set()
