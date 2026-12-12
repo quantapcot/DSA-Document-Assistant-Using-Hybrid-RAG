@@ -38,6 +38,8 @@ class TutorMode(StrEnum):
 ENABLED_TUTOR_MODES: frozenset[TutorMode] = frozenset({
     TutorMode.EXPLAIN_CODE,
     TutorMode.CONTEXT_QA,
+    TutorMode.DEBUG_ASSISTANCE,
+    TutorMode.CODE_REVIEW,
 })
 
 
@@ -99,13 +101,13 @@ _MODE_REGISTRY: tuple[TutorModeDescriptor, ...] = (
     ),
     TutorModeDescriptor(
         mode=TutorMode.DEBUG_ASSISTANCE,
-        enabled=False,
+        enabled=True,
         label_vi="Hỗ trợ gỡ lỗi",
-        description_vi="Phân tích lỗi biên dịch, lỗi runtime và nghi vấn logic (dự kiến State 6.6.2).",
+        description_vi="Phân tích tĩnh nghi vấn lỗi cú pháp, logic, trường hợp biên, tràn số và lỗi thường gặp Python/C++ (chưa tích hợp Judge).",
         requires_source_code=True,
         requires_user_question=False,
         supports_hint_level=False,
-        uses_judge_context=True,
+        uses_judge_context=False,
         uses_rag_knowledge=False,
     ),
     TutorModeDescriptor(
@@ -143,9 +145,9 @@ _MODE_REGISTRY: tuple[TutorModeDescriptor, ...] = (
     ),
     TutorModeDescriptor(
         mode=TutorMode.CODE_REVIEW,
-        enabled=False,
+        enabled=True,
         label_vi="Đánh giá mã nguồn",
-        description_vi="Rà soát trường hợp biên, độ an toàn và chất lượng mã nguồn (dự kiến State 6.6.2).",
+        description_vi="Đánh giá tổng quan mã nguồn, điểm hợp lý, vấn đề cần lưu ý, nghi vấn lỗi, dòng liên quan và gợi ý cải thiện.",
         requires_source_code=True,
         requires_user_question=False,
         supports_hint_level=False,

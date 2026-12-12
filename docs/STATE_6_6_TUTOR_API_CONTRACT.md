@@ -1,7 +1,7 @@
 # STATE 6.6 — AI CODE TUTOR API CONTRACT
 
-**Trạng thái tài liệu:** `DRAFT — DESIGN FROZEN FOR 6.6.0 REVIEW`  
-**Cập nhật lần cuối:** `2026-12-12` (UTC+7)  
+**Trạng thái tài liệu:** `SYNCED WITH OPENAPI — STATE 6.6.2A (4 MODES ENABLED)`  
+**Cập nhật lần cuối:** `2026-12-12` (UTC+7 — Addendum `C13` đồng bộ OpenAPI thực tế)  
 **Nhánh làm việc:** `feat/state-6-support` (tách từ `origin/main` @ `df9cb3c33fca62edeb8e45db9b98bcc3403d6709`)  
 **Phạm vi:** Hợp đồng API Backend ↔ Frontend cho AI Code Tutor (`State 6.6.1` – `6.6.6`). **Không** tạo migration hay mã nguồn triển khai trong State 6.6.0.  
 **Trạng thái tích hợp State 6.5 (Judge):** **`PROVISIONAL (HANDOVER PENDING)`** — mã nguồn State 6.5 chưa có trên GitHub (`origin/main` chỉ mới đến PR #29 / State 6.3.6; State 6.4 mới ở nhánh `origin/feat/state-6-coding-workspace` @ `bf84a34d58`).
@@ -49,7 +49,9 @@
 
 ## 3. Endpoints
 
-### 3.1. `POST /api/practice/tutor/assist` (Core Tutor Endpoint — State 6.6.1+)
+### 3.1. `POST /api/practice/tutor/assist` (Core Tutor Endpoint — State 6.6.1 / 6.6.2A)
+
+*(Lưu ý `C13` — Đồng bộ OpenAPI thực tế: hiện tại ở State 6.6.2A, 4 modes đang bật là `explain_code`, `context_qa`, `debug_assistance`, `code_review`; 5 modes còn lại trả `422 tutor_mode_not_available`; `submission_id` non-null trả `422 judge_integration_unavailable`; `include_rag_knowledge=true` trả `422 rag_integration_unavailable`; `study_session_token` non-null trả `422 study_session_not_supported`.)*
 
 Thực thi một lượt hỗ trợ AI Code Tutor có cấu trúc cho bài tập đang mở.
 
@@ -156,9 +158,58 @@ Tất cả model request sử dụng `ConfigDict(extra="forbid")`.
 
 ---
 
-## 6. Response Schema (`TutorAssistResponse`)
+## 6. Response Schema (`TutorAssistResponse`) — Phân biệt Current vs Future (`C13`)
 
 Tất cả model response sử dụng `ConfigDict(extra="forbid")`.
+
+### 6.0. Current Implementation Example (State 6.6.2A — Đã đồng bộ OpenAPI thực tế)
+
+```json
+{
+  "request_id": "tutor_01a2b3c4d5e6f789",
+  "problem_id": "550e8400-e29b-41d4-a716-446655440000",
+  "problem_version_id": "660e8400-e29b-41d4-a716-446655440001",
+  "language": "cpp17",
+  "mode": "debug_assistance",
+  "hint_level": 1,
+  "generation_mode": "llm",
+  "generation_error": null,
+  "judge_context_status": "not_provided",
+  "summary": "Phát hiện nghi vấn vòng lặp vượt biên chỉ số và nguy cơ tràn số 32-bit theo ràng buộc đề bài.",
+  "sections": [
+    {
+      "title": "Nghi vấn lỗi logic và trường hợp biên",
+      "content_md": "Vòng lặp `for (int i = 0; i <= n; ++i)` truy cập `a[n]` vượt ngoài kích thước vector `n`.",
+      "source_basis": "ai_inferred"
+    }
+  ],
+  "diagnostics": [
+    {
+      "category": "logic",
+      "severity": "high",
+      "source": "ai_inferred",
+      "line_range": [8, 10],
+      "message": "Điều kiện `i <= n` gây nguy cơ out-of-bounds tại `i == n`.",
+      "suggestion": "Đổi điều kiện dừng thành `i < n` và kiểm tra lại với ví dụ công khai."
+    }
+  ],
+  "complexity": {
+    "time_complexity": "O(n)",
+    "space_complexity": "O(n)",
+    "meets_problem_limits": true,
+    "confidence": "medium",
+    "reasoning": "Suy luận tĩnh dựa trên một vòng lặp duyệt mảng độ dài n."
+  },
+  "next_steps": [
+    "Sửa điều kiện biên `i < n` và thử chạy tay với ví dụ công khai.",
+    "Kiểm tra kiểu dữ liệu `long long` nếu tổng hai phần tử có thể vượt 2×10^9."
+  ],
+  "citations": [],
+  "disclaimer": "Nhận định này do AI Code Tutor suy luận từ mã nguồn hiện tại và đề bài công khai; kết quả chấm bài chính thức luôn thuộc về hệ thống Judge."
+}
+```
+
+### 6.0b. Future Contract Example (State 6.6.2B / 6.6.4 — Khi tích hợp Judge & Hybrid RAG)
 
 ```json
 {

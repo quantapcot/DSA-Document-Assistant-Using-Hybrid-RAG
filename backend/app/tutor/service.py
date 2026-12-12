@@ -10,7 +10,7 @@ from app.core.config import settings
 from app.generation.llm_client import LLMError, request_deadline
 from app.practice.catalog import CatalogService
 
-from .context_builder import TutorContextBuilder
+from .context_builder import JudgeResultProvider, TutorContextBuilder
 from .llm_gateway import GroqTutorGateway, TutorLLMProvider, map_llm_error
 from .prompt_builder import TutorPromptBuilder
 from .quota import TutorRateLimiterProtocol, enforce_token_budget
@@ -36,6 +36,7 @@ class TutorService:
         catalog: CatalogService,
         rate_limiter: TutorRateLimiterProtocol,
         llm_provider: TutorLLMProvider | None = None,
+        judge_provider: JudgeResultProvider | None = None,
         context_builder: TutorContextBuilder | None = None,
         prompt_builder: TutorPromptBuilder | None = None,
         response_validator: StructuredResponseValidator | None = None,
@@ -46,6 +47,7 @@ class TutorService:
         self.catalog = catalog
         self.rate_limiter = rate_limiter
         self.llm_provider = llm_provider or GroqTutorGateway()
+        self.judge_provider = judge_provider
         self.context_builder = context_builder or TutorContextBuilder()
         self.prompt_builder = prompt_builder or TutorPromptBuilder()
         self.response_validator = response_validator or StructuredResponseValidator()
@@ -91,11 +93,14 @@ class TutorService:
             )
 
         # 5. Mode-specific input requirements
-        if request.mode == TutorMode.EXPLAIN_CODE and not request.source_code.strip():
+        if (
+            request.mode in {TutorMode.EXPLAIN_CODE, TutorMode.DEBUG_ASSISTANCE, TutorMode.CODE_REVIEW}
+            and not request.source_code.strip()
+        ):
             raise auth_error(
                 400,
                 "invalid_tutor_mode_input",
-                "Chế độ giải thích mã nguồn yêu cầu source_code không được để trống.",
+                f"Chế độ '{request.mode.value}' yêu cầu source_code không được để trống.",
             )
         if request.mode == TutorMode.CONTEXT_QA and not request.user_question:
             raise auth_error(

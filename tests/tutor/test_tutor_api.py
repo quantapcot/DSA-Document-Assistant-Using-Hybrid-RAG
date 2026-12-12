@@ -93,7 +93,7 @@ def test_get_modes_requires_jwt_and_returns_registry(sample_problem):
     assert body["rag_integration_status"] == "not_available"
     assert body["judge_integration_status"] == "provisional_unavailable"
     enabled = [m["mode"] for m in body["modes"] if m["enabled"]]
-    assert enabled == ["explain_code", "context_qa"]
+    assert enabled == ["explain_code", "context_qa", "debug_assistance", "code_review"]
 
 
 def test_explain_code_success_with_mock_provider(sample_problem):
@@ -171,11 +171,9 @@ def test_forbidden_role_returns_403(sample_problem):
 
 
 @pytest.mark.parametrize("disabled_mode", [
-    TutorMode.DEBUG_ASSISTANCE.value,
     TutorMode.PROGRESSIVE_HINTS.value,
     TutorMode.ALGORITHM_EXPLANATION.value,
     TutorMode.COMPLEXITY_ANALYSIS.value,
-    TutorMode.CODE_REVIEW.value,
     TutorMode.OPTIMIZATION_SUGGESTIONS.value,
     TutorMode.DSA_KNOWLEDGE.value,
 ])

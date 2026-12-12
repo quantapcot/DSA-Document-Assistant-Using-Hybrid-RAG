@@ -241,7 +241,9 @@ Kiểm tra trực tiếp mã nguồn trên `main` (`df9cb3c33f`):
 - **Risks:** Cần thống nhất tên bảng rate limit nếu dùng PostgreSQL (có thể tái sử dụng `auth_rate_limits` để tránh tạo migration mới).
 - **Estimated LLM calls:** `0`.
 
-### Sub-state `6.6.2` — Code & Judge Error Analysis
+### Sub-state `6.6.2` — Code & Judge Error Analysis *(Tách thành `6.6.2A` Static Analysis & `6.6.2B` Real Judge Integration)*
+- **6.6.2A (Static Code Analysis — `VERIFIED`):** Kích hoạt `debug_assistance` và `code_review` độc lập với Judge (chỉ phân tích tĩnh `ai_inferred`, `_safe_python_syntax_note` bằng `ast.parse` không thực thi code, định nghĩa interface tối thiểu `JudgeResultProvider`, giữ `submission_id` non-null trả `422 judge_integration_unavailable`).
+- **6.6.2B (Real Judge Integration — `BLOCKED` chờ State 6.5):** Nối `JudgeResultAdapter` với bảng submissions thực của State 6.5 (`submission.user_id == current_user.id`, sanitize `compilation_error` & public cases, cấm hidden cases, kích hoạt `judge_confirmed`).
 - **Objectives:** Triển khai đầy đủ `debug_assistance` và `code_review`, tích hợp `JudgeResultAdapter` (hỗ trợ cả phân tích tĩnh lẫn `SanitizedJudgeContext` từ State 6.5).
 - **Dependencies:** State 6.6.1 hoàn tất; **bàn giao State 6.5** để chuyển `JudgeResultAdapter` từ `PROVISIONAL` sang tích hợp DB thực.
 - **Scope:** `backend/app/tutor/judge_adapter.py`, mở rộng `prompt_builder.py` và `validator.py` cho `debug_assistance` & `code_review`.
@@ -270,7 +272,7 @@ Kiểm tra trực tiếp mã nguồn trên `main` (`df9cb3c33f`):
   2. Bổ sung rule kiểm soát anti-spoiler trong `validator.py` (cảnh báo/từ chối full solution ở `hint_level=1`).
   3. Chuẩn hóa `ComplexityEstimate` gắn với `constraints_md`, `cpu_limit_ms`, `memory_limit_kib`.
 - **Test plan:** Mock LLM tests cho từng mode & từng `hint_level` (1/2/3), kiểm tra định dạng tiếng Việt + Big-O schema.
-- **Acceptance criteria:** Toàn bộ 9 `TutorMode` có template, schema validator và unit tests đạt 100% PASS.
+- **Acceptance criteria (`C14`):** Tối đa **`8/9` Tutor Modes** được kích hoạt sau State 6.6.3 (`explain_code`, `context_qa`, `debug_assistance`, `code_review`, `progressive_hints`, `algorithm_explanation`, `complexity_analysis`, `optimization_suggestions`); riêng **`dsa_knowledge` bắt buộc chờ State 6.6.4** (sau khi hoàn tất `6.8.1 Runtime RAG Alignment`). Tất cả template, schema validator và unit tests của 8 mode đạt 100% PASS.
 - **Rollback strategy:** Tắt từng mode qua cấu hình allowlist trong `GET /api/practice/tutor/modes`.
 - **Risks:** LLM có thể tự đưa full code dù prompt cấm ở `hint_level=1` → cần kiểm tra heuristic độ dài code block trong `validator.py`.
 - **Estimated LLM calls:** `0`.

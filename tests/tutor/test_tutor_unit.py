@@ -34,11 +34,16 @@ from app.tutor.validator import StructuredResponseValidator
 from .conftest import FakeCatalogService, valid_llm_json
 
 
-def test_mode_registry_enables_only_explain_code_and_context_qa():
+def test_mode_registry_enables_four_modes_in_state_662a():
     registry = get_mode_registry()
     assert len(registry.modes) == 9
     enabled = {item.mode for item in registry.modes if item.enabled}
-    assert enabled == {TutorMode.EXPLAIN_CODE, TutorMode.CONTEXT_QA} == ENABLED_TUTOR_MODES
+    assert enabled == {
+        TutorMode.EXPLAIN_CODE,
+        TutorMode.CONTEXT_QA,
+        TutorMode.DEBUG_ASSISTANCE,
+        TutorMode.CODE_REVIEW,
+    } == ENABLED_TUTOR_MODES
     assert registry.rag_integration_status == "not_available"
     assert registry.judge_integration_status == "provisional_unavailable"
 

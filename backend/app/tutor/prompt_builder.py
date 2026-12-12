@@ -67,6 +67,27 @@ _MODE_INSTRUCTIONS: dict[TutorMode, str] = {
         "Hãy trả lời trực tiếp câu hỏi trong <student_question> dựa trên <problem_statement> và <student_code> (nếu có). "
         "Nếu thiếu thông tin để kết luận chắc chắn, hãy nêu rõ giới hạn thay vì suy đoán."
     ),
+    TutorMode.DEBUG_ASSISTANCE: (
+        "Chế độ hiện tại: DEBUG_ASSISTANCE (Hỗ trợ gỡ lỗi bằng phân tích tĩnh — chưa có Judge).\n"
+        "Hãy phân tích tĩnh <student_code> theo yêu cầu trong <problem_statement> để chỉ ra các nghi vấn:\n"
+        "- Lỗi cú pháp (syntax), lỗi kiểu dữ liệu hoặc lỗi biên dịch tiềm ẩn.\n"
+        "- Lỗi logic, điều kiện dừng vòng lặp, off-by-one errors, index boundaries, edge cases (mảng rỗng, n=1, giá trị âm/0).\n"
+        "- Integer overflow (ví dụ int 32-bit vs long long trong C++), recursion base cases hoặc stack depth.\n"
+        "- Các lỗi thường gặp đặc thù của Python hoặc C++.\n"
+        "Bắt buộc: mọi nhận định đều là suy luận tĩnh ('ai_inferred'), KHÔNG tuyên bố code đã chạy hay đã compile thành công. "
+        "Ưu tiên hướng dẫn học viên tự sửa lỗi theo từng bước; KHÔNG đưa toàn bộ lời giải hoàn chỉnh thay cho người dùng."
+    ),
+    TutorMode.CODE_REVIEW: (
+        "Chế độ hiện tại: CODE_REVIEW (Đánh giá mã nguồn có cấu trúc — phân tích tĩnh).\n"
+        "Hãy trình bày phản hồi có cấu trúc rõ ràng trong sections gồm:\n"
+        "1. Tổng quan mã nguồn.\n"
+        "2. Điểm hợp lý (cấu trúc tốt, cách tiếp cận đúng hướng).\n"
+        "3. Vấn đề cần lưu ý và nghi vấn lỗi (edge cases, an toàn bộ nhớ/kiểu dữ liệu, khả năng bảo trì).\n"
+        "4. Gợi ý cải thiện cụ thể.\n"
+        "Trong diagnostics, chỉ gắn line_range nằm chính xác trong số dòng thực tế của <student_code>, không bịa số dòng hay output. "
+        "Trong next_steps, đưa ra các bước tự kiểm tra tiếp theo cho học viên. "
+        "Không đưa ra kết luận chắc chắn về thời gian chạy thực tế chỉ từ suy luận tĩnh."
+    ),
 }
 
 
@@ -128,6 +149,13 @@ class TutorPromptBuilder:
             )
         else:
             user_sections.append("<student_code>(Người dùng chưa nhập mã nguồn)</student_code>")
+
+        if context.static_syntax_note:
+            user_sections.append(
+                "<static_syntax_hint>\n"
+                f"{context.static_syntax_note}\n"
+                "</static_syntax_hint>"
+            )
 
         if context.user_question:
             user_sections.append(

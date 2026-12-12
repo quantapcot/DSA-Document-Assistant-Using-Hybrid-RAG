@@ -36,9 +36,12 @@ _FORBIDDEN_TOP_LEVEL_KEYS = frozenset({
 
 _FORBIDDEN_PROVENANCE_VALUES = frozenset({"judge_confirmed", "rag_grounded"})
 
-# Detect explicit LLM claims of having executed code or confirmed a Judge verdict
+# Detect explicit LLM claims of having executed/compiled code or confirmed a Judge verdict
 _EXECUTION_CLAIM_RE = re.compile(
-    r"\b(?:judge_confirmed|i\s+(?:ran|executed)\s+your\s+code|đã\s+chạy\s+thử\s+mã\s+của\s+bạn|"
+    r"\b(?:judge_confirmed|i\s+(?:ran|executed|compiled)\s+your\s+code|"
+    r"compiled\s+successfully|passed\s+all\s+test\s*cases|"
+    r"đã\s+chạy\s+thử\s+mã\s+của\s+bạn|đã\s+biên\s+dịch\s+thành\s+công|"
+    r"đã\s+vượt\s+qua\s+tất\s+cả\s+test\s*case|"
     r"kết\s+quả\s+chấm\s+chính\s+thức\s+là\s+accepted|verdict\s*:\s*accepted)\b",
     re.IGNORECASE,
 )
