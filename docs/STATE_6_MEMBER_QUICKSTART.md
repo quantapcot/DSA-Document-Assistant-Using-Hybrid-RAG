@@ -249,7 +249,17 @@ Mở <http://127.0.0.1:5173>. Vite mặc định gọi <http://127.0.0.1:8000>. 
 13. Kiểm tra đề bài, input/output, constraints, ví dụ công khai và starter code.
 14. Chuyển giữa Python 3, C++17, C++20 và C++23.
 
-State 6.3 gồm catalog, seed, API đọc, đăng nhập và giao diện tìm bài/xem chi tiết. Monaco và workspace soạn code thuộc State 6.4. Run, Submit, Judge0 và execution worker thuộc State 6.5. Email worker trong hướng dẫn là worker Auth.
+State 6.3 cung cấp catalog, seed, API đọc và giao diện tìm bài. State 6.4 mở trình soạn thảo Monaco ngay ở trang chi tiết. Run, Submit, Judge0 và execution worker thuộc State 6.5. Email worker trong hướng dẫn phục vụ Authentication.
+
+### Kiểm tra Coding Workspace ở State 6.4
+
+Chạy lại `npm.cmd ci` trong `frontend/web` sau khi checkout nhánh có State 6.4. Editor, grammar Python/C++ và Web Worker được bundle cùng frontend. Với database local đã có migration `6a03` và đủ 8 bài Golden, dùng lại các container Auth dev và bỏ qua phần thiết lập role, migration và seed.
+
+1. Mở một bài Golden. Chọn C++17, sửa vài dòng, đổi sang Python 3 rồi quay lại. Mỗi ngôn ngữ phải giữ đúng draft của nó.
+2. Refresh, chọn lại ngôn ngữ vừa viết và kiểm tra draft. Mở bài khác hoặc đăng nhập tài khoản khác để kiểm tra cách ly draft. Draft chỉ lưu trên trình duyệt hiện tại, theo tài khoản, bài tập, version và ngôn ngữ.
+3. Mở **Khôi phục mã**, thử hủy trước và xác nhận sau. Lần xác nhận phải khôi phục starter code của ngôn ngữ đang mở.
+4. Thử đổi theme, cỡ chữ, kéo hai thanh chia trên desktop và dùng phím mũi tên khi focus thanh chia. Kiểm tra giao diện xếp dọc trên màn hình hẹp. Phóng to editor rồi nhấn Escape để thu lại.
+5. Kiểm tra **Testcase mẫu** hiển thị dữ liệu công khai, **Kết quả** báo chưa có lần thực thi. **Run** và **Submit** ở trạng thái không khả dụng.
 
 ## Full Docker Mode
 

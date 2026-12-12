@@ -200,6 +200,7 @@ test("real Practice catalog, account boundary and unavailable database", async (
   ]);
   await expect(page.getByRole("heading", { name: "Binary Search" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Ví dụ công khai (3)" })).toBeVisible();
+  const editorArea = page.getByRole("region", { name: "Không gian soạn mã" });
   expect(problem.examples).toHaveLength(3);
   for (const example of problem.examples) {
     expect(Object.keys(example).sort()).toEqual(["expected_stdout", "explanation_md", "position", "stdin"]);
@@ -211,14 +212,31 @@ test("real Practice catalog, account boundary and unavailable database", async (
   const languages = [["cpp17", "C++17"], ["cpp20", "C++20"], ["cpp23", "C++23"], ["python3", "Python 3"]];
   expect(problem.languages).toHaveLength(4);
   await expect(page.getByRole("tab", { name: "C++17" })).toHaveAttribute("aria-selected", "true");
+  await page.evaluate(() => {
+    Object.defineProperty(navigator.clipboard, "writeText", {
+      configurable: true,
+      value: async (code: string) => { document.documentElement.dataset.copiedStarter = code; },
+    });
+  });
   for (const [language, label] of languages) {
     const starter = problem.languages.find((entry: { language: string }) => entry.language === language);
     expect(Object.keys(starter).sort()).toEqual(["language", "source_code"]);
     await page.getByRole("tab", { name: label, exact: true }).click();
     await expect(page.getByRole("tab", { name: label, exact: true })).toHaveAttribute("aria-selected", "true");
-    const rendered = await page.getByTestId("starter-code-pre").locator("code").textContent();
-    expect(rendered === starter.source_code, `Rendered ${label} starter matches the API`).toBe(true);
+    await expect(editorArea.locator(".view-lines")).toBeVisible();
+    await expect(editorArea.getByRole("textbox", { name: "Mã nguồn bài tập" })).toBeAttached();
+    await editorArea.getByRole("button", { name: "Sao chép mã khởi tạo" }).click();
+    await expect.poll(async () => await page.locator("html").getAttribute("data-copied-starter") === starter.source_code,
+      { message: `Copied ${label} starter matches the API` }).toBe(true);
   }
+  const draft = "# State 6.4 real integration draft";
+  await editorArea.getByRole("textbox", { name: "Mã nguồn bài tập" }).focus();
+  await page.keyboard.press("Control+Home");
+  await page.keyboard.insertText(draft + "\n");
+  await expect(editorArea.locator(".view-lines")).toContainText(draft);
+  await page.reload();
+  await editorArea.getByRole("tab", { name: "Python 3" }).click();
+  await expect(editorArea.locator(".view-lines")).toContainText(draft);
 
   // Forward only Practice traffic to the second real backend. The Account JWT remains in the request.
   await page.route("**/api/practice/**", async (route) => {

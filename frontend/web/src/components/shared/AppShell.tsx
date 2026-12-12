@@ -35,6 +35,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const normalizedPath = useLocation().pathname.replace(/\/+$/, "").toLowerCase();
   const isAccountPage = ACCOUNT_PATHS.has(normalizedPath);
   const isPracticePage = normalizedPath === "/practice" || normalizedPath.startsWith("/practice/");
+  const isPracticeDetail = /^\/practice\/[^/]+$/.test(normalizedPath);
   const bypassStudySessionOverlay = isAccountPage || isPracticePage;
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const { theme, toggleTheme } = useTheme();
@@ -184,7 +185,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         )}
 
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6">
+        <main className={cn("mx-auto w-full min-w-0 flex-1 px-4 py-6 sm:px-6", isPracticeDetail ? "max-w-[100rem]" : "max-w-6xl")}>
           {!bypassStudySessionOverlay && notice && (
             <div
               role="status"
