@@ -238,3 +238,49 @@ export interface RoadmapResponse extends RAGResponse {
   uncovered_topics: string[];
   warnings: string[];
 }
+
+export interface AccountWorkspaceResponse {
+  workspace_id: string;
+  corpus_id: string;
+  user_id: string;
+  persistent: boolean;
+  created_at: string | null;
+}
+
+export type QuizMode = "exam" | "practice";
+
+export interface QuizAnswerSubmission {
+  question_index: number;
+  selected_index: number | null;
+}
+
+export interface QuizAttemptQuestion {
+  question_index: number;
+  topic: string;
+  question: string;
+  options: string[];
+  evidence: Citation[];
+  correct_index: number | null;
+  explanation: string | null;
+  selected_index: number | null;
+  is_correct: boolean | null;
+}
+
+export interface QuizAttemptResponse {
+  attempt_id: string | null;
+  workspace_id: string;
+  topic: string;
+  mode: QuizMode;
+  status: "created" | "submitted" | "empty";
+  generation_status: string;
+  message: string | null;
+  requested_count: number;
+  generated_count: number;
+  answered_count: number;
+  correct_count: number;
+  score_percent: number | null;
+  created_at: string | null;
+  submitted_at: string | null;
+  idempotent_replay: boolean;
+  questions: QuizAttemptQuestion[];
+}

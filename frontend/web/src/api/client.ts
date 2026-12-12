@@ -2,12 +2,16 @@ import { ApiClientError, mapHttpError } from "@/api/errors";
 import { API_BASE_URL as DEFAULT_API_BASE_URL } from "./config";
 import { sanitizeChatHistory, validateChatQuery, validateQuizCount, validateTopicInput, validateUploadFile } from "@/api/validation";
 import type {
+  AccountWorkspaceResponse,
   ChatApiResult,
   DeleteDocumentResponse,
   DeleteSessionResult,
   DocumentsListResponse,
   HealthResponse,
+  QuizAnswerSubmission,
   QuizApiResult,
+  QuizAttemptResponse,
+  QuizMode,
   QuizQuestion,
   ReadyResponse,
   RoadmapResponse,
@@ -53,10 +57,19 @@ export class DsaApiClient {
     revision: DEFAULT_TIMEOUTS_SECONDS.revision,
   };
   private onUnauthorized?: () => void;
+  private workspaceScope: "guest" | "account" = "guest";
 
   constructor(options?: { baseUrl?: string; onUnauthorized?: () => void }) {
     this.baseUrl = (options?.baseUrl ?? DEFAULT_API_BASE_URL).replace(/\/+$/, "");
     this.onUnauthorized = options?.onUnauthorized;
+  }
+
+  setWorkspaceScope(scope: "guest" | "account"): void {
+    this.workspaceScope = scope;
+  }
+
+  getWorkspaceScope(): "guest" | "account" {
+    return this.workspaceScope;
   }
 
   setUnauthorizedHandler(handler: (() => void) | undefined): void {
@@ -100,6 +113,9 @@ export class DsaApiClient {
     const headers = new Headers(init.headers);
     if (init.token) {
       headers.set("Authorization", `Bearer ${init.token}`);
+    }
+    if (this.workspaceScope === "account" && !headers.has("X-Workspace-Scope")) {
+      headers.set("X-Workspace-Scope", "account");
     }
     if (init.body && typeof init.body === "string" && !headers.has("Content-Type")) {
       headers.set("Content-Type", "application/json");
@@ -278,6 +294,9 @@ export class DsaApiClient {
       const xhr = new XMLHttpRequest();
       xhr.open("POST", resolveUrl(this.baseUrl, "/api/upload"), true);
       xhr.setRequestHeader("Authorization", `Bearer ${token}`);
+      if (this.workspaceScope === "account") {
+        xhr.setRequestHeader("X-Workspace-Scope", "account");
+      }
       xhr.timeout = (DEFAULT_TIMEOUTS_SECONDS.upload + HTTP_TIMEOUT_MARGIN_SECONDS) * 1000;
 
       const onAbort = () => xhr.abort();
@@ -554,6 +573,86 @@ export class DsaApiClient {
         message: "Không thể tải lộ trình học tập: Thiếu danh sách mục. Vui lòng thử lại.",
       });
     }
+    return data;
+  }
+
+  async getAccountWorkspace(accessToken: string, signal?: AbortSignal): Promise<AccountWorkspaceResponse> {
+    const { data } = await this.requestJson<AccountWorkspaceResponse>("/api/learning/workspace", {
+      method: "GET",
+      token: accessToken,
+      timeoutSeconds: DEFAULT_TIMEOUTS_SECONDS.session,
+      externalSignal: signal,
+    });
+    return data;
+  }
+
+  async createQuizAttempt(
+    accessToken: string,
+    topic: string,
+    numQuestions: number,
+    mode: QuizMode = "exam",
+    signal?: AbortSignal,
+  ): Promise<QuizAttemptResponse> {
+    const topicCheck = validateTopicInput(topic, true);
+    if (!topicCheck.valid) {
+      throw new ApiClientError({
+        status: 422,
+        code: "validation_error",
+        message: topicCheck.error || "Chủ đề quiz không hợp lệ. Vui lòng thử lại.",
+      });
+    }
+    const countCheck = validateQuizCount(numQuestions);
+    if (!countCheck.valid) {
+      throw new ApiClientError({
+        status: 422,
+        code: "validation_error",
+        message: countCheck.error || "Số lượng câu hỏi không hợp lệ.",
+      });
+    }
+    const { data } = await this.requestJson<QuizAttemptResponse>("/api/quiz/attempts", {
+      method: "POST",
+      token: accessToken,
+      body: JSON.stringify({
+        topic: topicCheck.value,
+        num_questions: countCheck.value,
+        mode,
+      }),
+      timeoutSeconds: this.studyTimeouts.quiz + HTTP_TIMEOUT_MARGIN_SECONDS,
+      externalSignal: signal,
+    });
+    return data;
+  }
+
+  async getQuizAttempt(
+    accessToken: string,
+    attemptId: string,
+    signal?: AbortSignal,
+  ): Promise<QuizAttemptResponse> {
+    const { data } = await this.requestJson<QuizAttemptResponse>(`/api/quiz/attempts/${encodeURIComponent(attemptId)}`, {
+      method: "GET",
+      token: accessToken,
+      timeoutSeconds: DEFAULT_TIMEOUTS_SECONDS.documents,
+      externalSignal: signal,
+    });
+    return data;
+  }
+
+  async submitQuizAttempt(
+    accessToken: string,
+    attemptId: string,
+    answers: QuizAnswerSubmission[],
+    signal?: AbortSignal,
+  ): Promise<QuizAttemptResponse> {
+    const { data } = await this.requestJson<QuizAttemptResponse>(
+      `/api/quiz/attempts/${encodeURIComponent(attemptId)}/submit`,
+      {
+        method: "POST",
+        token: accessToken,
+        body: JSON.stringify({ answers }),
+        timeoutSeconds: DEFAULT_TIMEOUTS_SECONDS.documents,
+        externalSignal: signal,
+      },
+    );
     return data;
   }
 }

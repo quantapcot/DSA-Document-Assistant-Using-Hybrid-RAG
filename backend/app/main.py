@@ -7,7 +7,7 @@ import logging
 from pathlib import Path
 from fastapi import FastAPI
 from app.core.config import settings
-from app.api.routes import health, chat, practice, quiz, revision, study_topics, tutor, upload, documents, sessions
+from app.api.routes import health, chat, learning, practice, quiz, revision, study_topics, tutor, upload, documents, sessions
 from app.api.middleware.observability import ObservabilityMiddleware
 from app.auth.application import auth_lifespan, install_auth
 from app.auth.config import AuthSettings
@@ -106,6 +106,15 @@ async def study_lifespan(app: FastAPI):
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     async with auth_lifespan(app), practice_lifespan(app, settings.PRACTICE_API_DATABASE_URL), study_lifespan(app):
+        auth_service = getattr(app.state, "auth_service", None)
+        auth_sessions = getattr(auth_service, "sessions", None)
+        db_engine = getattr(auth_sessions, "kw", {}).get("bind")
+        if db_engine is not None:
+            try:
+                from app.learning.schema import upgrade_learning_schema
+                await asyncio.to_thread(upgrade_learning_schema, db_engine)
+            except Exception as exc:
+                logger.warning("Learning schema bootstrap notice: %s", type(exc).__name__)
         yield
 
 
@@ -134,6 +143,7 @@ app.include_router(documents.router)
 app.include_router(sessions.router)
 app.include_router(practice.router)
 app.include_router(tutor.router)
+app.include_router(learning.router)
 
 @app.get("/", tags=["Root"])
 async def root():
