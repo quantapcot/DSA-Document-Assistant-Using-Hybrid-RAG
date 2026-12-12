@@ -19,8 +19,8 @@
 - **Citation Label Validity (`G4-09`):** `100%` nhãn `[k]` trong câu trả lời nằm trong `1..len(citations)` và khớp `1-1` với `response.citations`.
 - **Semantic Faithfulness (`G4-10`):** Mọi khẳng định chính được đoạn trích hỗ trợ trực tiếp (`>= 90.0%` trên đánh giá RAGChecker / human review).
 
-## 3. Ngân sách Token, TPM/TPD & Checkpoint/Resume
+## 3. Ngân sách Token, Admission & Kiểm soát Quota (`C52`)
 - **Estimated Live Calls:** **`20` calls** (Chat generation `HO20`) + **`20` calls** (nếu dùng LLM-as-judge RAGChecker; hoặc human review `0` calls). Tổng tối đa **`~40` calls**.
-- **Estimated Tokens:** `~3,200` prompt + `~600` completion ≈ **`3,800` tokens/call** → tổng **`~76,000` tokens** cho 20 Chat calls.
-- **TPM / TPD Compliance (`8,000` TPM):** Bắt buộc pacing `>= 32s` giữa các request (tối đa `1–2` calls/phút); lưu checkpoint sau từng `query_id` vào `.local-qa/state6/chat_ho20_live_checkpoint.jsonl` để resume an toàn.
-- **Stop Conditions:** Dừng ngay nếu gặp `insufficient_quota` / `429` vượt trần ngày, `5xx` liên tiếp `>= 3` lần, hoặc `G4-09 < 100%`.
+- **Admission theo Tổng Token Reservation Thực tế:** Mỗi request phải được `provider_budget.acquire()` cấp phát theo `estimate_tokens(messages, response_format) + max_completion_tokens` (`~3,800–4,200` tokens/call → tổng `~76,000–84,000` tokens cho 20 Chat calls).
+- **Rolling RPM / TPM / TPD & Concurrency:** Chạy tuần tự (`concurrency = 1`) dưới cơ chế rolling window của `provider_budget.py`, kết hợp đọc header `x-ratelimit-remaining-tokens`, `x-ratelimit-reset-tokens` và `retry-after` khi khả dụng. **Lưu ý:** Không coi một khoảng ngủ cố định 32 giây là bảo đảm đủ quota; pacing thực tế phải tuân theo `provider_budget` và rate-limit headers.
+- **Checkpoint / Resume & Stop Conditions:** Lưu kết quả từng `query_id` vào `.local-qa/state6/chat_ho20_live_checkpoint.jsonl` để resume an toàn. Dừng ngay lập tức khi gặp `quota_exceeded` (cạn hạn mức ngày/billing), `429` lặp vượt retry window, `5xx` liên tiếp `>= 3` lần, hoặc `G4-09 < 100%`.

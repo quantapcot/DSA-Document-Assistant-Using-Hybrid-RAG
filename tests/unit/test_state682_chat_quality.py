@@ -150,3 +150,49 @@ def test_p0_01_partial_coverage_avoids_false_abstention_and_empty_abstains(monke
     abstained = rag_engine.build_chat_response("Suffix Automaton?", [], "qa", coverage=empty_cov)
     assert abstained.generation_mode == "abstained"
     assert abstained.citations == []
+
+
+def test_c50_pack_respects_first_item_token_cap_and_caller_max_passages():
+    """C50: _pack() must NOT bypass max_context_tokens on the first item and must honor caller max_passages."""
+    huge = _chunk("big", " ".join(f"word{i}" for i in range(400)), page=1)
+    small = _chunk("ok", "Cây AVL cân bằng chiều cao O(log n) nhờ phép xoay.", page=2)
+    # First item exceeds cap of 80 tokens -> skipped, smaller second item is packed instead
+    packed_cap = _pack({"AVL": [huge, small]}, max_context_tokens=80, max_passages=5)
+    assert [c["chunk_id"] for c in packed_cap] == ["ok"]
+
+    # Caller max_passages=2 is respected even when max_context_tokens=2560 has room
+    many = [_chunk(f"m{i}", f"Thuật toán sắp xếp đoạn {i} " + " ".join(f"tok{i}w{j}" for j in range(15)), page=i) for i in range(1, 6)]
+    packed_two = _pack({"Sort": many}, max_context_tokens=2560, max_passages=2)
+    assert len(packed_two) == 2
+
+
+def test_c51_sparse_citation_label_identity_and_array_index_exclusion(monkeypatch):
+    """C51: Answer citing [3] and [7] returns only 2 Citation objects whose label identities are 3 and 7."""
+    from app.generation.citations import validate_sparse_citations
+
+    evidences = [
+        _chunk(f"c{i}", f"Đoạn tài liệu {i} về quy hoạch động và cây AVL.", page=i)
+        for i in range(1, 9)
+    ]
+    coverage = ChatEvidence(
+        passages=evidences,
+        covered={"DP": (1, 2, 3, 4), "AVL": (5, 6, 7, 8)},
+        missing=(),
+        unsearched=(),
+        reason=None,
+        calls=2,
+    )
+    monkeypatch.setattr(
+        rag_engine,
+        "generate_answer",
+        lambda *a, **kw: "Quy hoạch động cập nhật `dp[3][7]` [3]. Cây AVL giữ chiều cao O(log n) [7].",
+    )
+    resp = rag_engine.build_chat_response("DP và AVL?", evidences, "comparison", coverage=coverage)
+    assert resp.generation_mode == "llm"
+    assert len(resp.citations) == 2
+    assert [c.label for c in resp.citations] == [3, 7]
+    assert validate_sparse_citations(resp.answer, len(evidences), resp.citations)
+
+    # Mismatched label identity (e.g. forged label=1 when answer cites [3], [7]) must fail validation
+    forged = [c.model_copy(update={"label": idx}) for idx, c in enumerate(resp.citations, 1)]
+    assert not validate_sparse_citations(resp.answer, len(evidences), forged)

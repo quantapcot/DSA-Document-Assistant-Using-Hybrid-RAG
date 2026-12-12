@@ -83,3 +83,12 @@ def format_evidence_for_prompt(evidences: list[dict], max_chunks: int = MAX_EVID
         ref = f"[{i}] {ev.get('filename', 'N/A')}{page_part} — {sec}"
         lines.append(f"{ref}\n{ev.get('text', '').strip()}")
     return "\n\n---\n\n".join(lines)
+
+
+def validate_sparse_citations(answer: str, evidence_count: int, citations: list[Citation]) -> bool:
+    """C51: Verify sparse citation label identities match the exact labels cited in `answer`."""
+    if has_invalid_citations(answer, evidence_count):
+        return False
+    expected = set(cited_labels(answer, evidence_count))
+    actual = {c.label for c in citations}
+    return bool(expected) and actual == expected

@@ -185,12 +185,13 @@ def _near_duplicate(norm_text: str, seen_word_sets: list[set[str]], threshold: f
 
 
 def _pack(groups, *, max_context_tokens: int | None = 2560, max_passages: int = 15):
-    """Pack multi-concept evidence with duplicate/overlap removal and token-budget awareness (P0-02)."""
+    """Pack multi-concept evidence with duplicate/overlap removal and strict token-budget awareness (P0-02 / C50)."""
+    from app.generation.citations import format_evidence_for_prompt
     from app.generation.provider_budget import _count_text_tokens
 
     selected, seen_ids, seen_text, seen_word_sets = [], set(), set(), []
     tokens_used = 0
-    limit_passages = max(max_passages, 15) if max_context_tokens is not None else max_passages
+    limit_passages = max(1, max_passages)
     for rank in range(max(map(len, groups.values()), default=0)):
         for candidates in groups.values():
             if rank >= len(candidates):
@@ -199,8 +200,10 @@ def _pack(groups, *, max_context_tokens: int | None = 2560, max_passages: int = 
             identifier, text = _key(item), match_text(item["text"])
             if identifier in seen_ids or text in seen_text or _near_duplicate(text, seen_word_sets):
                 continue
-            item_tokens = _count_text_tokens(str(item.get("text") or "")) + 24
-            if max_context_tokens is not None and selected and (tokens_used + item_tokens > max_context_tokens):
+            formatted_item = format_evidence_for_prompt([item], max_chunks=1)
+            sep_tokens = 4 if selected else 0
+            item_tokens = _count_text_tokens(formatted_item) + sep_tokens
+            if max_context_tokens is not None and (tokens_used + item_tokens > max_context_tokens):
                 continue
             selected.append(item)
             seen_ids.add(identifier)
