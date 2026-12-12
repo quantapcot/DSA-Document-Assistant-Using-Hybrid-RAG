@@ -1,10 +1,10 @@
 # STATE 6 — PROGRESS TRACKER
 
-**Last Updated:** `2026-12-12T20:15:00+07:00`
+**Last Updated:** `2026-12-12T20:35:00+07:00`
 **Repository:** `https://github.com/quantapcot/DSA-Document-Assistant-Using-Hybrid-RAG`
 **Verified `origin/main` HEAD:** `df9cb3c33fca62edeb8e45db9b98bcc3403d6709`
 **State 4 Closure Tag:** `state-4-evaluation-closed-v1` (tag object `fae16795cd8d2ee055957f52eae158e8a1d19fb4` → peeled commit `b37e13c59c69d6f42ff48d34e6b389fdbde4060e`)
-**Support Branch:** `feat/state-6-support` (State 6.8.0 `COMPLETED`, Tutor Hardening `VERIFIED`, State 6.8.2 offline `VERIFIED`)
+**Support Branch:** `feat/state-6-support` (State 6.8.0 `COMPLETED`, Tutor Hardening `VERIFIED`, State 6.8.2 & 6.8.3 offline `VERIFIED`)
 **Status Vocabulary:** `NOT STARTED` · `IN PROGRESS` · `PARTIAL` · `BLOCKED` · `IMPLEMENTED` · `VERIFIED` · `COMPLETED` · `MERGED`
 
 ---
@@ -21,7 +21,7 @@
 | **6.5** | Code Execution & Judging (Run/Submit, Sandbox Worker, Submissions DB) | `BLOCKED` | 6.3, 6.4 | `N/A` *(chưa có trên GitHub)* | Không có (`0` files trên `origin`) | **`HANDOVER PENDING`:** Chưa có nhánh, PR hay commit State 6.5 trên GitHub dù đã có thông báo hoàn thành | Yêu cầu thành viên phụ trách push nhánh/PR State 6.5 lên GitHub để bàn giao và đối chiếu Judge contract | `2026-12-12T17:00:00+07:00` |
 | **6.6** | AI Code Tutor | `IN PROGRESS` | 6.3, 6.4, 6.5 (cho Judge), 6.8.1 (cho RAG) | *(State 6.6.4B on `feat/state-6-support`)* | `6.6.0=PARTIAL`, `6.6.1=VERIFIED`, `6.6.2A=VERIFIED`, `6.6.2B=BLOCKED`, `6.6.3=VERIFIED`, `6.6.4=VERIFIED` (**`9/9` Backend Tutor Modes**); `96/96` Tutor (`92` offline + `4` PG16) + `707/707` offline regression + real Qdrant `v1.20.3` PASS | State 6.5 `HANDOVER PENDING` (chặn `6.6.2B`); State 6.4 chưa merge `main` (chặn `6.6.5`); 6 Golden tests `BLOCKED`; live LLM `NOT VERIFIED` | Nhận bàn giao State 6.5 (`6.6.2B`) & merge State 6.4 (`6.6.5`) | `2026-12-12T19:56:00+07:00` |
 | **6.7** | Learning Integration (Account-Scoped Study, Persistent History & Progress) | `NOT STARTED` | 6.1, 6.5, 6.6 | `N/A` | Chưa có | Chưa đến giai đoạn | Phối hợp schema `tutor_interactions` tránh trùng lặp với 6.6 | `2026-12-12T17:00:00+07:00` |
-| **6.8** | Supporting Features (gồm `6.8.0`–`6.8.8`) | `IN PROGRESS` | State 4 handover (`b37e13c59c`) | `13bec5529b` *(6.8.0/6.8.2 checkpoints)* | `6.8.0=COMPLETED`, `6.8.1=VERIFIED`, `6.8.2=PARTIAL` (offline `P0-02` `75.0%` PASS, `713/713` offline PASS; live `G4-07`/`G4-10` `NOT VERIFIED`); `6.8.3–6.8.8=NOT STARTED` | Live Chat evaluation (`G4-07`/`G4-10`) chờ ngân sách riêng | Chuẩn bị `6.8.3`–`6.8.7` hoặc chạy Targeted Live Eval khi được duyệt | `2026-12-12T20:15:00+07:00` |
+| **6.8** | Supporting Features (gồm `6.8.0`–`6.8.8`) | `IN PROGRESS` | State 4 handover (`b37e13c59c`) | *(6.8.2 + 6.8.3 checkpoints)* | `6.8.0=COMPLETED`, `6.8.1=VERIFIED`, `6.8.2=PARTIAL` (`P0-02` `75.0%` PASS, `C49–C52` closed, live `G4-07`/`G4-10` `NOT VERIFIED`), `6.8.3=PARTIAL` (solvers, semantic overlap, bounded slot repair, Groq duration pacing offline PASS; live `G4-12`/`G4-13` `NOT VERIFIED`), `6.8.4–6.8.8=NOT STARTED` | Live Chat (`G4-07`/`G4-10`) & Live Quiz (`G4-12`/`G4-13`) chờ ngân sách riêng | Chuẩn bị `6.8.4`–`6.8.7` hoặc chạy Targeted Live Eval khi được duyệt | `2026-12-12T20:35:00+07:00` |
 | **6.9** | Integration & Testing (Full Docker Stack & Regression) | `NOT STARTED` | 6.1 – 6.8 | `N/A` | Chưa có | Phụ thuộc hoàn tất 6.4–6.8 và Docker Desktop | Chạy full Compose smoke + regression trước State 7 | `2026-12-12T17:00:00+07:00` |
 
 ---
@@ -44,16 +44,16 @@
 
 ---
 
-## 3. Chi tiết Sub-state 6.8.0 – 6.8.8 (Supporting Features & State 4 Backlog — `C30`)
+## 3. Chi tiết Sub-state 6.8.0 – 6.8.8 (Supporting Features & State 4 Backlog — `C30`, `C53`)
 
 | Sub-state | Tên hạng mục | Status | Dependencies | Commit SHA | Test Evidence | Blockers | Next Action | Last Updated |
 |---|---|---|---|---|---|---|---|---|
-| **6.8.0** | State 6.8 Preparation & Backlog Triage | `COMPLETED` | State 4 handover (`b37e13c59c`) | *(6.8.0 commit)* | `docs/STATE_6_8_0_TECHNICAL_DEBT_BACKLOG.md` tổng hợp đầy đủ P0/P1/P2 và phân bổ `6.8.2–6.8.8` | Không | Đã đóng & phân bổ backlog | `2026-12-12T20:15:00+07:00` |
+| **6.8.0** | Backlog Review & Technical Debt Triage | `COMPLETED` | State 4 handover (`b37e13c59c`) | *(6.8.0 commit)* | `docs/STATE_6_8_0_TECHNICAL_DEBT_BACKLOG.md` tổng hợp đầy đủ P0/P1/P2 và phân bổ `6.8.2–6.8.8` theo đánh số chuẩn `[C53]` | Không | Đã đóng & phân bổ backlog | `2026-12-12T20:35:00+07:00` |
 | **6.8.1** | Runtime RAG Alignment (`E5-small` + `dsa_chunks_v2_e5` + `pre_rrf_top_k=60` + `candidate_top_k=20`) | `VERIFIED` | State 4 frozen baseline (`b37e13c59c`) | `dd4768009f` & `ddba13792b` | Real E5-small (`614241f6`, `0.00%` trunc/`6,366`) + real BGE (`953dc6f6`, `max_len=256`); `6,367/6,367` integrity PASS; **Q40 `G4-04=0.7129` & `G4-05=77.5%` (`40/40` exact ordered parity)**; `HO20 CER@15=75.0%` *(historical pre-parity)*; Real Qdrant `v1.20.3` (`152` chunks PO-approved `1.1.0`, `8/8` Golden) PASS; `707/707` offline regression PASS (`0` live calls) | Không | Đã đóng & nghiệm thu State 6.8.1 | `2026-12-12T19:56:00+07:00` |
-| **6.8.2** | Context Packing & Chat Quality (`P0-02`, `P0-01`, `P0-03`) | `PARTIAL` | `6.8.1` | *(6.8.2 commit)* | **`P0-02` Q40 Packed CER `60.0% → 75.0%` (`30/40 >= 70%` PASS)**; `P0-03` 100% label validity trên fixtures; `5/5` `test_state682_chat_quality.py` + `713/713` offline + `4/4` PG16 PASS; **live `G4-07`/`G4-10` `NOT VERIFIED`** | Chờ ngân sách chạy `STATE_6_8_2_LIVE_EVALUATION_PLAN.md` (`0` live calls trong 6.8.2) | Chạy Targeted Live Eval khi được duyệt ngân sách | `2026-12-12T20:15:00+07:00` |
-| **6.8.3** | Chat Academic Correctness & False Abstention (`P0-01`) | `NOT STARTED` | `6.8.2` | `N/A` | Chưa có | Chờ `6.8.2` | Khắc phục `G4-07` (`40% → ≥ 80%`) & `G4-08` | `2026-12-12T18:08:00+07:00` |
-| **6.8.4** | Citation-Label Validity & Faithfulness (`P0-03`) | `NOT STARTED` | `6.8.3` | `N/A` | Chưa có | Chờ `6.8.3` | Khắc phục `G4-09` (`= 100%`) & `G4-10` (`≥ 90%`) | `2026-12-12T18:08:00+07:00` |
-| **6.8.5** | Quiz Completion, Uniqueness & Solvers (`P0-04`, `P1-02`) | `NOT STARTED` | `6.8.1` | `N/A` | Chưa có | Chờ ưu tiên State 6.8 | Khắc phục `G4-12`, `G4-13`, `QZ_08` | `2026-12-12T18:08:00+07:00` |
-| **6.8.6** | Legacy Roadmap Coverage & Corpus Hygiene (`P0-05`) | `NOT STARTED` | `6.8.1` | `N/A` | Chưa có | Chờ ưu tiên State 6.8 | Khắc phục `RM_02`/`RM_03` & boilerplate | `2026-12-12T18:08:00+07:00` |
-| **6.8.7** | Study Topics Recall & Bilingual Aliases (`P1-01`) | `NOT STARTED` | `6.8.1` | `N/A` | Chưa có | Chờ ưu tiên State 6.8 | Nâng Recall `71.25% → ≥ 90%` (`G4-15`) | `2026-12-12T18:08:00+07:00` |
-| **6.8.8** | Verification & Audit Observability (`P1-03`) | `NOT STARTED` | `6.8.5`, `6.8.6` | `N/A` | Chưa có | Chờ ưu tiên State 6.8 | Persist solver traces & checker verdicts | `2026-12-12T18:08:00+07:00` |
+| **6.8.2** | Chat, Retrieval, Generation & Citations (`P0-02`, `P0-01`, `P0-03`) | `PARTIAL` | `6.8.1` | *(6.8.2 follow-up commit)* | **`P0-02` Q40 Packed CER `60.0% → 75.0%` (`30/40 >= 70%` PASS)**; `C49–C52` closed (`_pack()` formatted token cap + caller `max_passages`, `validate_sparse_citations` 100% label identity); `7/7` `test_state682_chat_quality.py` PASS; **live `G4-07`/`G4-10` `NOT VERIFIED`** | Chờ ngân sách chạy `STATE_6_8_2_LIVE_EVALUATION_PLAN.md` (`0` live calls trong 6.8.2) | Chạy Targeted Live Eval (`G4-07`/`G4-10`) khi được duyệt ngân sách | `2026-12-12T20:35:00+07:00` |
+| **6.8.3** | Quiz Generation Quality (`P0-04`, `P1-02`) | `PARTIAL` | `6.8.1` | *(6.8.3 commit)* | Deterministic solvers (`stack_ops`, `queue_ops`, `binary_search_trace`, `insertion_sort_pass`, canonical complexity), semantic option overlap filter, slot-level bounded repair, Groq duration-header pacing; `6/6` `test_state683_quiz_quality.py` + `721/721` offline regression PASS (`0` live calls); **live `G4-12`/`G4-13`/`QZ_08` `NOT VERIFIED`** | Chờ ngân sách chạy `STATE_6_8_3_LIVE_EVALUATION_PLAN.md` (`~18` live calls) | Chạy Targeted Live Quiz Eval (`G4-12`/`G4-13`/`QZ_08`) khi được duyệt ngân sách | `2026-12-12T20:35:00+07:00` |
+| **6.8.4** | Study Topics & Learning Roadmap (`P0-05`, `P1-01`) | `NOT STARTED` | `6.8.1` | `N/A` | Chưa có | Chờ ưu tiên State 6.8 | Nâng Study Topics Recall `71.25% → ≥ 90%` (`G4-15`) & khắc phục `RM_02`/`RM_03` coverage | `2026-12-12T20:35:00+07:00` |
+| **6.8.5** | Document Management & Corpus Hygiene (`P0-05` hygiene) | `NOT STARTED` | `6.8.1` | `N/A` | Chưa có | Chờ ưu tiên State 6.8 | Loại bỏ boilerplate `Studeersnel` & lỗi nguồn (`RM_03.T21`), chuẩn hóa metadata | `2026-12-12T20:35:00+07:00` |
+| **6.8.6** | Performance & Token Efficiency (`P1-02` global) | `NOT STARTED` | `6.8.2`, `6.8.3` | `N/A` | Chưa có | Chờ ưu tiên State 6.8 | Tối ưu latency, prompt budget & TPM pacing toàn pipeline | `2026-12-12T20:35:00+07:00` |
+| **6.8.7** | Supporting Features & UI/UX | `NOT STARTED` | `6.8.4`, `6.8.5` | `N/A` | Chưa có | Chờ ưu tiên State 6.8 | Hoàn thiện hỗ trợ UI/UX các tính năng phụ trợ | `2026-12-12T20:35:00+07:00` |
+| **6.8.8** | Regression & Documentation (`P1-03`, `P2-01` prep) | `NOT STARTED` | `6.8.2`–`6.8.7` | `N/A` | Chưa có | Chờ ưu tiên State 6.8 | Persist solver/checker audit traces & tổng hợp regression State 6.8 | `2026-12-12T20:35:00+07:00` |
