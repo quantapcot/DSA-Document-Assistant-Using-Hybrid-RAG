@@ -17,7 +17,7 @@
 | **6.7.0–6.7.5 Learning Integration** | `VERIFIED` | C62–C67 closed; `15/15` PG16 (incl. least-privilege runtime role) + Real Edge Full-Stack E2E PASS; `6.7.6` `BLOCKED` |
 | **6.8.0–6.8.8 Supporting Features** | `PARTIAL` | 100% offline verified (`760/760` Backend + `75/75` Frontend); Live Eval Waves 1–3 runner (`C68`) verified on all `32` authoritative cases (`0` live calls) |
 | **6.9 Integration & Testing** | `PARTIAL` | **`PRE-JUDGE SCOPE VERIFIED`** (`STATE_6_9_PRE_JUDGE_ACCEPTANCE_REPORT.md`): `760/760` Backend + `75/75` Frontend + `36/36` Real PG16 + `1/1` Real Edge Full-Stack E2E (incl. Coding Workspace + AI Tutor) PASS; full State 6.9 waits State 6.5 |
-| **7.0 Ground Truth V2 Prep** | `PARTIAL` | `evaluation/state7/ground_truth/` verified (`4/4` tests PASS): `107` concepts (`8` PENDING), `2,219` retrieval (`0` PENDING), `ROB_UNANS_01` flagged `REQUIRES_RE_ADJUDICATION` + `4` pending negative controls |
+| **7.0 Evaluation Integrity, Human Review & Live Readiness** | `PARTIAL` | Runner defects D1–D8 fixed (`12/12` runner+GT tests + `44`-case dry-run `MOCKED_NOT_LIVE` + `764/764` Backend PASS, `0` live calls); `STATE_7_REMAINING_HUMAN_REVIEW_PACKAGE.md` & `STATE_7_LIVE_EVALUATION_BUDGET_PLAN.md` ready for PO approval |
 
 ## 2. Final Integration Checklist (When State 6.4 & 6.5 Arrive)
 
@@ -27,5 +27,6 @@
 - [ ] Implement State 6.6.2B (`JudgeResultAdapter`) and State 6.7.6 (Coding Practice Progress) after State 6.5 handover.
 - [ ] Wire `cleanup_account_external_data()` into self-service account deletion workflow if enabled.
 - [x] Execute 6 Golden-only Problem Bank tests against `D:\DSA-Private\golden-private.json` (**`6/6` PASS**, `15/15` Practice PG16 PASS; `docs/STATE_6_3_GOLDEN_VERIFICATION_REPORT.md`).
-- [ ] Execute approved Live Evaluation Waves 1–4 via `scripts/run_live_eval_waves.py` and record human review verdicts.
+- [x] Audit & harden `scripts/run_live_eval_waves.py` (real provider usage, per-call `EvalCallBudgetGuard`, production parity, un-truncated outputs, Wave 4 non-Judge Tutor) and prepare `STATE_7_REMAINING_HUMAN_REVIEW_PACKAGE.md` + `STATE_7_LIVE_EVALUATION_BUDGET_PLAN.md`.
+- [ ] Complete PO human sign-off on `8` pending concepts + `5` negative controls and execute approved Live Evaluation Waves 1–4 via `scripts/run_live_eval_waves.py`.
 - [ ] Run full Docker Compose E2E & regression to close State 6.9 before entering State 7.
