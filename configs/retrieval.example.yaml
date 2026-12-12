@@ -1,8 +1,8 @@
 # Default safe configuration — uses CPU, no reranker model loaded.
 # Copy this file, set reranker_model and devices for your environment.
-embedding_model: sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2
+embedding_model: intfloat/multilingual-e5-small
 reranker_model: null
-collection: dsa_chunks_v1
+collection: dsa_chunks_v2_e5
 qdrant_mode: local
 # qdrant_path is omitted to use the project-local default.
 # Set qdrant_mode: server and qdrant_url: http://localhost:6333 for Qdrant server.

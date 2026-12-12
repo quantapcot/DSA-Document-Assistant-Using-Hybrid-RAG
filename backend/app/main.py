@@ -12,7 +12,7 @@ from app.api.middleware.observability import ObservabilityMiddleware
 from app.auth.application import auth_lifespan, install_auth
 from app.auth.config import AuthSettings
 from app.practice.database import practice_lifespan
-from app.retrieval.config import RetrievalConfig
+from app.retrieval.config import RetrievalConfig, load_retrieval_config as _shared_load_retrieval_config
 from app.retrieval.hybrid_search import RetrievalEngine
 from app.orchestration.study_sessions import SessionRegistry
 
@@ -33,32 +33,7 @@ async def _sweep_sessions(app, stopping):
 
 def load_retrieval_config() -> RetrievalConfig:
     """Honor a mounted config file and Docker Qdrant environment overrides."""
-    explicit = os.getenv("RETRIEVAL_CONFIG_PATH", "").strip()
-    if explicit:
-        path = Path(explicit).expanduser()
-        if not path.is_file():
-            raise FileNotFoundError(f"RETRIEVAL_CONFIG_PATH does not exist: {path}")
-    else:
-        config_dir = Path(__file__).resolve().parents[2] / "configs"
-        path = next((candidate for candidate in
-                     (config_dir / "retrieval.mvp.yaml", config_dir / "retrieval.example.yaml")
-                     if candidate.is_file()), None)
-    if path is None:
-        logger.warning("Retrieval YAML not found; using environment/defaults")
-        config = RetrievalConfig.from_env()
-    else:
-        logger.info("Loading retrieval config from: %s", path)
-        config = RetrievalConfig.from_yaml(path)
-    overrides = {}
-    if os.getenv("QDRANT_MODE"):
-        overrides["qdrant_mode"] = os.environ["QDRANT_MODE"]
-    if os.getenv("QDRANT_URL"):
-        overrides["qdrant_url"] = os.environ["QDRANT_URL"]
-    if overrides:
-        config = replace(config, **overrides)
-    if config.qdrant_mode == "server" and not config.qdrant_url:
-        raise ValueError("QDRANT_URL must be set when QDRANT_MODE=server")
-    return config
+    return _shared_load_retrieval_config(config_dir=Path(__file__).resolve().parents[2] / "configs")
 
 def _warmup_models(retrieval_config: RetrievalConfig) -> None:
     """Preload embedding and reranker weights in a background thread."""

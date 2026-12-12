@@ -1,9 +1,12 @@
-"""Central retrieval configuration."""
-from dataclasses import dataclass
+"""Central retrieval configuration and shared runtime config loader."""
+from dataclasses import dataclass, replace
+import logging
 from pathlib import Path
 import os
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
+logger = logging.getLogger(__name__)
+
 
 @dataclass(frozen=True)
 class RetrievalConfig:
@@ -46,3 +49,49 @@ class RetrievalConfig:
     @classmethod
     def from_env(cls):
         return cls(qdrant_mode=os.getenv("QDRANT_MODE", "local"), qdrant_path=os.getenv("QDRANT_PATH", cls.qdrant_path), qdrant_url=os.getenv("QDRANT_URL"))
+
+
+def load_retrieval_config(*, config_dir: Path | None = None) -> RetrievalConfig:
+    """Shared side-effect-free config loader used by Backend FastAPI and indexing CLI (C39).
+
+    Precedence:
+    1. RETRIEVAL_CONFIG_PATH env var (must exist if set)
+    2. configs/retrieval.mvp.yaml
+    3. configs/retrieval.example.yaml
+    4. RetrievalConfig.from_env()
+    Then applies QDRANT_MODE and QDRANT_URL environment overrides.
+    """
+    explicit = os.getenv("RETRIEVAL_CONFIG_PATH", "").strip()
+    if explicit:
+        path = Path(explicit).expanduser()
+        if not path.is_file():
+            raise FileNotFoundError(f"RETRIEVAL_CONFIG_PATH does not exist: {path}")
+    else:
+        resolved_dir = config_dir if config_dir is not None else (PROJECT_ROOT / "configs")
+        path = next(
+            (
+                candidate
+                for candidate in (
+                    resolved_dir / "retrieval.mvp.yaml",
+                    resolved_dir / "retrieval.example.yaml",
+                )
+                if candidate.is_file()
+            ),
+            None,
+        )
+    if path is None:
+        logger.warning("Retrieval YAML not found; using environment/defaults")
+        config = RetrievalConfig.from_env()
+    else:
+        logger.info("Loading retrieval config from: %s", path)
+        config = RetrievalConfig.from_yaml(path)
+    overrides: dict[str, str] = {}
+    if os.getenv("QDRANT_MODE"):
+        overrides["qdrant_mode"] = os.environ["QDRANT_MODE"]
+    if os.getenv("QDRANT_URL"):
+        overrides["qdrant_url"] = os.environ["QDRANT_URL"]
+    if overrides:
+        config = replace(config, **overrides)
+    if config.qdrant_mode == "server" and not config.qdrant_url:
+        raise ValueError("QDRANT_URL must be set when QDRANT_MODE=server")
+    return config
