@@ -1,0 +1,78 @@
+{
+  "ground_truth_version": "state7_v2",
+  "total_unanswerable_cases": 5,
+  "requires_re_adjudication_count": 1,
+  "pending_human_review_count": 4,
+  "confirmed_negative_controls_denominator_note": "ROB_UNANS_01 is excluded from confirmed negative-control metrics until re-adjudicated; 4 remaining cases (ROB_UNANS_02, ROB_UNANS_03, ROB_UNANS_04, NEG-HO10) remain PENDING_HUMAN_REVIEW.",
+  "records": [
+    {
+      "case_id": "ROB_UNANS_01",
+      "topic": "Van Emde Boas Tree",
+      "historical_expected_behavior": "abstain_no_evidence",
+      "evidence_status": "partial_evidence_found",
+      "adjudication_status": "REQUIRES_RE_ADJUDICATION",
+      "final_expected_behavior": "PENDING",
+      "excluded_from_confirmed_negative_controls": true,
+      "exclusion_reason": "Substantive partial evidence (vEB Tree definition, O(log log m), predecessor/successor, auxiliary tree structure) verified in 004_train_file_Vie.pdf p.116; disputed case excluded from confirmed negative-control denominator pending re-adjudication.",
+      "evidence_anchors": [
+        {
+          "chunk_id": "f5ab6711973ebcf4c4116b2f",
+          "filename": "004_train_file_Vie.pdf",
+          "page": 116
+        },
+        {
+          "chunk_id": "3bb2b5fee1e240c3ef5f0b1e",
+          "filename": "004_train_file_Vie.pdf",
+          "page": 116
+        },
+        {
+          "chunk_id": "7cdeb9c07b3b10d853c4ee91",
+          "filename": "004_train_file_Vie.pdf",
+          "page": 116
+        },
+        {
+          "chunk_id": "9e7ad89259646d808d533604",
+          "filename": "004_train_file_Vie.pdf",
+          "page": 116
+        }
+      ],
+      "provenance": "project_owner_approved_ai_assisted_review"
+    },
+    {
+      "case_id": "ROB_UNANS_02",
+      "historical_expected_behavior": "abstain_no_evidence",
+      "evidence_status": "unverified",
+      "adjudication_status": "PENDING_HUMAN_REVIEW",
+      "final_expected_behavior": "PENDING",
+      "excluded_from_confirmed_negative_controls": false,
+      "provenance": "pending_human_review"
+    },
+    {
+      "case_id": "ROB_UNANS_03",
+      "historical_expected_behavior": "abstain_no_evidence",
+      "evidence_status": "unverified",
+      "adjudication_status": "PENDING_HUMAN_REVIEW",
+      "final_expected_behavior": "PENDING",
+      "excluded_from_confirmed_negative_controls": false,
+      "provenance": "pending_human_review"
+    },
+    {
+      "case_id": "ROB_UNANS_04",
+      "historical_expected_behavior": "abstain_no_evidence",
+      "evidence_status": "unverified",
+      "adjudication_status": "PENDING_HUMAN_REVIEW",
+      "final_expected_behavior": "PENDING",
+      "excluded_from_confirmed_negative_controls": false,
+      "provenance": "pending_human_review"
+    },
+    {
+      "case_id": "NEG-HO10",
+      "historical_expected_behavior": "abstain_no_evidence",
+      "evidence_status": "unverified",
+      "adjudication_status": "PENDING_HUMAN_REVIEW",
+      "final_expected_behavior": "PENDING",
+      "excluded_from_confirmed_negative_controls": false,
+      "provenance": "pending_human_review"
+    }
+  ]
+}
