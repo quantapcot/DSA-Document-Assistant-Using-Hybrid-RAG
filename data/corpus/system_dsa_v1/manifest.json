@@ -1,0 +1,246 @@
+{
+  "corpus_id": "system_dsa_v1",
+  "workspace_id": "system_dsa_knowledge",
+  "corpus_version": "1.0.0-draft",
+  "runtime_activation_allowed": false,
+  "approval_status": "DRAFT — PENDING ACADEMIC AND RIGHTS REVIEW",
+  "document_count": 10,
+  "golden_problems_covered": [
+    "two-sum",
+    "binary-search",
+    "valid-parentheses",
+    "maximum-subarray",
+    "binary-tree-inorder-traversal",
+    "number-of-islands",
+    "coin-change",
+    "merge-intervals"
+  ],
+  "documents": [
+    {
+      "document_id": "sys_dsa_01",
+      "filename": "sys_dsa_01_algorithm_analysis.md",
+      "topic_id": "algorithm-analysis",
+      "topic_tags": [
+        "complexity",
+        "big-o",
+        "amortized"
+      ],
+      "covered_golden_problems": [
+        "two-sum",
+        "binary-search",
+        "valid-parentheses",
+        "maximum-subarray",
+        "binary-tree-inorder-traversal",
+        "number-of-islands",
+        "coin-change",
+        "merge-intervals"
+      ],
+      "byte_size": 4475,
+      "content_sha256": "ccd6c425003f5d45005e8110773a108b5afeba19f58beb005b4d41e473315407",
+      "version": "1.0.0-draft",
+      "source_provenance": "Original team-authored Vietnamese DSA knowledge document (no third-party text copied)",
+      "authoring_method": "Original authoring with AI drafting assistance; zero Golden solution leakage",
+      "license_usage_status": "PENDING_PO_REVIEW",
+      "academic_review_status": "PENDING_HUMAN_ACADEMIC_REVIEW",
+      "approval_status": "DRAFT — PENDING ACADEMIC AND RIGHTS REVIEW"
+    },
+    {
+      "document_id": "sys_dsa_02",
+      "filename": "sys_dsa_02_arrays_and_strings.md",
+      "topic_id": "arrays-strings",
+      "topic_tags": [
+        "array",
+        "string",
+        "two-pointers",
+        "sliding-window",
+        "prefix-sum"
+      ],
+      "covered_golden_problems": [
+        "two-sum",
+        "binary-search",
+        "valid-parentheses",
+        "maximum-subarray",
+        "merge-intervals"
+      ],
+      "byte_size": 4225,
+      "content_sha256": "bb56e506bcee5b171b3cdf35fad463174a106805a2da9f2ce20010b5c1dcce14",
+      "version": "1.0.0-draft",
+      "source_provenance": "Original team-authored Vietnamese DSA knowledge document (no third-party text copied)",
+      "authoring_method": "Original authoring with AI drafting assistance; zero Golden solution leakage",
+      "license_usage_status": "PENDING_PO_REVIEW",
+      "academic_review_status": "PENDING_HUMAN_ACADEMIC_REVIEW",
+      "approval_status": "DRAFT — PENDING ACADEMIC AND RIGHTS REVIEW"
+    },
+    {
+      "document_id": "sys_dsa_03",
+      "filename": "sys_dsa_03_hashing.md",
+      "topic_id": "hash-table",
+      "topic_tags": [
+        "hash-table",
+        "hashing",
+        "lookup"
+      ],
+      "covered_golden_problems": [
+        "two-sum"
+      ],
+      "byte_size": 4232,
+      "content_sha256": "632f96c45f9708c69720724b133a4f820f3d8e18942253dac0253b257c42d6de",
+      "version": "1.0.0-draft",
+      "source_provenance": "Original team-authored Vietnamese DSA knowledge document (no third-party text copied)",
+      "authoring_method": "Original authoring with AI drafting assistance; zero Golden solution leakage",
+      "license_usage_status": "PENDING_PO_REVIEW",
+      "academic_review_status": "PENDING_HUMAN_ACADEMIC_REVIEW",
+      "approval_status": "DRAFT — PENDING ACADEMIC AND RIGHTS REVIEW"
+    },
+    {
+      "document_id": "sys_dsa_04",
+      "filename": "sys_dsa_04_searching.md",
+      "topic_id": "searching",
+      "topic_tags": [
+        "searching",
+        "binary-search"
+      ],
+      "covered_golden_problems": [
+        "binary-search"
+      ],
+      "byte_size": 3897,
+      "content_sha256": "916c8cfeceac2dc86adfe1f633d14291fff497abe08243026a809a18d3817184",
+      "version": "1.0.0-draft",
+      "source_provenance": "Original team-authored Vietnamese DSA knowledge document (no third-party text copied)",
+      "authoring_method": "Original authoring with AI drafting assistance; zero Golden solution leakage",
+      "license_usage_status": "PENDING_PO_REVIEW",
+      "academic_review_status": "PENDING_HUMAN_ACADEMIC_REVIEW",
+      "approval_status": "DRAFT — PENDING ACADEMIC AND RIGHTS REVIEW"
+    },
+    {
+      "document_id": "sys_dsa_05",
+      "filename": "sys_dsa_05_sorting.md",
+      "topic_id": "sorting",
+      "topic_tags": [
+        "sorting",
+        "intervals"
+      ],
+      "covered_golden_problems": [
+        "merge-intervals"
+      ],
+      "byte_size": 4588,
+      "content_sha256": "de74fa606781f247209a79f895a678ce72ccde17632ce46d0ca39b4773315377",
+      "version": "1.0.0-draft",
+      "source_provenance": "Original team-authored Vietnamese DSA knowledge document (no third-party text copied)",
+      "authoring_method": "Original authoring with AI drafting assistance; zero Golden solution leakage",
+      "license_usage_status": "PENDING_PO_REVIEW",
+      "academic_review_status": "PENDING_HUMAN_ACADEMIC_REVIEW",
+      "approval_status": "DRAFT — PENDING ACADEMIC AND RIGHTS REVIEW"
+    },
+    {
+      "document_id": "sys_dsa_06",
+      "filename": "sys_dsa_06_stack_and_queue.md",
+      "topic_id": "stack-queue",
+      "topic_tags": [
+        "stack",
+        "queue",
+        "deque"
+      ],
+      "covered_golden_problems": [
+        "valid-parentheses",
+        "binary-tree-inorder-traversal",
+        "number-of-islands"
+      ],
+      "byte_size": 4054,
+      "content_sha256": "7f024c49c68e025fe894d915400437d5a79c3460ba373c25fbf6f26dd5346106",
+      "version": "1.0.0-draft",
+      "source_provenance": "Original team-authored Vietnamese DSA knowledge document (no third-party text copied)",
+      "authoring_method": "Original authoring with AI drafting assistance; zero Golden solution leakage",
+      "license_usage_status": "PENDING_PO_REVIEW",
+      "academic_review_status": "PENDING_HUMAN_ACADEMIC_REVIEW",
+      "approval_status": "DRAFT — PENDING ACADEMIC AND RIGHTS REVIEW"
+    },
+    {
+      "document_id": "sys_dsa_07",
+      "filename": "sys_dsa_07_recursion_and_dfs.md",
+      "topic_id": "recursion-dfs",
+      "topic_tags": [
+        "recursion",
+        "dfs"
+      ],
+      "covered_golden_problems": [
+        "binary-tree-inorder-traversal",
+        "number-of-islands"
+      ],
+      "byte_size": 4378,
+      "content_sha256": "03254ad4d3732d8e3d3602180310cd11ad25fe0e1e556330a57229f926f09878",
+      "version": "1.0.0-draft",
+      "source_provenance": "Original team-authored Vietnamese DSA knowledge document (no third-party text copied)",
+      "authoring_method": "Original authoring with AI drafting assistance; zero Golden solution leakage",
+      "license_usage_status": "PENDING_PO_REVIEW",
+      "academic_review_status": "PENDING_HUMAN_ACADEMIC_REVIEW",
+      "approval_status": "DRAFT — PENDING ACADEMIC AND RIGHTS REVIEW"
+    },
+    {
+      "document_id": "sys_dsa_08",
+      "filename": "sys_dsa_08_trees_and_bst.md",
+      "topic_id": "trees-bst",
+      "topic_tags": [
+        "tree",
+        "bst",
+        "avl",
+        "traversal"
+      ],
+      "covered_golden_problems": [
+        "binary-tree-inorder-traversal"
+      ],
+      "byte_size": 5167,
+      "content_sha256": "248d490f6b258859021c70ab1f4bacd984b884bed7e78e68fba415db20d6b640",
+      "version": "1.0.0-draft",
+      "source_provenance": "Original team-authored Vietnamese DSA knowledge document (no third-party text copied)",
+      "authoring_method": "Original authoring with AI drafting assistance; zero Golden solution leakage",
+      "license_usage_status": "PENDING_PO_REVIEW",
+      "academic_review_status": "PENDING_HUMAN_ACADEMIC_REVIEW",
+      "approval_status": "DRAFT — PENDING ACADEMIC AND RIGHTS REVIEW"
+    },
+    {
+      "document_id": "sys_dsa_09",
+      "filename": "sys_dsa_09_graphs_bfs_shortest_paths.md",
+      "topic_id": "graphs",
+      "topic_tags": [
+        "graph",
+        "bfs",
+        "shortest-path",
+        "connected-components"
+      ],
+      "covered_golden_problems": [
+        "number-of-islands"
+      ],
+      "byte_size": 5175,
+      "content_sha256": "ddda7634c682f305bc5abc512909b71098fce8e1ff5c51083342316db1ad7008",
+      "version": "1.0.0-draft",
+      "source_provenance": "Original team-authored Vietnamese DSA knowledge document (no third-party text copied)",
+      "authoring_method": "Original authoring with AI drafting assistance; zero Golden solution leakage",
+      "license_usage_status": "PENDING_PO_REVIEW",
+      "academic_review_status": "PENDING_HUMAN_ACADEMIC_REVIEW",
+      "approval_status": "DRAFT — PENDING ACADEMIC AND RIGHTS REVIEW"
+    },
+    {
+      "document_id": "sys_dsa_10",
+      "filename": "sys_dsa_10_dynamic_programming.md",
+      "topic_id": "dynamic-programming",
+      "topic_tags": [
+        "dynamic-programming",
+        "subarray-dp",
+        "coin-dp"
+      ],
+      "covered_golden_problems": [
+        "maximum-subarray",
+        "coin-change"
+      ],
+      "byte_size": 5027,
+      "content_sha256": "e7b4e8b50dbddcea2d79105fdaf6a71b81c73e6a2eae4441c3d2826cf64b3dcf",
+      "version": "1.0.0-draft",
+      "source_provenance": "Original team-authored Vietnamese DSA knowledge document (no third-party text copied)",
+      "authoring_method": "Original authoring with AI drafting assistance; zero Golden solution leakage",
+      "license_usage_status": "PENDING_PO_REVIEW",
+      "academic_review_status": "PENDING_HUMAN_ACADEMIC_REVIEW",
+      "approval_status": "DRAFT — PENDING ACADEMIC AND RIGHTS REVIEW"
+    }
+  ]
+}
