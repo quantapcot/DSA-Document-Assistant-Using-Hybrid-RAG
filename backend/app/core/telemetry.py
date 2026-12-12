@@ -25,10 +25,11 @@ class StudyMetrics:
     study_topics_cache_hit: bool = False
     llm_ms: dict[str, float] = field(default_factory=dict)
     token_usage: dict[str, dict[str, int]] = field(default_factory=dict)
-    # Opt-in audit observability (P1-03)
+    # Opt-in audit observability (P1-03 & State 7 evaluation usage accounting)
     audit_enabled: bool = False
     request_id: str | None = None
     verification_traces: list[dict[str, Any]] = field(default_factory=list)
+    provider_call_records: list[dict[str, Any]] = field(default_factory=list)
 
 
 study_metrics: ContextVar[StudyMetrics | None] = ContextVar("study_metrics", default=None)
@@ -87,4 +88,5 @@ def export_audit_bundle(metrics: StudyMetrics) -> dict[str, Any]:
         "llm_ms": dict(metrics.llm_ms),
         "token_usage": {k: dict(v) for k, v in metrics.token_usage.items()},
         "verification_traces": list(metrics.verification_traces),
+        "provider_call_records": [dict(rec) for rec in metrics.provider_call_records],
     }

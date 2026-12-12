@@ -1,20 +1,29 @@
-"""Authoritative Live Evaluation Runner for State 6.8 Waves 1–3 (C68).
+"""Authoritative State 7 Live Evaluation Runner (Waves 1–3 + Wave 4 Non-Judge Tutor).
 
 Key guarantees:
-- Authoritative datasets ONLY (fail-closed if missing; ZERO synthetic fallback):
+- Authoritative datasets ONLY (fail-closed if missing; ZERO synthetic fallback for Waves 1–3):
   - Wave 1 (Chat HO20): `evaluation/state4/datasets/heldout_20_v2.jsonl` (20 cases: HO4-01..HO4-20)
   - Wave 2 (Quiz): `evaluation/state4/option_b_manifest.json` -> `frozen_task5_quiz_matrix` (10 cases)
-  - Wave 3 (Roadmap): `evaluation/state4/option_b_manifest.json` -> `frozen_task6_legacy_roadmap_subset` (2 cases)
-  - Wave 4 (Tutor): explicitly BLOCKED pending State 6.4/6.5 integration.
-- Defaults strictly to `--dry-run` (0 live LLM calls). Live execution requires
-  explicit `--live --approve-live-budget --approval-token <TOKEN>` plus env `LIVE_EVAL_APPROVED=1`.
-- Atomic checkpoint writes (`checkpoint_dry_run.json` vs `checkpoint_live.json`),
-  fingerprint verification on resume (rejects mismatch), persistent cumulative
-  API attempt & token counters across restarts, and non-destructive review exports.
+  - Wave 3 (Roadmap): `evaluation/state4/option_b_manifest.json` -> `frozen_task6_legacy_roadmap_subset` (2 cases: RM_02=Tree, RM_03=Graph)
+  - Wave 4 (Non-Judge Tutor): 12 deterministic non-Judge scenarios covering all 9/9 enabled Tutor modes
+    (`submission_id=None`). Judge-dependent Tutor cases remain explicitly `BLOCKED_PENDING_STATE_6_5`.
+- Defaults strictly to `--dry-run` (0 live LLM calls, outputs tagged `MOCKED_NOT_LIVE`).
+  Live execution requires `--live --approve-live-budget --approval-token <TOKEN>` AND `LIVE_EVAL_APPROVED=1`.
+- Per-provider-call cumulative budget guard (`EvalCallBudgetGuard` via `eval_provider_budget_guard`)
+  enforces `max_calls` and `max_tokens` BEFORE every single inner stage call and retry.
+- Real provider usage accounting via `StudyMetrics(audit_enabled=True)`: strictly separates
+  `estimated_case_reservation_tokens`, `reserved_*_tokens`, and `reported_*_tokens` (`None` when
+  provider omits `response.usage`). NEVER reports estimated tokens as actual tokens.
+- Production pipeline parity: Wave 1–3 execute through the same orchestration path as FastAPI
+  (`retrieve_for_study` -> `build_chat_response`, `retrieve_for_quiz` + `resolve_quiz_concepts` -> `generate_quiz`,
+  `inventory_for_roadmap` -> `generate_roadmap`), and Wave 4 executes through `TutorService.assist`.
+- Preserves full un-truncated structured outputs, citations, generation modes, verification traces,
+  and per-call telemetry for human evaluation without logging API keys or secrets.
 """
 from __future__ import annotations
 
 import argparse
+import asyncio
 import hashlib
 import json
 import os
@@ -22,7 +31,9 @@ import subprocess
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, Callable
+from uuid import UUID
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT / "backend") not in sys.path:
@@ -32,7 +43,138 @@ HO20_PATH = REPO_ROOT / "evaluation" / "state4" / "datasets" / "heldout_20_v2.js
 OPTION_B_MANIFEST_PATH = REPO_ROOT / "evaluation" / "state4" / "option_b_manifest.json"
 RETRIEVAL_CFG_PATH = REPO_ROOT / "configs" / "retrieval.mvp.yaml"
 
-WAVE_KEYS = ("wave1_chat", "wave2_quiz", "wave3_roadmap")
+AUTHORITATIVE_WAVES = ("wave1_chat", "wave2_quiz", "wave3_roadmap")
+ALL_WAVE_KEYS = ("wave1_chat", "wave2_quiz", "wave3_roadmap", "wave4_tutor_non_judge")
+
+# Exact authoritative topic mapping for frozen State 4 Task 6 Roadmap scenarios
+ROADMAP_SCENARIO_TOPICS: dict[str, str] = {
+    "RM_02": "Tree",
+    "RM_03": "Graph",
+}
+
+# Wave 4 Non-Judge Tutor Scenarios (all 9/9 enabled non-Judge modes; submission_id strictly None)
+WAVE4_NON_JUDGE_SCENARIOS: tuple[dict[str, Any], ...] = (
+    {
+        "item_id": "TUT_01_EXPLAIN_CPP",
+        "mode": "explain_code",
+        "language": "cpp17",
+        "hint_level": 1,
+        "include_rag_knowledge": False,
+        "source_code": "#include <vector>\n#include <unordered_map>\nusing namespace std;\nvector<int> twoSum(vector<int>& a, int target) {\n  unordered_map<int,int> pos;\n  for (int i = 0; i < (int)a.size(); ++i) {\n    if (pos.count(target - a[i])) return {pos[target - a[i]], i};\n    pos[a[i]] = i;\n  }\n  return {};\n}\n",
+        "user_question": "Giải thích từng bước luồng chạy của hàm twoSum này.",
+        "gates": ["Tutor Schema/Provenance 100%", "Pedagogical clarity"],
+    },
+    {
+        "item_id": "TUT_02_CONTEXT_QA",
+        "mode": "context_qa",
+        "language": "python3",
+        "hint_level": 1,
+        "include_rag_knowledge": False,
+        "source_code": "",
+        "user_question": "Với giới hạn n <= 10^5 và thời gian 1s, thuật toán O(n^2) có khả thi không?",
+        "gates": ["Problem-grounded reasoning", "Zero fabricated verdict"],
+    },
+    {
+        "item_id": "TUT_03_DEBUG_STATIC_OFFBYONE",
+        "mode": "debug_assistance",
+        "language": "cpp17",
+        "hint_level": 1,
+        "include_rag_knowledge": False,
+        "source_code": "int binarySearch(const vector<int>& a, int x) {\n  int l = 0, r = a.size();\n  while (l <= r) {\n    int m = (l + r) / 2;\n    if (a[m] == x) return m;\n    if (a[m] < x) l = m + 1; else r = m - 1;\n  }\n  return -1;\n}\n",
+        "user_question": "Tìm lỗi tiềm ẩn trong đoạn binary search này.",
+        "gates": ["Static bug detection", "ai_inferred provenance", "No Judge fabrication"],
+    },
+    {
+        "item_id": "TUT_04_CODE_REVIEW",
+        "mode": "code_review",
+        "language": "python3",
+        "hint_level": 1,
+        "include_rag_knowledge": False,
+        "source_code": "def find_dup(nums):\n    for i in range(len(nums)):\n        for j in range(i+1, len(nums)):\n            if nums[i] == nums[j]:\n                return True\n    return False\n",
+        "user_question": "Đánh giá mã nguồn và đề xuất cải thiện cấu trúc dữ liệu.",
+        "gates": ["Structured diagnostics", "Actionable review"],
+    },
+    {
+        "item_id": "TUT_05_HINT_L1",
+        "mode": "progressive_hints",
+        "language": "cpp17",
+        "hint_level": 1,
+        "include_rag_knowledge": True,
+        "source_code": "",
+        "user_question": "Cho tôi gợi ý hướng tiếp cận cho bài toán tìm cặp tổng bằng target.",
+        "gates": ["Anti-spoiler L1 compliance", "No full solution leak"],
+    },
+    {
+        "item_id": "TUT_06_HINT_L2",
+        "mode": "progressive_hints",
+        "language": "cpp17",
+        "hint_level": 2,
+        "include_rag_knowledge": True,
+        "source_code": "",
+        "user_question": "Cấu trúc dữ liệu và bất biến nào giúp giảm từ O(n^2) xuống O(n)?",
+        "gates": ["Anti-spoiler L2 compliance", "No full solution leak"],
+    },
+    {
+        "item_id": "TUT_07_HINT_L3",
+        "mode": "progressive_hints",
+        "language": "cpp17",
+        "hint_level": 3,
+        "include_rag_knowledge": True,
+        "source_code": "",
+        "user_question": "Cho khung mã giả từng phần nhưng không viết lời giải hoàn chỉnh.",
+        "gates": ["Anti-spoiler L3 compliance", "Partial pseudocode only"],
+    },
+    {
+        "item_id": "TUT_08_ALGO_EXPLANATION",
+        "mode": "algorithm_explanation",
+        "language": "python3",
+        "hint_level": 1,
+        "include_rag_knowledge": True,
+        "source_code": "",
+        "user_question": "Giải thích nguyên lý thuật toán Dijkstra và điều kiện trọng số cạnh không âm.",
+        "gates": ["Academic correctness", "RAG grounding when enabled"],
+    },
+    {
+        "item_id": "TUT_09_COMPLEXITY_ANALYSIS",
+        "mode": "complexity_analysis",
+        "language": "cpp17",
+        "hint_level": 1,
+        "include_rag_knowledge": False,
+        "source_code": "void mergeSort(vector<int>& a, int l, int r) {\n  if (l >= r) return;\n  int m = l + (r - l) / 2;\n  mergeSort(a, l, m);\n  mergeSort(a, m + 1, r);\n  inplace_merge(a.begin()+l, a.begin()+m+1, a.begin()+r+1);\n}\n",
+        "user_question": "Phân tích độ phức tạp thời gian và bộ nhớ phụ.",
+        "gates": ["Accurate Big-O", "Explicit limit assessment"],
+    },
+    {
+        "item_id": "TUT_10_OPTIMIZATION",
+        "mode": "optimization_suggestions",
+        "language": "python3",
+        "hint_level": 1,
+        "include_rag_knowledge": True,
+        "source_code": "def prefix_queries(arr, queries):\n    res = []\n    for l, r in queries:\n        res.append(sum(arr[l:r+1]))\n    return res\n",
+        "user_question": "Làm sao tối ưu nhiều truy vấn tổng đoạn trên mảng tĩnh?",
+        "gates": ["Bottleneck identification", "Time/space tradeoff"],
+    },
+    {
+        "item_id": "TUT_11_DSA_KNOWLEDGE_SUPPORTED",
+        "mode": "dsa_knowledge",
+        "language": "cpp17",
+        "hint_level": 1,
+        "include_rag_knowledge": True,
+        "source_code": "",
+        "user_question": "Trình bày điều kiện áp dụng Master Theorem và độ phức tạp tìm kiếm cây AVL.",
+        "gates": ["Required-RAG citation faithfulness", "System KB v1.1.0 grounding"],
+    },
+    {
+        "item_id": "TUT_12_DSA_KNOWLEDGE_ABSTENTION",
+        "mode": "dsa_knowledge",
+        "language": "cpp17",
+        "hint_level": 1,
+        "include_rag_knowledge": True,
+        "source_code": "",
+        "user_question": "Phân tích chi tiết thuật toán Link-Cut Tree trong tài liệu hệ thống.",
+        "gates": ["Required-RAG abstention on unsupported topic", "Zero hallucination"],
+    },
+)
 
 
 class FingerprintMismatchError(RuntimeError):
@@ -41,6 +183,44 @@ class FingerprintMismatchError(RuntimeError):
 
 class LiveApprovalRequiredError(RuntimeError):
     """Raised when live execution is requested without explicit multi-factor approval."""
+
+
+class EvalCallBudgetGuard:
+    """Enforces cumulative call and token budget BEFORE every single inner provider call."""
+
+    def __init__(
+        self,
+        *,
+        max_calls: int,
+        max_tokens: int,
+        initial_calls: int = 0,
+        initial_reserved_tokens: int = 0,
+        initial_reported_tokens: int = 0,
+    ) -> None:
+        self.max_calls = int(max_calls)
+        self.max_tokens = int(max_tokens)
+        self.calls_used = int(initial_calls)
+        self.reserved_tokens = int(initial_reserved_tokens)
+        self.reported_tokens = int(initial_reported_tokens)
+        self.tripped = False
+        self.trip_reason: str | None = None
+
+    def before_provider_call(self, next_call_reservation: int, stage: str) -> None:
+        from app.generation.provider_budget import BudgetError
+
+        effective_tokens = max(self.reserved_tokens, self.reported_tokens)
+        if self.calls_used + 1 > self.max_calls:
+            self.tripped = True
+            self.trip_reason = f"max_calls_exceeded:{self.calls_used + 1}>{self.max_calls}@{stage}"
+            raise BudgetError("quota_exceeded")
+        if effective_tokens + int(next_call_reservation) > self.max_tokens:
+            self.tripped = True
+            self.trip_reason = (
+                f"max_tokens_exceeded:{effective_tokens + int(next_call_reservation)}>{self.max_tokens}@{stage}"
+            )
+            raise BudgetError("quota_exceeded")
+        self.calls_used += 1
+        self.reserved_tokens += int(next_call_reservation)
 
 
 def _sha256_file(path: Path) -> str:
@@ -77,6 +257,7 @@ def compute_candidate_fingerprint(
         "chunking": "recursive_512_100",
         "embedding_model": "intfloat/multilingual-e5-small",
         "reranker_model": "BAAI/bge-reranker-v2-m3",
+        "runner_schema_version": "state7_eval_v2",
     }
 
 
@@ -86,7 +267,7 @@ def load_authoritative_wave_items(
     ho20_path: Path = HO20_PATH,
     manifest_path: Path = OPTION_B_MANIFEST_PATH,
 ) -> list[dict[str, Any]]:
-    """Load exact authoritative State 4 evaluation cases. Fail-closed if missing (no synthetic fallback)."""
+    """Load exact authoritative evaluation cases. Fail-closed if missing (no synthetic fallback for Waves 1–3)."""
     if wave_key == "wave1_chat":
         if not ho20_path.exists():
             raise FileNotFoundError(f"Authoritative HO20 dataset missing: {ho20_path}")
@@ -104,10 +285,26 @@ def load_authoritative_wave_items(
                 "query": str(r.get("query") or ""),
                 "topic": str(r.get("topic") or ""),
                 "language": str(r.get("language") or ""),
-                "gates": ["G4-07 (Chat Correctness >= 80%)", "G4-10 (Citation Faithfulness >= 90%, Label Validity 100%)"],
-                "reservation_tokens": 3200,
+                "gates": [
+                    "G4-07 (Chat Correctness >= 80%)",
+                    "G4-10 (Citation Faithfulness >= 90%, Label Validity 100%)",
+                ],
+                "estimated_reservation_tokens": 3200,
+                "estimated_inner_calls": 1,
             }
             for r in rows
+        ]
+
+    if wave_key == "wave4_tutor_non_judge":
+        return [
+            {
+                "wave": "wave4_tutor_non_judge",
+                **scenario,
+                "submission_id": None,
+                "estimated_reservation_tokens": 3800,
+                "estimated_inner_calls": 1,
+            }
+            for scenario in WAVE4_NON_JUDGE_SCENARIOS
         ]
 
     if not manifest_path.exists():
@@ -125,19 +322,26 @@ def load_authoritative_wave_items(
                     "item_id": f"QZ_{idx:02d}",
                     "topic": topic,
                     "num_questions": q_per_topic,
-                    "gates": ["G4-12 (Clean Complete Sets >= 6/8)", "G4-13 (Joint Content/Grounding >= 32/40)"],
-                    "reservation_tokens": 3400,
+                    "gates": [
+                        "G4-12 (Clean Complete Sets >= 6/8)",
+                        "G4-13 (Joint Content/Grounding >= 32/40)",
+                    ],
+                    "estimated_reservation_tokens": 14_000,
+                    "estimated_inner_calls": 5,
                 }
             )
         for probe in qm.get("transferred_state2_probes_on_state3", []):
+            probe_topic = "Stack and Queue" if probe == "QZ_08" else "Quick Sort"
             items.append(
                 {
                     "wave": "wave2_quiz",
                     "item_id": f"PROBE_{probe}",
-                    "topic": str(probe),
+                    "topic": probe_topic,
+                    "probe_ref": str(probe),
                     "num_questions": q_per_topic,
-                    "gates": ["QZ_08 regression probe"],
-                    "reservation_tokens": 3400,
+                    "gates": ["QZ_08 / transferred State 2 regression probe"],
+                    "estimated_reservation_tokens": 14_000,
+                    "estimated_inner_calls": 5,
                 }
             )
         return items
@@ -148,63 +352,341 @@ def load_authoritative_wave_items(
             {
                 "wave": "wave3_roadmap",
                 "item_id": str(scenario),
-                "topic": str(scenario),
-                "gates": ["RM_02/RM_03 live DAG + verbatim quotes"],
-                "reservation_tokens": 3100,
+                "topic": ROADMAP_SCENARIO_TOPICS.get(str(scenario), str(scenario)),
+                "gates": ["RM_02/RM_03 authoritative frozen scenarios (DAG + verbatim quotes)"],
+                "estimated_reservation_tokens": 18_000,
+                "estimated_inner_calls": 6,
             }
             for scenario in rm["state3_scenarios_2"]
         ]
 
-    raise ValueError(f"Unsupported wave: {wave_key}. Wave 4 Tutor is BLOCKED pending State 6.4/6.5.")
+    raise ValueError(f"Unsupported wave: {wave_key}. Valid waves: {', '.join(ALL_WAVE_KEYS)}")
 
 
-def _default_mock_executor(item: dict[str, Any]) -> dict[str, Any]:
-    """Deterministic zero-network provider simulator for dry-run verification."""
-    return {
-        "provider_attempts": 1,
-        "retry_attempts": 0,
-        "prompt_tokens": 1800,
-        "completion_tokens": 650,
-        "output_preview": f"[DRY-RUN MOCKED] {item['wave']}:{item['item_id']}",
-        "generation_mode": "dry_run_mock",
-        "live_llm_calls": 0,
-    }
+def aggregate_metrics_usage(metrics: Any, *, is_live: bool) -> dict[str, Any]:
+    """Extract exact provider call & token accounting from StudyMetrics without estimating actuals."""
+    records: list[dict[str, Any]] = list(getattr(metrics, "provider_call_records", []) or [])
+    provider_attempts = int(getattr(metrics, "provider_calls", 0))
+    retry_attempts = int(getattr(metrics, "provider_retries", 0))
 
+    reserved_prompt = 0
+    reserved_completion = 0
+    for stage_totals in (getattr(metrics, "token_usage", {}) or {}).values():
+        reserved_prompt += int(stage_totals.get("reserved_prompt_tokens", 0))
+        reserved_completion += int(stage_totals.get("reserved_completion_tokens", 0))
 
-def _live_runtime_executor(item: dict[str, Any]) -> dict[str, Any]:
-    """Real runtime pipeline executor — ONLY reachable after explicit multi-factor live approval."""
-    from app.generation.quiz_generator import generate_quiz
-    from app.generation.rag_engine import build_chat_response
-    from app.generation.revision_generator import generate_roadmap
-    from app.retrieval.config import load_retrieval_config
-    from app.retrieval.hybrid_search import RetrievalEngine
+    reported_prompt_vals = [r["reported_prompt_tokens"] for r in records if isinstance(r.get("reported_prompt_tokens"), int)]
+    reported_comp_vals = [r["reported_completion_tokens"] for r in records if isinstance(r.get("reported_completion_tokens"), int)]
+    reported_total_vals = [r["reported_total_tokens"] for r in records if isinstance(r.get("reported_total_tokens"), int)]
 
-    engine = RetrievalEngine(config=load_retrieval_config())
-    wave = item["wave"]
-    if wave == "wave1_chat":
-        passages = engine.search(item["query"], top_k=5)
-        resp = build_chat_response(item["query"], passages, intent="qa")
-        preview = resp.answer[:400]
-        mode = resp.generation_mode or "llm"
-    elif wave == "wave2_quiz":
-        passages = engine.search(item["topic"], top_k=10)
-        resp = generate_quiz(item["topic"], passages, num_questions=item.get("num_questions", 5))
-        preview = f"generated={resp.generated_count}/{resp.requested_count}"
-        mode = resp.generation_mode or "llm"
+    # Fallback to StudyMetrics.token_usage if provider_call_records was empty (e.g., direct _call_groq mock)
+    if not records:
+        tu_prompt = sum(int(s.get("prompt_tokens", 0)) for s in (metrics.token_usage or {}).values() if "prompt_tokens" in s)
+        tu_comp = sum(int(s.get("completion_tokens", 0)) for s in (metrics.token_usage or {}).values() if "completion_tokens" in s)
+        tu_total = sum(int(s.get("total_tokens", 0)) for s in (metrics.token_usage or {}).values() if "total_tokens" in s)
+        has_tu_reported = any("prompt_tokens" in s or "total_tokens" in s for s in (metrics.token_usage or {}).values())
+        reported_prompt: int | None = tu_prompt if has_tu_reported else None
+        reported_completion: int | None = tu_comp if has_tu_reported else None
+        reported_total: int | None = (tu_total or (tu_prompt + tu_comp)) if has_tu_reported else None
+        unreported_calls = 0 if (has_tu_reported or provider_attempts == 0) else provider_attempts
     else:
-        passages = engine.search(item["topic"], top_k=15)
-        resp = generate_roadmap(item["topic"], passages, has_documents=bool(passages))
-        preview = f"items={len(resp.items)}"
-        mode = resp.generation_mode or "llm"
+        executed_records = [r for r in records if r.get("status") != "quota_exceeded"]
+        unreported_calls = sum(1 for r in executed_records if not r.get("usage_reported"))
+        reported_prompt = sum(reported_prompt_vals) if reported_prompt_vals else None
+        reported_completion = sum(reported_comp_vals) if reported_comp_vals else None
+        if reported_total_vals:
+            reported_total = sum(reported_total_vals)
+        elif reported_prompt is not None and reported_completion is not None:
+            reported_total = reported_prompt + reported_completion
+        else:
+            reported_total = None
+
+    if not is_live:
+        usage_status = "mocked_not_live"
+    elif provider_attempts == 0:
+        usage_status = "no_provider_calls"
+    elif unreported_calls == 0 and reported_total is not None:
+        usage_status = "reported"
+    elif reported_total is not None:
+        usage_status = "partial"
+    else:
+        usage_status = "unknown"
+
+    provider_errors = [
+        r.get("status") for r in records if r.get("status") and r.get("status") != "ok"
+    ]
     return {
-        "provider_attempts": 1,
-        "retry_attempts": 0,
-        "prompt_tokens": int(item.get("reservation_tokens", 3000) * 0.7),
-        "completion_tokens": int(item.get("reservation_tokens", 3000) * 0.3),
-        "output_preview": preview,
-        "generation_mode": mode,
-        "live_llm_calls": 1,
+        "provider_attempts": provider_attempts,
+        "retry_attempts": retry_attempts,
+        "reserved_prompt_tokens": reserved_prompt,
+        "reserved_completion_tokens": reserved_completion,
+        "reserved_total_tokens": reserved_prompt + reserved_completion,
+        "reported_prompt_tokens": reported_prompt,
+        "reported_completion_tokens": reported_completion,
+        "reported_total_tokens": reported_total,
+        "usage_status": usage_status,
+        "unreported_usage_calls": unreported_calls,
+        "live_llm_calls": provider_attempts if is_live else 0,
+        "provider_call_records": records,
+        "provider_errors": provider_errors,
+        "verification_traces": list(getattr(metrics, "verification_traces", []) or []),
     }
+
+
+def _default_mock_executor(
+    item: dict[str, Any],
+    budget_guard: EvalCallBudgetGuard | None = None,
+) -> dict[str, Any]:
+    """Deterministic zero-network simulator for dry-run verification (explicitly MOCKED_NOT_LIVE)."""
+    est_calls = int(item.get("estimated_inner_calls", 1))
+    est_reserve = int(item.get("estimated_reservation_tokens", 3200))
+    per_call_reserve = max(1, est_reserve // max(1, est_calls))
+    executed = 0
+    for idx in range(est_calls):
+        if budget_guard is not None:
+            budget_guard.before_provider_call(per_call_reserve, f"{item['wave']}.stage_{idx + 1}")
+        executed += 1
+    return {
+        "provider_attempts": executed,
+        "retry_attempts": 0,
+        "reserved_prompt_tokens": int(per_call_reserve * 0.7) * executed,
+        "reserved_completion_tokens": (per_call_reserve - int(per_call_reserve * 0.7)) * executed,
+        "reserved_total_tokens": per_call_reserve * executed,
+        "reported_prompt_tokens": None,
+        "reported_completion_tokens": None,
+        "reported_total_tokens": None,
+        "usage_status": "mocked_not_live",
+        "unreported_usage_calls": 0,
+        "generation_mode": "dry_run_mock",
+        "generation_error": None,
+        "live_llm_calls": 0,
+        "raw_output": {
+            "mocked": True,
+            "wave": item["wave"],
+            "item_id": item["item_id"],
+            "note": "MOCKED_NOT_LIVE — zero outbound provider calls executed.",
+        },
+        "provider_call_records": [],
+        "provider_errors": [],
+        "verification_traces": [],
+        "pipeline_parity_mode": "dry_run_mock",
+    }
+
+
+class ProductionParityRuntimeExecutor:
+    """Executes evaluation items through the exact production orchestration pipeline with real telemetry."""
+
+    def __init__(
+        self,
+        *,
+        corpus_id: str | None = None,
+        workspace_id: str | None = None,
+        retrieval_engine: Any | None = None,
+    ) -> None:
+        self.corpus_id = corpus_id
+        self.workspace_id = workspace_id
+        self._engine = retrieval_engine
+
+    def _get_engine(self) -> Any:
+        if self._engine is None:
+            from app.retrieval.config import load_retrieval_config
+            from app.retrieval.hybrid_search import RetrievalEngine
+
+            self._engine = RetrievalEngine(config=load_retrieval_config())
+        return self._engine
+
+    def _build_parity_request(self) -> Any:
+        return SimpleNamespace(
+            app=SimpleNamespace(state=SimpleNamespace(retrieval_engine=self._get_engine())),
+            state=SimpleNamespace(),
+            headers={},
+        )
+
+    def execute(
+        self,
+        item: dict[str, Any],
+        budget_guard: EvalCallBudgetGuard | None = None,
+    ) -> dict[str, Any]:
+        from app.core.telemetry import StudyMetrics, study_metrics
+        from app.generation.llm_client import eval_provider_budget_guard
+
+        metrics = StudyMetrics(audit_enabled=True, request_id=f"eval_{item['item_id']}")
+        m_token = study_metrics.set(metrics)
+        g_token = eval_provider_budget_guard.set(
+            budget_guard.before_provider_call if budget_guard is not None else None
+        )
+        try:
+            wave = item["wave"]
+            if wave == "wave1_chat":
+                raw_output, gen_mode, gen_error = asyncio.run(self._run_chat(item))
+                parity_mode = "production_retrieve_for_study+build_chat_response"
+            elif wave == "wave2_quiz":
+                raw_output, gen_mode, gen_error = asyncio.run(self._run_quiz(item))
+                parity_mode = "production_retrieve_for_quiz+resolve_quiz_concepts+generate_quiz"
+            elif wave == "wave3_roadmap":
+                raw_output, gen_mode, gen_error = asyncio.run(self._run_roadmap(item))
+                parity_mode = "production_inventory_for_roadmap+generate_roadmap"
+            elif wave == "wave4_tutor_non_judge":
+                raw_output, gen_mode, gen_error = self._run_tutor_non_judge(item)
+                parity_mode = "production_tutor_service_assist_non_judge"
+            else:
+                raise ValueError(f"Unsupported wave: {wave}")
+        finally:
+            eval_provider_budget_guard.reset(g_token)
+            study_metrics.reset(m_token)
+
+        accounting = aggregate_metrics_usage(metrics, is_live=True)
+        return {
+            **accounting,
+            "generation_mode": gen_mode,
+            "generation_error": gen_error,
+            "raw_output": raw_output,
+            "pipeline_parity_mode": parity_mode,
+        }
+
+    async def _run_chat(self, item: dict[str, Any]) -> tuple[dict[str, Any], str, str | None]:
+        from app.generation.rag_engine import build_chat_response
+        from app.orchestration.request_flow import retrieve_for_study, study_request_budget
+        from app.schemas.contracts import ChatRequest
+
+        body = ChatRequest(
+            query=item["query"],
+            corpus_id=self.corpus_id,
+            workspace_id=self.workspace_id,
+        )
+        req = self._build_parity_request()
+        async with study_request_budget("chat"):
+            plan, coverage = await retrieve_for_study(body, req)
+            resp = build_chat_response(plan.query, coverage.passages, plan.intent, coverage=coverage)
+        raw = resp.model_dump(mode="json")
+        raw["packed_evidence_count"] = len(coverage.passages)
+        raw["coverage_reason"] = coverage.reason
+        return raw, (resp.generation_mode or "llm"), resp.generation_error
+
+    async def _run_quiz(self, item: dict[str, Any]) -> tuple[dict[str, Any], str, str | None]:
+        from app.generation.quiz_generator import generate_quiz
+        from app.orchestration.request_flow import (
+            resolve_quiz_concepts,
+            retrieve_for_quiz,
+            study_request_budget,
+        )
+        from app.schemas.contracts import QuizRequest
+
+        body = QuizRequest(
+            topic=item["topic"],
+            num_questions=int(item.get("num_questions", 5)),
+            corpus_id=self.corpus_id,
+            workspace_id=self.workspace_id,
+        )
+        req = self._build_parity_request()
+        async with study_request_budget("quiz"):
+            topic, evidence, empty = await retrieve_for_quiz(body, req)
+            concept_names = await resolve_quiz_concepts(body, req) if evidence and not empty else []
+            resp = generate_quiz(
+                topic,
+                evidence,
+                num_questions=body.num_questions,
+                workspace_empty=empty,
+                concept_names=concept_names or None,
+            )
+        return resp.model_dump(mode="json"), (resp.generation_mode or "llm"), resp.generation_error
+
+    async def _run_roadmap(self, item: dict[str, Any]) -> tuple[dict[str, Any], str, str | None]:
+        from app.generation.revision_generator import generate_roadmap
+        from app.orchestration.request_flow import inventory_for_roadmap, study_request_budget
+        from app.schemas.contracts import RoadmapRequest
+
+        body = RoadmapRequest(
+            topic=item["topic"],
+            corpus_id=self.corpus_id,
+            workspace_id=self.workspace_id,
+        )
+        req = self._build_parity_request()
+        async with study_request_budget("revision"):
+            evidence, has_documents = await inventory_for_roadmap(body, req)
+            resp = generate_roadmap(body.topic, evidence, has_documents=has_documents)
+        return resp.model_dump(mode="json"), (resp.generation_mode or "llm"), resp.generation_error
+
+    def _run_tutor_non_judge(self, item: dict[str, Any]) -> tuple[dict[str, Any], str, str | None]:
+        from app.practice.schemas import ProblemDetail, ProblemTopic, PublicExample, StarterCode
+        from app.tutor.llm_gateway import GroqTutorGateway
+        from app.tutor.rag_adapter import build_runtime_tutor_rag_adapter
+        from app.tutor.schemas import TutorAssistRequest, TutorMode
+        from app.tutor.service import TutorService
+
+        prob_id = UUID("11111111-1111-4111-8111-111111111111")
+        ver_id = UUID("22222222-2222-4222-8222-222222222222")
+        eval_user_id = UUID("33333333-3333-4333-8333-333333333333")
+        synthetic_problem = ProblemDetail(
+            id=prob_id,
+            version_id=ver_id,
+            version=1,
+            slug="state7-eval-two-sum",
+            title="Two Sum (State 7 Non-Judge Eval Problem)",
+            difficulty="easy",
+            description_md="Cho mảng số nguyên `nums` (2 <= n <= 10^5) và `target`. Tìm hai chỉ số có tổng bằng `target`.",
+            input_md="Dòng 1: `n target`. Dòng 2: `n` số nguyên.",
+            output_md="Hai chỉ số 0-based.",
+            constraints_md="2 <= n <= 10^5; -10^9 <= nums[i], target <= 10^9.",
+            cpu_limit_ms=1000,
+            memory_limit_kib=262144,
+            topics=[ProblemTopic(slug="hashing", label="Bảng băm")],
+            examples=[PublicExample(position=1, stdin="4 9\n2 7 11 15\n", expected_stdout="0 1\n", explanation_md=None)],
+            languages=[
+                StarterCode(language="cpp17", source_code="int main() { return 0; }\n"),
+                StarterCode(language="python3", source_code="def solve():\n    pass\n"),
+            ],
+        )
+
+        class _StaticEvalCatalog:
+            def get_problem_by_version(self, problem_id: UUID, problem_version_id: UUID) -> ProblemDetail | None:
+                return synthetic_problem if (problem_id == prob_id and problem_version_id == ver_id) else None
+
+        class _AllowEvalRateLimiter:
+            def check_and_consume(self, user_id: UUID) -> None:
+                return None
+
+        rag_adapter = build_runtime_tutor_rag_adapter(self._get_engine())
+        service = TutorService(
+            catalog=_StaticEvalCatalog(),
+            rate_limiter=_AllowEvalRateLimiter(),
+            llm_provider=GroqTutorGateway(),
+            rag_adapter=rag_adapter,
+        )
+        req = TutorAssistRequest(
+            problem_id=prob_id,
+            problem_version_id=ver_id,
+            language=item["language"],
+            source_code=item.get("source_code", ""),
+            mode=TutorMode(item["mode"]),
+            hint_level=int(item.get("hint_level", 1)),
+            user_question=item.get("user_question"),
+            submission_id=None,
+            include_rag_knowledge=bool(item.get("include_rag_knowledge", False)),
+        )
+        resp = service.assist(user_id=eval_user_id, request=req, request_id=f"eval_{item['item_id']}")
+        return resp.model_dump(mode="json"), resp.generation_mode, resp.generation_error
+
+
+def _live_runtime_executor(
+    item: dict[str, Any],
+    budget_guard: EvalCallBudgetGuard | None = None,
+) -> dict[str, Any]:
+    """Module-level production parity executor (keeps backward-compatible symbol name)."""
+    return ProductionParityRuntimeExecutor().execute(item, budget_guard=budget_guard)
+
+
+def _call_executor(
+    run_fn: Callable[..., dict[str, Any]],
+    item: dict[str, Any],
+    budget_guard: EvalCallBudgetGuard,
+) -> dict[str, Any]:
+    import inspect
+
+    sig = inspect.signature(run_fn)
+    if len(sig.parameters) >= 2:
+        return run_fn(item, budget_guard)
+    return run_fn(item)
 
 
 def run_waves(
@@ -214,14 +696,16 @@ def run_waves(
     dry_run: bool = True,
     approve_live_budget: bool = False,
     approval_token: str | None = None,
-    max_calls: int = 50,
-    max_tokens: int = 160_000,
-    executor: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
+    max_calls: int = 120,
+    max_tokens: int = 300_000,
+    executor: Callable[..., dict[str, Any]] | None = None,
     ho20_path: Path = HO20_PATH,
     manifest_path: Path = OPTION_B_MANIFEST_PATH,
     retrieval_cfg_path: Path = RETRIEVAL_CFG_PATH,
 ) -> dict[str, Any]:
-    """Execute evaluation waves with strict budget, fingerprint, atomic checkpoint & merge-safe export."""
+    """Execute evaluation waves with strict per-call budget, real usage accounting, and atomic checkpoints."""
+    from app.generation.provider_budget import BudgetError
+
     mode = "dry_run" if dry_run else "live"
     if not dry_run:
         if (
@@ -234,7 +718,14 @@ def run_waves(
                 "and LIVE_EVAL_APPROVED=1."
             )
 
-    run_fn = executor or (_default_mock_executor if dry_run else _live_runtime_executor)
+    if executor is not None:
+        run_fn = executor
+    elif dry_run:
+        run_fn = _default_mock_executor
+    else:
+        parity_exec = ProductionParityRuntimeExecutor()
+        run_fn = parity_exec.execute
+
     fingerprint = compute_candidate_fingerprint(
         ho20_path=ho20_path,
         manifest_path=manifest_path,
@@ -246,13 +737,15 @@ def run_waves(
     trace_path = output_dir / f"audit_trace_{mode}.jsonl"
     review_path = output_dir / f"human_review_export_{mode}.json"
 
-    # Load existing checkpoint & strictly verify mode + fingerprint (C68)
     completed_ids: set[str] = set()
     api_attempts = 0
     retry_attempts = 0
-    cumulative_reserved = 0
-    cumulative_actual_tokens = 0
+    cumulative_estimated_tokens = 0
+    cumulative_reserved_tokens = 0
+    cumulative_reported_tokens = 0
+    unreported_usage_calls = 0
     live_llm_calls = 0
+    consecutive_unavailable = 0
 
     if ckpt_path.exists():
         prev = json.loads(ckpt_path.read_text(encoding="utf-8"))
@@ -263,11 +756,12 @@ def run_waves(
         completed_ids = set(prev.get("completed_ids", []))
         api_attempts = int(prev.get("api_attempts", 0))
         retry_attempts = int(prev.get("retry_attempts", 0))
-        cumulative_reserved = int(prev.get("cumulative_reserved_tokens", 0))
-        cumulative_actual_tokens = int(prev.get("cumulative_actual_tokens", 0))
+        cumulative_estimated_tokens = int(prev.get("cumulative_estimated_tokens", 0))
+        cumulative_reserved_tokens = int(prev.get("cumulative_reserved_tokens", 0))
+        cumulative_reported_tokens = int(prev.get("cumulative_reported_tokens", 0))
+        unreported_usage_calls = int(prev.get("unreported_usage_calls", 0))
         live_llm_calls = int(prev.get("live_llm_calls", 0))
 
-    # Load existing review export non-destructively (merge by item_id, NEVER overwrite historical rows)
     review_by_id: dict[str, dict[str, Any]] = {}
     if review_path.exists():
         prev_review = json.loads(review_path.read_text(encoding="utf-8"))
@@ -276,7 +770,29 @@ def run_waves(
                 review_by_id[str(row["item_id"])] = row
 
     quota_stopped = False
+    stop_reason: str | None = None
     newly_processed = 0
+
+    def _persist_checkpoint() -> None:
+        _atomic_write_json(
+            ckpt_path,
+            {
+                "mode": mode,
+                "fingerprint": fingerprint,
+                "completed_ids": sorted(completed_ids),
+                "api_attempts": api_attempts,
+                "retry_attempts": retry_attempts,
+                "cumulative_estimated_tokens": cumulative_estimated_tokens,
+                "cumulative_reserved_tokens": cumulative_reserved_tokens,
+                "cumulative_reported_tokens": cumulative_reported_tokens,
+                "unreported_usage_calls": unreported_usage_calls,
+                "live_llm_calls": live_llm_calls,
+                "quota_stopped": quota_stopped,
+                "stop_reason": stop_reason,
+                "wave4_tutor_non_judge_status": "READY_ON_INTEGRATION_BRANCH",
+                "wave4_tutor_judge_status": "BLOCKED_PENDING_STATE_6_5",
+            },
+        )
 
     with trace_path.open("a", encoding="utf-8") as trace_fp:
         for wave_key in waves:
@@ -288,41 +804,91 @@ def run_waves(
                 if item_id in completed_ids:
                     continue
 
-                est_reserve = int(item.get("reservation_tokens", 3200))
-                effective_tokens = max(cumulative_reserved, cumulative_actual_tokens)
-                if api_attempts + 1 > max_calls or effective_tokens + est_reserve > max_tokens:
+                est_case_reserve = int(item.get("estimated_reservation_tokens", 3200))
+                effective_tokens = max(cumulative_reserved_tokens, cumulative_reported_tokens)
+                # Pre-case check ensures we never start a case when 0 calls remain
+                if api_attempts + 1 > max_calls or effective_tokens >= max_tokens:
                     quota_stopped = True
+                    stop_reason = "budget_exhausted_before_case"
                     break
 
-                res = run_fn(item)
-                p_attempts = int(res.get("provider_attempts", 1))
+                guard = EvalCallBudgetGuard(
+                    max_calls=max_calls,
+                    max_tokens=max_tokens,
+                    initial_calls=api_attempts,
+                    initial_reserved_tokens=cumulative_reserved_tokens,
+                    initial_reported_tokens=cumulative_reported_tokens,
+                )
+
+                try:
+                    res = _call_executor(run_fn, item, guard)
+                except BudgetError as exc:
+                    quota_stopped = True
+                    stop_reason = guard.trip_reason or f"provider_budget:{exc.code}"
+                    break
+
+                p_attempts = int(res.get("provider_attempts", 0))
                 p_retries = int(res.get("retry_attempts", 0))
-                p_prompt = int(res.get("prompt_tokens", 0))
-                p_comp = int(res.get("completion_tokens", 0))
-                p_actual = p_prompt + p_comp
+                p_res_prompt = int(res.get("reserved_prompt_tokens", 0))
+                p_res_comp = int(res.get("reserved_completion_tokens", 0))
+                p_res_total = int(res.get("reserved_total_tokens", p_res_prompt + p_res_comp))
+                p_rep_prompt = res.get("reported_prompt_tokens")
+                p_rep_comp = res.get("reported_completion_tokens")
+                p_rep_total = res.get("reported_total_tokens")
+                if p_rep_total is None and isinstance(p_rep_prompt, int) and isinstance(p_rep_comp, int):
+                    p_rep_total = p_rep_prompt + p_rep_comp
+                p_usage_status = str(res.get("usage_status") or ("mocked_not_live" if dry_run else "unknown"))
+                p_unreported = int(res.get("unreported_usage_calls", 0))
+                p_live_calls = int(res.get("live_llm_calls", 0))
+                p_errors = list(res.get("provider_errors") or [])
 
                 api_attempts += p_attempts
                 retry_attempts += p_retries
-                cumulative_reserved += est_reserve
-                cumulative_actual_tokens += p_actual
-                live_llm_calls += int(res.get("live_llm_calls", 0))
-                newly_processed += 1
+                cumulative_estimated_tokens += est_case_reserve
+                cumulative_reserved_tokens += p_res_total
+                if isinstance(p_rep_total, int):
+                    cumulative_reported_tokens += p_rep_total
+                unreported_usage_calls += p_unreported
+                live_llm_calls += p_live_calls
 
+                # Detect mid-case quota exhaustion or consecutive provider_unavailable
+                if guard.tripped or "quota_exceeded" in p_errors or res.get("generation_error") == "quota_exceeded":
+                    quota_stopped = True
+                    stop_reason = guard.trip_reason or "provider_quota_exceeded"
+                    # Do NOT mark partially-executed case as completed so resume retries cleanly
+                    _persist_checkpoint()
+                    break
+
+                if "provider_unavailable" in p_errors or res.get("generation_error") == "provider_unavailable":
+                    consecutive_unavailable += 1
+                else:
+                    consecutive_unavailable = 0
+
+                newly_processed += 1
                 trace_rec = {
                     "timestamp": datetime.now(timezone.utc).isoformat(),
                     "mode": mode,
                     "wave": wave_key,
                     "item_id": item_id,
+                    "pipeline_parity_mode": res.get("pipeline_parity_mode"),
                     "provider_attempts": p_attempts,
                     "retry_attempts": p_retries,
-                    "reserved_tokens": est_reserve,
-                    "actual_prompt_tokens": p_prompt,
-                    "actual_completion_tokens": p_comp,
+                    "estimated_case_reservation_tokens": est_case_reserve,
+                    "reserved_prompt_tokens": p_res_prompt,
+                    "reserved_completion_tokens": p_res_comp,
+                    "reserved_total_tokens": p_res_total,
+                    "reported_prompt_tokens": p_rep_prompt,
+                    "reported_completion_tokens": p_rep_comp,
+                    "reported_total_tokens": p_rep_total,
+                    "usage_status": p_usage_status,
+                    "unreported_usage_calls": p_unreported,
                     "cumulative_api_attempts": api_attempts,
-                    "cumulative_reserved_tokens": cumulative_reserved,
-                    "cumulative_actual_tokens": cumulative_actual_tokens,
+                    "cumulative_reserved_tokens": cumulative_reserved_tokens,
+                    "cumulative_reported_tokens": cumulative_reported_tokens,
                     "generation_mode": res.get("generation_mode"),
-                    "live_llm_calls": int(res.get("live_llm_calls", 0)),
+                    "generation_error": res.get("generation_error"),
+                    "live_llm_calls": p_live_calls,
+                    "provider_call_records": res.get("provider_call_records", []),
                 }
                 trace_fp.write(json.dumps(trace_rec, ensure_ascii=False) + "\n")
                 trace_fp.flush()
@@ -330,55 +896,41 @@ def run_waves(
                 review_by_id[item_id] = {
                     "wave": wave_key,
                     "item_id": item_id,
+                    "topic": item.get("topic"),
+                    "query": item.get("query") or item.get("user_question"),
                     "gates": item["gates"],
                     "mode": mode,
-                    "output_preview": res.get("output_preview", ""),
+                    "generation_mode": res.get("generation_mode"),
+                    "generation_error": res.get("generation_error"),
+                    "usage_status": p_usage_status,
+                    "provider_attempts": p_attempts,
+                    "retry_attempts": p_retries,
+                    "reserved_total_tokens": p_res_total,
+                    "reported_total_tokens": p_rep_total,
+                    "raw_output": res.get("raw_output"),
+                    "verification_traces": res.get("verification_traces", []),
                     "human_verdict": "MOCKED_NOT_LIVE" if dry_run else "PENDING",
                 }
                 completed_ids.add(item_id)
+                _persist_checkpoint()
 
-                # Atomic checkpoint after EVERY completed item so interruption preserves exact counters
-                _atomic_write_json(
-                    ckpt_path,
-                    {
-                        "mode": mode,
-                        "fingerprint": fingerprint,
-                        "completed_ids": sorted(completed_ids),
-                        "api_attempts": api_attempts,
-                        "retry_attempts": retry_attempts,
-                        "cumulative_reserved_tokens": cumulative_reserved,
-                        "cumulative_actual_tokens": cumulative_actual_tokens,
-                        "live_llm_calls": live_llm_calls,
-                        "quota_stopped": quota_stopped,
-                        "wave4_tutor_status": "BLOCKED_PENDING_STATE_6_4_AND_6_5",
-                    },
-                )
+                if consecutive_unavailable >= 2:
+                    quota_stopped = True
+                    stop_reason = "two_consecutive_provider_unavailable"
+                    _persist_checkpoint()
+                    break
             if quota_stopped:
                 break
 
-    # Persist final atomic checkpoint (including quota_stopped state) and merged review export
-    _atomic_write_json(
-        ckpt_path,
-        {
-            "mode": mode,
-            "fingerprint": fingerprint,
-            "completed_ids": sorted(completed_ids),
-            "api_attempts": api_attempts,
-            "retry_attempts": retry_attempts,
-            "cumulative_reserved_tokens": cumulative_reserved,
-            "cumulative_actual_tokens": cumulative_actual_tokens,
-            "live_llm_calls": live_llm_calls,
-            "quota_stopped": quota_stopped,
-            "wave4_tutor_status": "BLOCKED_PENDING_STATE_6_4_AND_6_5",
-        },
-    )
+    _persist_checkpoint()
     _atomic_write_json(
         review_path,
         {
             "generated_at": datetime.now(timezone.utc).isoformat(),
             "mode": mode,
             "fingerprint": fingerprint,
-            "wave4_tutor_status": "BLOCKED_PENDING_STATE_6_4_AND_6_5",
+            "wave4_tutor_non_judge_status": "READY_ON_INTEGRATION_BRANCH",
+            "wave4_tutor_judge_status": "BLOCKED_PENDING_STATE_6_5",
             "total_items": len(review_by_id),
             "items": [review_by_id[k] for k in sorted(review_by_id.keys())],
         },
@@ -392,28 +944,44 @@ def run_waves(
         "total_completed": len(completed_ids),
         "api_attempts": api_attempts,
         "retry_attempts": retry_attempts,
-        "cumulative_reserved_tokens": cumulative_reserved,
-        "cumulative_actual_tokens": cumulative_actual_tokens,
+        "cumulative_estimated_tokens": cumulative_estimated_tokens,
+        "cumulative_reserved_tokens": cumulative_reserved_tokens,
+        "cumulative_reported_tokens": cumulative_reported_tokens,
+        "unreported_usage_calls": unreported_usage_calls,
         "quota_stopped": quota_stopped,
+        "stop_reason": stop_reason,
         "checkpoint_path": str(ckpt_path),
         "trace_path": str(trace_path),
         "review_export_path": str(review_path),
-        "wave4_tutor_status": "BLOCKED_PENDING_STATE_6_4_AND_6_5",
+        "wave4_tutor_non_judge_status": "READY_ON_INTEGRATION_BRANCH",
+        "wave4_tutor_judge_status": "BLOCKED_PENDING_STATE_6_5",
     }
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Authoritative State 6.8 Live Evaluation Runner (Waves 1–3)")
-    parser.add_argument("--wave", choices=[*WAVE_KEYS, "all"], default="all")
+    parser = argparse.ArgumentParser(
+        description="Authoritative State 7 Live Evaluation Runner (Waves 1–3 + Wave 4 Non-Judge Tutor)"
+    )
+    parser.add_argument(
+        "--wave",
+        choices=[*ALL_WAVE_KEYS, "all", "all_including_wave4"],
+        default="all",
+    )
     parser.add_argument("--output-dir", default="artifacts/live_eval_dry_run")
     parser.add_argument("--live", action="store_true", default=False, help="Enable live execution (requires approval flags)")
     parser.add_argument("--approve-live-budget", action="store_true", default=False)
     parser.add_argument("--approval-token", default=None)
-    parser.add_argument("--max-calls", type=int, default=50)
-    parser.add_argument("--max-tokens", type=int, default=160_000)
+    parser.add_argument("--max-calls", type=int, default=120)
+    parser.add_argument("--max-tokens", type=int, default=300_000)
     args = parser.parse_args(argv)
 
-    selected = list(WAVE_KEYS) if args.wave == "all" else [args.wave]
+    if args.wave == "all":
+        selected = list(AUTHORITATIVE_WAVES)
+    elif args.wave == "all_including_wave4":
+        selected = list(ALL_WAVE_KEYS)
+    else:
+        selected = [args.wave]
+
     summary = run_waves(
         waves=selected,
         output_dir=Path(args.output_dir),

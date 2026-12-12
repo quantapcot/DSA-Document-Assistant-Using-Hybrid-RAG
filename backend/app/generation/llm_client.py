@@ -16,6 +16,10 @@ request_deadline: ContextVar[float | None] = ContextVar("llm_request_deadline", 
 quiz_provider_calls: ContextVar[int | None] = ContextVar("quiz_provider_calls", default=None)
 provider_stage: ContextVar[str] = ContextVar("provider_stage", default="chat")
 provider_reservation: ContextVar[object] = ContextVar("provider_reservation", default=None)
+# Optional pre-call cumulative budget guard used by State 7 evaluation runner (None in production).
+eval_provider_budget_guard: ContextVar[object] = ContextVar("eval_provider_budget_guard", default=None)
+# Internal per-call reported usage slot for the active provider attempt.
+_last_call_reported_usage: ContextVar[dict[str, int] | None] = ContextVar("_last_call_reported_usage", default=None)
 STUDY_OUTPUT_LIMIT = 8000
 ERROR_MESSAGES = {
     "timeout": "Groq đã vượt thời gian xử lý cho phép.",
@@ -72,6 +76,7 @@ def _call_groq(messages, *, model, api_key, temperature, max_tokens, timeout, re
         usage = getattr(response, "usage", None)
         counts = {name: value for name in ("prompt_tokens", "completion_tokens", "total_tokens")
                   if type(value := getattr(usage, name, None)) is int and value >= 0}
+        _last_call_reported_usage.set(dict(counts) if counts else None)
         provider_budget.finish(provider_reservation.get(), counts.get("total_tokens"))
         if (metrics := study_metrics.get()) is not None:
             totals = metrics.token_usage.setdefault(stage, {})
@@ -196,6 +201,8 @@ def generate_answer(system_prompt, user_prompt, *, temperature=0.3, max_tokens=1
             break
         try:
             estimated_prompt = estimate_tokens(payload, response_format)
+            if (budget_guard := eval_provider_budget_guard.get()) is not None:
+                budget_guard(estimated_prompt + max_tokens, stage or task)
             admission_started = time.monotonic()
             reservation = provider_budget.acquire(
                 f"{settings.GROQ_BASE_URL}|{key.get_secret_value()}|{settings.GROQ_MODEL}",
@@ -206,6 +213,21 @@ def generate_answer(system_prompt, user_prompt, *, temperature=0.3, max_tokens=1
             )
         except BudgetError as error:
             failure = error.code
+            if metrics is not None and metrics.audit_enabled:
+                metrics.provider_call_records.append({
+                    "stage": stage or task,
+                    "task": task,
+                    "attempt": attempt + 1,
+                    "is_retry": attempt > 0,
+                    "reserved_prompt_tokens": estimated_prompt if "estimated_prompt" in locals() else None,
+                    "reserved_completion_tokens": max_tokens,
+                    "reported_prompt_tokens": None,
+                    "reported_completion_tokens": None,
+                    "reported_total_tokens": None,
+                    "usage_reported": False,
+                    "status": failure,
+                    "elapsed_ms": 0.0,
+                })
             break
         if metrics is not None:
             totals = metrics.token_usage.setdefault(stage or task, {})
@@ -227,19 +249,46 @@ def generate_answer(system_prompt, user_prompt, *, temperature=0.3, max_tokens=1
             started = time.monotonic()
             stage_token = provider_stage.set(stage or task)
             reservation_token = provider_reservation.set(reservation)
+            usage_token = _last_call_reported_usage.set(None)
+            call_status = "ok"
             try:
                 result = _call_groq(
                     payload, model=settings.GROQ_MODEL,
                     api_key=key.get_secret_value(), temperature=temperature, max_tokens=max_tokens,
                     timeout=min(timeout, remaining), response_format=response_format,
                 ).strip()
+            except Exception as call_err:
+                call_status = classify_error(call_err)
+                raise
             finally:
+                reported_usage = _last_call_reported_usage.get()
                 provider_budget.finish(reservation)
                 provider_reservation.reset(reservation_token)
                 provider_stage.reset(stage_token)
+                _last_call_reported_usage.reset(usage_token)
                 elapsed = (time.monotonic() - started) * 1000
                 if metrics is not None:
                     metrics.llm_ms[task] = metrics.llm_ms.get(task, 0.0) + elapsed
+                    if metrics.audit_enabled:
+                        r_prompt = reported_usage.get("prompt_tokens") if reported_usage else None
+                        r_comp = reported_usage.get("completion_tokens") if reported_usage else None
+                        r_total = reported_usage.get("total_tokens") if reported_usage else (
+                            (r_prompt + r_comp) if (r_prompt is not None and r_comp is not None) else None
+                        )
+                        metrics.provider_call_records.append({
+                            "stage": stage or task,
+                            "task": task,
+                            "attempt": attempt + 1,
+                            "is_retry": attempt > 0,
+                            "reserved_prompt_tokens": estimated_prompt,
+                            "reserved_completion_tokens": max_tokens,
+                            "reported_prompt_tokens": r_prompt,
+                            "reported_completion_tokens": r_comp,
+                            "reported_total_tokens": r_total,
+                            "usage_reported": reported_usage is not None and bool(reported_usage),
+                            "status": call_status,
+                            "elapsed_ms": round(elapsed, 2),
+                        })
                 logger.info("groq task=%s attempt=%d elapsed_ms=%.1f", task, attempt + 1, elapsed)
             if _remaining(deadline) <= 0:
                 raise LLMError("timeout")
