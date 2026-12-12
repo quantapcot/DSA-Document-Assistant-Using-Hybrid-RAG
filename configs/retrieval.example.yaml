@@ -7,6 +7,7 @@ qdrant_mode: local
 # qdrant_path is omitted to use the project-local default.
 # Set qdrant_mode: server and qdrant_url: http://localhost:6333 for Qdrant server.
 candidate_top_k: 20
+pre_rrf_top_k: 60
 final_top_k: 5
 rrf_k: 60
 bm25_k1: 1.5

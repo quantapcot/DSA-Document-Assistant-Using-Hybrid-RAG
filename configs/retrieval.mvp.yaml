@@ -5,6 +5,7 @@ reranker_model: BAAI/bge-reranker-v2-m3
 collection: dsa_chunks_v2_e5
 qdrant_mode: local
 candidate_top_k: 20
+pre_rrf_top_k: 60
 final_top_k: 5
 rrf_k: 60
 bm25_k1: 1.5

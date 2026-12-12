@@ -48,6 +48,7 @@ def test_aligned_yaml_configs_use_e5_small_and_v2_collection():
     assert mvp.embedding_model == "intfloat/multilingual-e5-small"
     assert mvp.collection == "dsa_chunks_v2_e5"
     assert mvp.candidate_top_k == 20
+    assert mvp.pre_rrf_top_k == 60
     assert mvp.final_top_k == 5
     assert mvp.rrf_k == 60
     assert mvp.reranker_model == "BAAI/bge-reranker-v2-m3"
@@ -58,10 +59,12 @@ def test_aligned_yaml_configs_use_e5_small_and_v2_collection():
     assert example.embedding_model == "intfloat/multilingual-e5-small"
     assert example.collection == "dsa_chunks_v2_e5"
     assert example.candidate_top_k == 20
+    assert example.pre_rrf_top_k == 60
 
-    # Legacy rollback YAML pairs MiniLM strictly with dsa_chunks_v1
+    # Legacy rollback YAML pairs MiniLM strictly with dsa_chunks_v1 and preserves legacy pre_rrf_top_k=None
     assert legacy.embedding_model == "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
     assert legacy.collection == "dsa_chunks_v1"
+    assert legacy.pre_rrf_top_k is None
 
 
 def test_load_retrieval_config_precedence_and_env_overrides(monkeypatch):
@@ -217,3 +220,107 @@ def test_shared_config_loader_used_by_backend_and_cli_without_main_import(monkey
     assert cfg_shared.embedding_model == "intfloat/multilingual-e5-small"
     assert cfg_shared.collection == "dsa_chunks_v2_e5"
 
+
+
+def test_hybrid_pre_rrf_pool_parity_rescues_dual_rank_23_24_chunk_and_caps_rerank_at_20(monkeypatch):
+    """State 6.8.1 Parity Regression Test:
+    Reproduces Q015/Q002/Q018 root cause — a chunk ranked #23 in BM25 and #24 in Dense must enter
+    the post-RRF top-20 pool (matching frozen State 4 pre-RRF depth=60), while the reranker input
+    remains strictly capped at candidate_top_k=20.
+    """
+    from app.retrieval import hybrid_search
+
+    cfg = RetrievalConfig(
+        embedding_model="intfloat/multilingual-e5-small",
+        collection="dsa_chunks_v2_e5",
+        qdrant_mode="memory",
+        candidate_top_k=20,
+        pre_rrf_top_k=60,
+        final_top_k=5,
+        rrf_k=30,  # C41: prove pre_rrf_top_k=60 is independent of rrf_k
+        reranker_model="BAAI/bge-reranker-v2-m3",
+    )
+    engine = RetrievalEngine(client=MagicMock(), config=cfg)
+
+    # Build 60 BM25 hits and 60 Dense hits where ONLY "target_chunk" appears in BOTH lists at ranks 23 & 24
+    bm25_hits = [{"chunk_id": f"bm_{i}", "text": f"bm {i}"} for i in range(1, 61)]
+    bm25_hits[22] = {"chunk_id": "target_chunk", "text": "dual evidence chunk"}
+    dense_hits = [{"chunk_id": f"dn_{i}", "text": f"dn {i}"} for i in range(1, 61)]
+    dense_hits[23] = {"chunk_id": "target_chunk", "text": "dual evidence chunk"}
+
+    captured_bm25_k: list[int] = []
+    captured_dense_k: list[int] = []
+    captured_rerank_pool: list[int] = []
+
+    def fake_bm25(query, corpus_id, workspace_id, top_k):
+        captured_bm25_k.append(top_k)
+        return bm25_hits[:top_k]
+
+    def fake_dense(client, query, *, corpus_id, workspace_id, config, top_k, query_embedder):
+        captured_dense_k.append(top_k)
+        return dense_hits[:top_k]
+
+    def fake_rerank(query, candidates, **kwargs):
+        captured_rerank_pool.append(len(candidates))
+        return list(candidates)[: kwargs.get("top_k", 5)]
+
+    monkeypatch.setattr(engine, "_bm25", fake_bm25)
+    monkeypatch.setattr(hybrid_search, "search_dense", fake_dense)
+    monkeypatch.setattr(hybrid_search, "rerank", fake_rerank)
+
+    res = engine.retrieve("AVL balance factor", "hybrid_rerank", top_k=15, corpus_id="c", workspace_id="w")
+    assert captured_bm25_k == [60]
+    assert captured_dense_k == [60]
+    assert captured_rerank_pool == [20]
+    assert any(c["chunk_id"] == "target_chunk" for c in res)
+
+
+def test_c44_retrieval_modes_legacy_profile_and_top_k_boundaries(monkeypatch):
+    """C44: Deterministic regression for BM25, Dense, Hybrid RRF, Hybrid Rerank,
+    legacy MiniLM profile (pre_rrf_top_k=None), and top_k < / > candidate_top_k.
+    """
+    from app.retrieval import hybrid_search
+
+    calls: list[tuple[str, int]] = []
+
+    def make_engine(cfg: RetrievalConfig) -> RetrievalEngine:
+        eng = RetrievalEngine(client=MagicMock(), config=cfg)
+        monkeypatch.setattr(
+            eng,
+            "_bm25",
+            lambda q, c, w, k: (calls.append(("bm25", k)) or [{"chunk_id": f"b{i}", "text": "t"} for i in range(k)]),
+        )
+        monkeypatch.setattr(
+            hybrid_search,
+            "search_dense",
+            lambda cl, q, **kw: (calls.append(("dense", kw["top_k"])) or [{"chunk_id": f"d{i}", "text": "t"} for i in range(kw["top_k"])]),
+        )
+        monkeypatch.setattr(
+            hybrid_search,
+            "rerank",
+            lambda q, cands, **kw: (calls.append(("rerank", len(cands))) or list(cands)[: kw.get("top_k", 5)]),
+        )
+        return eng
+
+    # 1. Legacy MiniLM profile (pre_rrf_top_k=None): hybrid uses candidate_top_k=10 (unchanged)
+    legacy_cfg = RetrievalConfig.from_yaml(LEGACY_YAML)
+    eng_legacy = make_engine(legacy_cfg)
+    eng_legacy.retrieve("avl", "hybrid_rrf", top_k=5, corpus_id="c", workspace_id="w")
+    assert calls == [("bm25", 10), ("dense", 10)]
+
+    # 2. E5 profile: pure BM25 and pure Dense respect candidate_k (not pre_rrf_top_k)
+    e5_cfg = RetrievalConfig.from_yaml(MVP_YAML)
+    eng_e5 = make_engine(e5_cfg)
+    calls.clear()
+    assert len(eng_e5.retrieve("avl", "bm25", top_k=5, corpus_id="c", workspace_id="w")) == 5
+    assert calls == [("bm25", 20)]
+
+    calls.clear()
+    assert len(eng_e5.retrieve("avl", "dense", top_k=5, corpus_id="c", workspace_id="w")) == 5
+    assert calls == [("dense", 20)]
+
+    # 3. E5 profile: top_k > pre_rrf_top_k scales cleanly to top_k (e.g. 75)
+    calls.clear()
+    res_big = eng_e5.retrieve("avl", "hybrid_rerank", top_k=75, corpus_id="c", workspace_id="w")
+    assert calls == [("bm25", 75), ("dense", 75), ("rerank", 75)]
+    assert len(res_big) == 75

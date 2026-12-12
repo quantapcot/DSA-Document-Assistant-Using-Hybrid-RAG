@@ -17,6 +17,9 @@ class RetrievalConfig:
     qdrant_path: str = str(PROJECT_ROOT / "data" / "runtime" / "qdrant_local")
     qdrant_url: str | None = None
     candidate_top_k: int = 20
+    # C41: Explicit per-branch pre-RRF candidate depth (independent of rrf_k).
+    # None preserves legacy behavior (pre_rrf_k = candidate_k); E5 profile sets 60.
+    pre_rrf_top_k: int | None = None
     final_top_k: int = 5
     rrf_k: int = 60
     bm25_k1: float = 1.5

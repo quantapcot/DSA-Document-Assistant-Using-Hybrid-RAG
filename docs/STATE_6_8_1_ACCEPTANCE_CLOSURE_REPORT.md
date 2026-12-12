@@ -47,3 +47,22 @@ Theo yêu cầu cổng phụ thuộc tại Phase 3 & Phase 6:
 2. **Q40 `CER@15` discrepancy (`70.0%` vs `77.5%`)**: Cần xác minh nguyên nhân chênh lệch giữa runtime `RetrievalEngine` (`candidate_top_k=20`, `top_k=15`) và State 4 evaluator trước khi chốt `G4-05` cho runtime RAG.
 
 Do đó, `backend/app/tutor/` giữ nguyên trạng thái State 6.6.3 (`8/9` Tutor Modes enabled; `dsa_knowledge` disabled; `include_rag_knowledge=true` trả `422 rag_integration_unavailable`).
+
+
+---
+
+## Addendum (`2026-12-12` — Retrieval Parity Resolution & `G4-05 PASS`)
+- **Root Cause & Fix (`docs/STATE_6_8_1_RETRIEVAL_PARITY_REPORT.md`):** Khôi phục chiều sâu ứng viên trước RRF `pre_rrf_k = max(candidate_k, self.config.rrf_k)` (`= 60`) trong `backend/app/retrieval/hybrid_search.py` trong khi giữ nguyên tuyệt đối rerank pool `candidate_top_k = 20`, `final_top_k = 5`, `rrf_k = 60`, `reranker_max_length = 256`, `Recursive 512/100`.
+- **Q40 Authoritative Post-Fix Verification:**
+  - `graded_ndcg@5 (pending_as_0)`: **`0.7129`** (`G4-04 >= 0.70` **PASS** — khớp 100% State 4 `S3_FROZEN_CANDIDATE`)
+  - `complete_evidence_recall@15`: **`77.5%`** (`G4-05 >= 75.0%` **PASS** — khớp 100% State 4 `S3_FROZEN_CANDIDATE`; `avg_top15_overlap = 15.0/15.0`)
+- **Trạng thái State 6.8.1:** Toàn bộ technical retrieval gates (`G4-04`, `G4-05`, E5/BGE, Qdrant server `v1.20.3`, integrity `6,367/6,367`, `703/703` offline regression) đã **PASS 100%**. State 6.8.1 chỉ còn giữ **`PARTIAL`** do cổng quản trị cuối cùng: `data/corpus/system_dsa_v1/` (`10` tài liệu nguyên tác) đang ở trạng thái **`DRAFT — PENDING ACADEMIC AND RIGHTS REVIEW`** chờ Project Owner phê duyệt trước khi kích hoạt State 6.6.4B.
+
+
+---
+
+## Addendum (`2026-12-12` — `C41–C48` Acceptance Sync)
+- **C41:** Đã chuyển sang tham số tường minh `pre_rrf_top_k: 60` (tách khỏi `rrf_k = 60`, giữ nguyên rerank pool `20`, `final_top_k = 5`, legacy MiniLM giữ `pre_rrf_top_k = None`).
+- **C42 / C43:** Xác nhận **`40 / 40` exact ordered chunk-ID sequence equality** trên Q40 (`G4-04 = 0.7129`, `G4-05 = 77.5%`). `HO20 CER@15 = 75.0%` là bằng chứng lịch sử post-freeze trước parity correction (`0` HO20 reruns).
+- **C48:** `state-4-evaluation-closed-v1` annotated tag SHA = `fae16795cd8d2ee055957f52eae158e8a1d19fb4` → peeled commit SHA = `b37e13c59c69d6f42ff48d34e6b389fdbde4060e`.
+- **Regression:** `706 passed, 0 failed, 0 errors` (`9/9` trong `test_state681_rag_alignment.py`).
