@@ -1,24 +1,51 @@
-"""Independent schema bootstrap & rollback for State 6.7 Learning Integration (6c01).
+"""Independent schema governance, bootstrap & rollback for State 6.7 Learning Integration (C64).
 
 Keeps the published State 6.1/6.3 Alembic chain (6a01 -> 6a02 -> 6a03) and least-privilege
 Practice migrator role 100% untouched, while enforcing full PostgreSQL foreign keys
-(``REFERENCES auth_users(id) ON DELETE CASCADE``), CHECK constraints, and indexes.
+(``REFERENCES auth_users(id) ON DELETE CASCADE``), CHECK constraints, indexes, and
+explicit schema version tracking (`6c01`, `6c02`).
+
+CLI usage (under admin/migration role — runtime roles do NOT need DDL privileges):
+    python -m app.learning.schema upgrade
+    python -m app.learning.schema status
+    python -m app.learning.schema downgrade
 """
 from __future__ import annotations
+
+import json
+import sys
+from typing import Any
 
 from sqlalchemy import inspect, text
 from sqlalchemy.engine import Engine
 
 from app.learning.models import LearningBase
 
+EXPECTED_LEARNING_SCHEMA_VERSION = "6c02"
+
 LEARNING_TABLES = (
+    "learning_schema_versions",
     "learning_workspaces",
     "learning_quiz_attempts",
     "learning_quiz_questions",
     "learning_quiz_answers",
+    "learning_conversations",
+    "learning_chat_messages",
+    "learning_tutor_interactions",
+    "learning_activities",
+    "learning_topic_progress",
+    "learning_saved_roadmaps",
+    "learning_roadmap_items",
 )
 
-_PG_UPGRADE_STATEMENTS = (
+_PG_UPGRADE_6C01 = (
+    """
+    CREATE TABLE IF NOT EXISTS learning_schema_versions (
+        version VARCHAR(32) PRIMARY KEY,
+        description TEXT NOT NULL,
+        applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    )
+    """,
     """
     CREATE TABLE IF NOT EXISTS learning_workspaces (
         id UUID PRIMARY KEY,
@@ -86,28 +113,174 @@ _PG_UPGRADE_STATEMENTS = (
     )
     """,
     "CREATE INDEX IF NOT EXISTS ix_learning_quiz_answers_attempt_id ON learning_quiz_answers (attempt_id)",
+    """
+    INSERT INTO learning_schema_versions (version, description)
+    VALUES ('6c01', 'Account-scoped learning workspaces and server-side quiz grading')
+    ON CONFLICT (version) DO NOTHING
+    """,
+)
+
+_PG_UPGRADE_6C02 = (
+    """
+    CREATE TABLE IF NOT EXISTS learning_conversations (
+        id UUID PRIMARY KEY,
+        user_id UUID NOT NULL REFERENCES auth_users(id) ON DELETE CASCADE,
+        workspace_id VARCHAR(64) NOT NULL,
+        title VARCHAR(200) NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS ix_learning_conversations_user_id ON learning_conversations (user_id)",
+    """
+    CREATE TABLE IF NOT EXISTS learning_chat_messages (
+        id UUID PRIMARY KEY,
+        conversation_id UUID NOT NULL REFERENCES learning_conversations(id) ON DELETE CASCADE,
+        role VARCHAR(16) NOT NULL,
+        content TEXT NOT NULL,
+        citations_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+        generation_mode VARCHAR(32) NULL,
+        generation_error VARCHAR(64) NULL,
+        provenance VARCHAR(64) NULL,
+        is_abstained BOOLEAN NOT NULL DEFAULT FALSE,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        CONSTRAINT ck_learning_chat_msg_role CHECK (role IN ('user', 'assistant'))
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS ix_learning_chat_messages_conversation_id ON learning_chat_messages (conversation_id)",
+    """
+    CREATE TABLE IF NOT EXISTS learning_tutor_interactions (
+        id UUID PRIMARY KEY,
+        user_id UUID NOT NULL REFERENCES auth_users(id) ON DELETE CASCADE,
+        workspace_id VARCHAR(64) NOT NULL,
+        problem_slug VARCHAR(120) NULL,
+        mode VARCHAR(64) NOT NULL,
+        question_summary VARCHAR(300) NULL,
+        response_summary TEXT NULL,
+        provenance VARCHAR(64) NOT NULL DEFAULT 'ai_analysis',
+        generation_status VARCHAR(32) NOT NULL DEFAULT 'ok',
+        source_code_stored BOOLEAN NOT NULL DEFAULT FALSE,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        CONSTRAINT ck_learning_tutor_no_raw_source CHECK (source_code_stored = FALSE)
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS ix_learning_tutor_interactions_user_id ON learning_tutor_interactions (user_id)",
+    """
+    CREATE TABLE IF NOT EXISTS learning_activities (
+        id UUID PRIMARY KEY,
+        user_id UUID NOT NULL REFERENCES auth_users(id) ON DELETE CASCADE,
+        activity_type VARCHAR(32) NOT NULL,
+        topic VARCHAR(200) NULL,
+        canonical_concept_id VARCHAR(120) NULL,
+        reference_id VARCHAR(64) NULL,
+        dedupe_key VARCHAR(128) NULL UNIQUE,
+        metadata_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        CONSTRAINT ck_learning_activity_type CHECK (
+            activity_type IN ('quiz_submitted', 'chat_turn', 'tutor_session', 'roadmap_saved', 'roadmap_item_completed')
+        )
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS ix_learning_activities_user_id ON learning_activities (user_id)",
+    """
+    CREATE TABLE IF NOT EXISTS learning_topic_progress (
+        id UUID PRIMARY KEY,
+        user_id UUID NOT NULL REFERENCES auth_users(id) ON DELETE CASCADE,
+        canonical_topic VARCHAR(120) NOT NULL,
+        display_topic VARCHAR(200) NOT NULL,
+        quiz_attempts_count INTEGER NOT NULL DEFAULT 0,
+        questions_answered INTEGER NOT NULL DEFAULT 0,
+        questions_correct INTEGER NOT NULL DEFAULT 0,
+        quiz_accuracy DOUBLE PRECISION NULL,
+        study_activities_count INTEGER NOT NULL DEFAULT 0,
+        roadmap_items_completed INTEGER NOT NULL DEFAULT 0,
+        estimated_mastery_level VARCHAR(24) NOT NULL DEFAULT 'insufficient_evidence',
+        last_activity_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        CONSTRAINT ck_learning_mastery_level CHECK (
+            estimated_mastery_level IN ('insufficient_evidence', 'needs_review', 'developing', 'proficient')
+        ),
+        CONSTRAINT uq_learning_topic_progress_user_topic UNIQUE (user_id, canonical_topic)
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS ix_learning_topic_progress_user_id ON learning_topic_progress (user_id)",
+    """
+    CREATE TABLE IF NOT EXISTS learning_saved_roadmaps (
+        id UUID PRIMARY KEY,
+        user_id UUID NOT NULL REFERENCES auth_users(id) ON DELETE CASCADE,
+        workspace_id VARCHAR(64) NOT NULL,
+        topic VARCHAR(200) NOT NULL,
+        title VARCHAR(200) NOT NULL,
+        version INTEGER NOT NULL DEFAULT 1,
+        snapshot_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS ix_learning_saved_roadmaps_user_id ON learning_saved_roadmaps (user_id)",
+    """
+    CREATE TABLE IF NOT EXISTS learning_roadmap_items (
+        id UUID PRIMARY KEY,
+        roadmap_id UUID NOT NULL REFERENCES learning_saved_roadmaps(id) ON DELETE CASCADE,
+        item_key VARCHAR(120) NOT NULL,
+        position INTEGER NOT NULL DEFAULT 0,
+        title VARCHAR(200) NOT NULL,
+        objective TEXT NOT NULL,
+        prerequisites_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+        key_knowledge_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+        completed BOOLEAN NOT NULL DEFAULT FALSE,
+        completed_at TIMESTAMPTZ NULL,
+        CONSTRAINT uq_learning_roadmap_item_key UNIQUE (roadmap_id, item_key)
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS ix_learning_roadmap_items_roadmap_id ON learning_roadmap_items (roadmap_id)",
+    """
+    INSERT INTO learning_schema_versions (version, description)
+    VALUES ('6c02', 'Persistent learning history, topic progress, and saved roadmaps')
+    ON CONFLICT (version) DO NOTHING
+    """,
 )
 
 _PG_DOWNGRADE_STATEMENTS = (
+    "DROP TABLE IF EXISTS learning_roadmap_items CASCADE",
+    "DROP TABLE IF EXISTS learning_saved_roadmaps CASCADE",
+    "DROP TABLE IF EXISTS learning_topic_progress CASCADE",
+    "DROP TABLE IF EXISTS learning_activities CASCADE",
+    "DROP TABLE IF EXISTS learning_tutor_interactions CASCADE",
+    "DROP TABLE IF EXISTS learning_chat_messages CASCADE",
+    "DROP TABLE IF EXISTS learning_conversations CASCADE",
     "DROP TABLE IF EXISTS learning_quiz_answers CASCADE",
     "DROP TABLE IF EXISTS learning_quiz_questions CASCADE",
     "DROP TABLE IF EXISTS learning_quiz_attempts CASCADE",
     "DROP TABLE IF EXISTS learning_workspaces CASCADE",
+    "DROP TABLE IF EXISTS learning_schema_versions CASCADE",
 )
 
 
 def upgrade_learning_schema(engine: Engine) -> None:
-    """Idempotently create State 6.7 learning tables (PostgreSQL DDL with FKs, or SQLite metadata)."""
+    """Idempotently create/upgrade State 6.7 learning tables (6c01 + 6c02)."""
     if engine.dialect.name == "postgresql":
         with engine.begin() as conn:
-            for stmt in _PG_UPGRADE_STATEMENTS:
+            for stmt in (*_PG_UPGRADE_6C01, *_PG_UPGRADE_6C02):
                 conn.execute(text(stmt))
     else:
         LearningBase.metadata.create_all(engine)
+        with engine.begin() as conn:
+            for ver, desc in (
+                ("6c01", "Account-scoped learning workspaces and server-side quiz grading"),
+                ("6c02", "Persistent learning history, topic progress, and saved roadmaps"),
+            ):
+                conn.execute(
+                    text(
+                        "INSERT OR IGNORE INTO learning_schema_versions (version, description) "
+                        "VALUES (:v, :d)"
+                    ),
+                    {"v": ver, "d": desc},
+                )
 
 
 def downgrade_learning_schema(engine: Engine) -> None:
-    """Drop State 6.7 learning tables without touching auth or practice schemas."""
+    """Drop all State 6.7 learning tables without touching auth or practice schemas."""
     if engine.dialect.name == "postgresql":
         with engine.begin() as conn:
             for stmt in _PG_DOWNGRADE_STATEMENTS:
@@ -117,6 +290,59 @@ def downgrade_learning_schema(engine: Engine) -> None:
 
 
 def learning_schema_ready(engine: Engine) -> bool:
-    """Return True iff all 4 State 6.7 learning tables exist."""
+    """Return True iff all State 6.7 learning tables exist."""
     existing = set(inspect(engine).get_table_names())
     return set(LEARNING_TABLES).issubset(existing)
+
+
+def learning_schema_status(engine: Engine) -> dict[str, Any]:
+    """Inspect learning schema readiness and applied version history (C64)."""
+    existing = set(inspect(engine).get_table_names())
+    missing = sorted(set(LEARNING_TABLES) - existing)
+    applied: list[str] = []
+    if "learning_schema_versions" in existing:
+        with engine.connect() as conn:
+            rows = conn.execute(
+                text("SELECT version FROM learning_schema_versions ORDER BY version ASC")
+            ).fetchall()
+            applied = [str(r[0]) for r in rows]
+    current = applied[-1] if applied else None
+    return {
+        "ready": len(missing) == 0 and current == EXPECTED_LEARNING_SCHEMA_VERSION,
+        "current_version": current,
+        "expected_version": EXPECTED_LEARNING_SCHEMA_VERSION,
+        "applied_versions": applied,
+        "missing_tables": missing,
+    }
+
+
+def _main(argv: list[str]) -> int:
+    from app.auth.config import AuthSettings
+    from app.auth.database import auth_engine
+
+    action = argv[1] if len(argv) > 1 else "status"
+    settings = AuthSettings()
+    if not settings.enabled:
+        print("AUTH_DATABASE_URL is not configured.", file=sys.stderr)
+        return 1
+    engine = auth_engine(settings.AUTH_DATABASE_URL.get_secret_value())
+    try:
+        if action == "upgrade":
+            upgrade_learning_schema(engine)
+            print(json.dumps(learning_schema_status(engine), indent=2))
+            return 0
+        if action == "downgrade":
+            downgrade_learning_schema(engine)
+            print(json.dumps(learning_schema_status(engine), indent=2))
+            return 0
+        if action == "status":
+            print(json.dumps(learning_schema_status(engine), indent=2))
+            return 0
+        print(f"Unknown action: {action}. Use upgrade|downgrade|status.", file=sys.stderr)
+        return 2
+    finally:
+        engine.dispose()
+
+
+if __name__ == "__main__":
+    raise SystemExit(_main(sys.argv))

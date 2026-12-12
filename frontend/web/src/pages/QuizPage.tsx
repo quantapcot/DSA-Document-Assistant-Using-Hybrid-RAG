@@ -31,13 +31,45 @@ import { Button } from "@/components/ui/Button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
 import { cn } from "@/lib/utils";
+import { useAuth } from "@/auth/context";
 import { useSession } from "@/session/SessionContext";
 import { useWorkspaceStore } from "@/session/StudyWorkspaceStore";
+import type { QuizApiResult, QuizAttemptResponse, QuizMode } from "@/types/api";
+
+function attemptToQuizResult(attempt: QuizAttemptResponse): QuizApiResult {
+  return {
+    query: attempt.topic,
+    answer: attempt.message ?? "",
+    citations: [],
+    confidence_score: attempt.generated_count > 0 ? 1 : 0,
+    is_safe: true,
+    generation_mode: attempt.generation_status,
+    generation_error: attempt.status === "empty" ? attempt.generation_status : null,
+    requested_count: attempt.requested_count,
+    generated_count: attempt.generated_count,
+    process_time_ms: null,
+    questions: attempt.questions.map((q) => ({
+      topic: q.topic,
+      question: q.question,
+      options: q.options,
+      correct_index: q.correct_index ?? -1,
+      explanation: q.explanation ?? "",
+      sources: [],
+      evidence: q.evidence ?? [],
+    })),
+  };
+}
 
 export function QuizPage() {
   const navigate = useNavigate();
-  const { session, status, sessionEpoch, isEpochCurrent } = useSession();
+  const { status: authStatus, auth } = useAuth();
+  const { session, status, workspaceMode, sessionEpoch, isEpochCurrent } = useSession();
   const { quizState, setQuizState, resetQuizAttempt, setChatDraft } = useWorkspaceStore();
+
+  const isAccountQuizMode = workspaceMode === "account" && authStatus === "authenticated";
+  const [quizMode, setQuizMode] = useState<QuizMode>("exam");
+  const [serverAttempt, setServerAttempt] = useState<QuizAttemptResponse | null>(null);
+  const [isSubmittingServer, setIsSubmittingServer] = useState(false);
 
   const [isGenerating, setIsGenerating] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -47,6 +79,7 @@ export function QuizPage() {
   const inFlightRef = useRef(false);
 
   useEffect(() => {
+    setServerAttempt(null);
     return () => {
       abortRef.current?.abort();
       abortRef.current = null;
@@ -100,23 +133,41 @@ export function QuizPage() {
     }));
 
     try {
-      const result = await apiClient.createQuiz(
-        session.token,
-        topicCheck.value,
-        countCheck.value,
-        controller.signal,
-      );
-      if (!isEpochCurrent(capturedEpoch, capturedWorkspace)) return;
+      if (isAccountQuizMode) {
+        const attempt = await auth.requestWithAccess((token) =>
+          apiClient.createQuizAttempt(token, topicCheck.value, countCheck.value, quizMode, controller.signal),
+        );
+        if (!isEpochCurrent(capturedEpoch, capturedWorkspace)) return;
+        setServerAttempt(attempt);
+        setQuizState((prev) => ({
+          ...prev,
+          topicInput: topicCheck.value,
+          quiz: attemptToQuizResult(attempt),
+          selectedAnswers: {},
+          submittedAnswers: null,
+          currentIndex: 0,
+          error: null,
+        }));
+      } else {
+        setServerAttempt(null);
+        const result = await apiClient.createQuiz(
+          session.token,
+          topicCheck.value,
+          countCheck.value,
+          controller.signal,
+        );
+        if (!isEpochCurrent(capturedEpoch, capturedWorkspace)) return;
 
-      setQuizState((prev) => ({
-        ...prev,
-        topicInput: topicCheck.value,
-        quiz: result,
-        selectedAnswers: {},
-        submittedAnswers: null,
-        currentIndex: 0,
-        error: null,
-      }));
+        setQuizState((prev) => ({
+          ...prev,
+          topicInput: topicCheck.value,
+          quiz: result,
+          selectedAnswers: {},
+          submittedAnswers: null,
+          currentIndex: 0,
+          error: null,
+        }));
+      }
     } catch (err) {
       if (!isEpochCurrent(capturedEpoch, capturedWorkspace)) return;
       const msg = isAbortError(err)
@@ -149,8 +200,41 @@ export function QuizPage() {
     }));
   };
 
-  const handleSubmitQuiz = () => {
+  const handleSubmitQuiz = async () => {
     if (!quiz || totalAvailable === 0) return;
+    if (serverAttempt && serverAttempt.attempt_id) {
+      setSubmitWarning(null);
+      setIsSubmittingServer(true);
+      try {
+        const payload = questions.map((_, idx) => ({
+          question_index: idx,
+          selected_index: quizState.selectedAnswers[idx] ?? null,
+        }));
+        const graded = await auth.requestWithAccess((token) =>
+          apiClient.submitQuizAttempt(token, serverAttempt.attempt_id!, payload),
+        );
+        setServerAttempt(graded);
+        const submittedMap: Record<number, number> = {};
+        graded.questions.forEach((q) => {
+          if (q.selected_index !== null) {
+            submittedMap[q.question_index] = q.selected_index;
+          }
+        });
+        setQuizState((prev) => ({
+          ...prev,
+          quiz: attemptToQuizResult(graded),
+          submittedAnswers: submittedMap,
+        }));
+      } catch (err) {
+        setSubmitWarning(
+          err instanceof ApiClientError ? err.message : "Không thể nộp bài lên máy chủ. Vui lòng thử lại.",
+        );
+      } finally {
+        setIsSubmittingServer(false);
+      }
+      return;
+    }
+
     if (answeredCount < totalAvailable) {
       setSubmitWarning(`Bạn mới trả lời ${answeredCount}/${totalAvailable} câu. Hãy chọn đáp án cho tất cả câu hỏi trước khi nộp bài.`);
       return;
@@ -162,13 +246,16 @@ export function QuizPage() {
     }));
   };
 
+  // C62: For authenticated server-graded attempts, Backend is the sole source of truth for score.
   const actualScore =
-    quiz && quizState.submittedAnswers
-      ? questions.reduce(
-          (sum, q, idx) => sum + (quizState.submittedAnswers![idx] === q.correct_index ? 1 : 0),
-          0,
-        )
-      : 0;
+    serverAttempt && serverAttempt.status === "submitted"
+      ? serverAttempt.correct_count
+      : quiz && quizState.submittedAnswers
+        ? questions.reduce(
+            (sum, q, idx) => sum + (quizState.submittedAnswers![idx] === q.correct_index ? 1 : 0),
+            0,
+          )
+        : 0;
 
   const currentQuestion = questions[quizState.currentIndex];
 
@@ -199,7 +286,16 @@ export function QuizPage() {
           </p>
         </div>
         {quiz && (
-          <Button type="button" variant="outline" size="sm" onClick={resetQuizAttempt} disabled={isGenerating}>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setServerAttempt(null);
+              resetQuizAttempt();
+            }}
+            disabled={isGenerating}
+          >
             <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Tạo bài trắc nghiệm khác</span>
           </Button>
@@ -294,6 +390,32 @@ export function QuizPage() {
                   </select>
                 </div>
               </div>
+
+              {isAccountQuizMode && (
+                <div className="flex flex-wrap items-center gap-3 rounded-lg border border-[var(--border)] bg-[var(--surface-muted)]/50 px-3.5 py-2.5 text-xs">
+                  <span className="font-semibold">Chế độ làm bài (Tài khoản):</span>
+                  <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                    <input
+                      type="radio"
+                      name="quiz-mode"
+                      value="exam"
+                      checked={quizMode === "exam"}
+                      onChange={() => setQuizMode("exam")}
+                    />
+                    <span>Kiểm tra (Ẩn đáp án, máy chủ chấm điểm)</span>
+                  </label>
+                  <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                    <input
+                      type="radio"
+                      name="quiz-mode"
+                      value="practice"
+                      checked={quizMode === "practice"}
+                      onChange={() => setQuizMode("practice")}
+                    />
+                    <span>Luyện tập (Xem đáp án ngay — không tính kiểm tra độc lập)</span>
+                  </label>
+                </div>
+              )}
 
               {formError && (
                 <p role="alert" className="text-xs text-[var(--danger-text)]">
@@ -549,7 +671,7 @@ export function QuizPage() {
                       </Button>
                     </div>
 
-                    <Button type="button" onClick={handleSubmitQuiz}>
+                    <Button type="button" onClick={() => void handleSubmitQuiz()} loading={isSubmittingServer} disabled={isSubmittingServer}>
                       <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
                       <span>Nộp bài &amp; Chấm điểm</span>
                     </Button>
