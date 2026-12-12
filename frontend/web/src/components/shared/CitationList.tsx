@@ -6,7 +6,7 @@ import type { Citation, ConceptSource } from "@/types/api";
 export interface CitationItemData {
   label?: number | null;
   filename: string;
-  page: number;
+  page?: number | null;
   section?: string | null;
   snippet?: string;
 }
@@ -31,7 +31,9 @@ export function CitationCard({
           <FileText className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
           <span className="break-all">{citation.filename}</span>
         </span>
-        <span className="text-xs text-[var(--text-muted)]">· Trang {citation.page}</span>
+        {typeof citation.page === "number" && citation.page > 0 && (
+          <span className="text-xs text-[var(--text-muted)]">· Trang {citation.page}</span>
+        )}
       </div>
       {citation.section && (
         <p className="mt-1 text-xs font-medium text-[var(--text-muted)]">Mục: {citation.section}</p>

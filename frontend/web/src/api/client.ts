@@ -2,18 +2,30 @@ import { ApiClientError, mapHttpError } from "@/api/errors";
 import { API_BASE_URL as DEFAULT_API_BASE_URL } from "./config";
 import { sanitizeChatHistory, validateChatQuery, validateQuizCount, validateTopicInput, validateUploadFile } from "@/api/validation";
 import type {
+  AccountWorkspaceResponse,
   ChatApiResult,
+  ConversationDetail,
+  ConversationSummary,
   DeleteDocumentResponse,
   DeleteSessionResult,
   DocumentsListResponse,
   HealthResponse,
+  PaginatedResponse,
+  PersistedChatMessage,
+  PersonalDashboardResponse,
+  QuizAnswerSubmission,
   QuizApiResult,
+  QuizAttemptResponse,
+  QuizHistoryItem,
+  QuizMode,
   QuizQuestion,
   ReadyResponse,
   RoadmapResponse,
+  SavedRoadmap,
   SessionResponse,
   StudyTopicsRequest,
   StudyTopicsResponse,
+  TutorInteractionItem,
   UploadResponse,
 } from "@/types/api";
 import type { RawChatHistoryMessage } from "@/api/validation";
@@ -53,10 +65,19 @@ export class DsaApiClient {
     revision: DEFAULT_TIMEOUTS_SECONDS.revision,
   };
   private onUnauthorized?: () => void;
+  private workspaceScope: "guest" | "account" = "guest";
 
   constructor(options?: { baseUrl?: string; onUnauthorized?: () => void }) {
     this.baseUrl = (options?.baseUrl ?? DEFAULT_API_BASE_URL).replace(/\/+$/, "");
     this.onUnauthorized = options?.onUnauthorized;
+  }
+
+  setWorkspaceScope(scope: "guest" | "account"): void {
+    this.workspaceScope = scope;
+  }
+
+  getWorkspaceScope(): "guest" | "account" {
+    return this.workspaceScope;
   }
 
   setUnauthorizedHandler(handler: (() => void) | undefined): void {
@@ -100,6 +121,9 @@ export class DsaApiClient {
     const headers = new Headers(init.headers);
     if (init.token) {
       headers.set("Authorization", `Bearer ${init.token}`);
+    }
+    if (this.workspaceScope === "account" && !headers.has("X-Workspace-Scope")) {
+      headers.set("X-Workspace-Scope", "account");
     }
     if (init.body && typeof init.body === "string" && !headers.has("Content-Type")) {
       headers.set("Content-Type", "application/json");
@@ -278,6 +302,9 @@ export class DsaApiClient {
       const xhr = new XMLHttpRequest();
       xhr.open("POST", resolveUrl(this.baseUrl, "/api/upload"), true);
       xhr.setRequestHeader("Authorization", `Bearer ${token}`);
+      if (this.workspaceScope === "account") {
+        xhr.setRequestHeader("X-Workspace-Scope", "account");
+      }
       xhr.timeout = (DEFAULT_TIMEOUTS_SECONDS.upload + HTTP_TIMEOUT_MARGIN_SECONDS) * 1000;
 
       const onAbort = () => xhr.abort();
@@ -554,6 +581,293 @@ export class DsaApiClient {
         message: "Không thể tải lộ trình học tập: Thiếu danh sách mục. Vui lòng thử lại.",
       });
     }
+    return data;
+  }
+
+  async getAccountWorkspace(accessToken: string, signal?: AbortSignal): Promise<AccountWorkspaceResponse> {
+    const { data } = await this.requestJson<AccountWorkspaceResponse>("/api/learning/workspace", {
+      method: "GET",
+      token: accessToken,
+      timeoutSeconds: DEFAULT_TIMEOUTS_SECONDS.session,
+      externalSignal: signal,
+    });
+    return data;
+  }
+
+  async createQuizAttempt(
+    accessToken: string,
+    topic: string,
+    numQuestions: number,
+    mode: QuizMode = "exam",
+    signal?: AbortSignal,
+  ): Promise<QuizAttemptResponse> {
+    const topicCheck = validateTopicInput(topic, true);
+    if (!topicCheck.valid) {
+      throw new ApiClientError({
+        status: 422,
+        code: "validation_error",
+        message: topicCheck.error || "Chủ đề quiz không hợp lệ. Vui lòng thử lại.",
+      });
+    }
+    const countCheck = validateQuizCount(numQuestions);
+    if (!countCheck.valid) {
+      throw new ApiClientError({
+        status: 422,
+        code: "validation_error",
+        message: countCheck.error || "Số lượng câu hỏi không hợp lệ.",
+      });
+    }
+    const { data } = await this.requestJson<QuizAttemptResponse>("/api/quiz/attempts", {
+      method: "POST",
+      token: accessToken,
+      body: JSON.stringify({
+        topic: topicCheck.value,
+        num_questions: countCheck.value,
+        mode,
+      }),
+      timeoutSeconds: this.studyTimeouts.quiz + HTTP_TIMEOUT_MARGIN_SECONDS,
+      externalSignal: signal,
+    });
+    return data;
+  }
+
+  async getQuizAttempt(
+    accessToken: string,
+    attemptId: string,
+    signal?: AbortSignal,
+  ): Promise<QuizAttemptResponse> {
+    const { data } = await this.requestJson<QuizAttemptResponse>(`/api/quiz/attempts/${encodeURIComponent(attemptId)}`, {
+      method: "GET",
+      token: accessToken,
+      timeoutSeconds: DEFAULT_TIMEOUTS_SECONDS.documents,
+      externalSignal: signal,
+    });
+    return data;
+  }
+
+  async submitQuizAttempt(
+    accessToken: string,
+    attemptId: string,
+    answers: QuizAnswerSubmission[],
+    signal?: AbortSignal,
+  ): Promise<QuizAttemptResponse> {
+    const { data } = await this.requestJson<QuizAttemptResponse>(
+      `/api/quiz/attempts/${encodeURIComponent(attemptId)}/submit`,
+      {
+        method: "POST",
+        token: accessToken,
+        body: JSON.stringify({ answers }),
+        timeoutSeconds: DEFAULT_TIMEOUTS_SECONDS.documents,
+        externalSignal: signal,
+      },
+    );
+    return data;
+  }
+
+  async listConversations(
+    accessToken: string,
+    limit = 20,
+    offset = 0,
+    signal?: AbortSignal,
+  ): Promise<PaginatedResponse<ConversationSummary>> {
+    const { data } = await this.requestJson<PaginatedResponse<ConversationSummary>>(
+      `/api/learning/conversations?limit=${limit}&offset=${offset}`,
+      {
+        method: "GET",
+        token: accessToken,
+        timeoutSeconds: DEFAULT_TIMEOUTS_SECONDS.documents,
+        externalSignal: signal,
+      },
+    );
+    return data;
+  }
+
+  async createConversation(
+    accessToken: string,
+    title: string,
+    signal?: AbortSignal,
+  ): Promise<ConversationSummary> {
+    const { data } = await this.requestJson<ConversationSummary>("/api/learning/conversations", {
+      method: "POST",
+      token: accessToken,
+      body: JSON.stringify({ title }),
+      timeoutSeconds: DEFAULT_TIMEOUTS_SECONDS.documents,
+      externalSignal: signal,
+    });
+    return data;
+  }
+
+  async getConversation(
+    accessToken: string,
+    conversationId: string,
+    signal?: AbortSignal,
+  ): Promise<ConversationDetail> {
+    const { data } = await this.requestJson<ConversationDetail>(
+      `/api/learning/conversations/${encodeURIComponent(conversationId)}`,
+      {
+        method: "GET",
+        token: accessToken,
+        timeoutSeconds: DEFAULT_TIMEOUTS_SECONDS.documents,
+        externalSignal: signal,
+      },
+    );
+    return data;
+  }
+
+  async appendChatMessage(
+    accessToken: string,
+    conversationId: string,
+    payload: {
+      role: "user" | "assistant";
+      content: string;
+      citations?: unknown[];
+      generation_mode?: string | null;
+      generation_error?: string | null;
+      provenance?: string | null;
+      topic_hint?: string | null;
+    },
+    signal?: AbortSignal,
+  ): Promise<PersistedChatMessage> {
+    const { data } = await this.requestJson<PersistedChatMessage>(
+      `/api/learning/conversations/${encodeURIComponent(conversationId)}/messages`,
+      {
+        method: "POST",
+        token: accessToken,
+        body: JSON.stringify(payload),
+        timeoutSeconds: DEFAULT_TIMEOUTS_SECONDS.documents,
+        externalSignal: signal,
+      },
+    );
+    return data;
+  }
+
+  async deleteConversation(
+    accessToken: string,
+    conversationId: string,
+    signal?: AbortSignal,
+  ): Promise<{ deleted: boolean }> {
+    const { data } = await this.requestJson<{ deleted: boolean }>(
+      `/api/learning/conversations/${encodeURIComponent(conversationId)}`,
+      {
+        method: "DELETE",
+        token: accessToken,
+        timeoutSeconds: DEFAULT_TIMEOUTS_SECONDS.documents,
+        externalSignal: signal,
+      },
+    );
+    return data;
+  }
+
+  async listQuizHistory(
+    accessToken: string,
+    limit = 20,
+    offset = 0,
+    signal?: AbortSignal,
+  ): Promise<PaginatedResponse<QuizHistoryItem>> {
+    const { data } = await this.requestJson<PaginatedResponse<QuizHistoryItem>>(
+      `/api/learning/quiz-history?limit=${limit}&offset=${offset}`,
+      {
+        method: "GET",
+        token: accessToken,
+        timeoutSeconds: DEFAULT_TIMEOUTS_SECONDS.documents,
+        externalSignal: signal,
+      },
+    );
+    return data;
+  }
+
+  async listTutorHistory(
+    accessToken: string,
+    limit = 20,
+    offset = 0,
+    signal?: AbortSignal,
+  ): Promise<PaginatedResponse<TutorInteractionItem>> {
+    const { data } = await this.requestJson<PaginatedResponse<TutorInteractionItem>>(
+      `/api/learning/tutor-history?limit=${limit}&offset=${offset}`,
+      {
+        method: "GET",
+        token: accessToken,
+        timeoutSeconds: DEFAULT_TIMEOUTS_SECONDS.documents,
+        externalSignal: signal,
+      },
+    );
+    return data;
+  }
+
+  async saveRoadmap(
+    accessToken: string,
+    payload: {
+      topic: string;
+      title?: string;
+      items: Array<{
+        id?: string;
+        item_key?: string;
+        title: string;
+        objective: string;
+        prerequisites?: string[];
+        key_knowledge?: string[];
+      }>;
+      snapshot?: Record<string, unknown>;
+    },
+    signal?: AbortSignal,
+  ): Promise<SavedRoadmap> {
+    const { data } = await this.requestJson<SavedRoadmap>("/api/learning/roadmaps", {
+      method: "POST",
+      token: accessToken,
+      body: JSON.stringify(payload),
+      timeoutSeconds: DEFAULT_TIMEOUTS_SECONDS.documents,
+      externalSignal: signal,
+    });
+    return data;
+  }
+
+  async toggleRoadmapItem(
+    accessToken: string,
+    roadmapId: string,
+    itemKey: string,
+    completed: boolean,
+    signal?: AbortSignal,
+  ): Promise<SavedRoadmap> {
+    const { data } = await this.requestJson<SavedRoadmap>(
+      `/api/learning/roadmaps/${encodeURIComponent(roadmapId)}/items/${encodeURIComponent(itemKey)}`,
+      {
+        method: "PATCH",
+        token: accessToken,
+        body: JSON.stringify({ completed }),
+        timeoutSeconds: DEFAULT_TIMEOUTS_SECONDS.documents,
+        externalSignal: signal,
+      },
+    );
+    return data;
+  }
+
+  async deleteRoadmap(
+    accessToken: string,
+    roadmapId: string,
+    signal?: AbortSignal,
+  ): Promise<{ deleted: boolean }> {
+    const { data } = await this.requestJson<{ deleted: boolean }>(
+      `/api/learning/roadmaps/${encodeURIComponent(roadmapId)}`,
+      {
+        method: "DELETE",
+        token: accessToken,
+        timeoutSeconds: DEFAULT_TIMEOUTS_SECONDS.documents,
+        externalSignal: signal,
+      },
+    );
+    return data;
+  }
+
+  async getPersonalDashboard(
+    accessToken: string,
+    signal?: AbortSignal,
+  ): Promise<PersonalDashboardResponse> {
+    const { data } = await this.requestJson<PersonalDashboardResponse>("/api/learning/dashboard", {
+      method: "GET",
+      token: accessToken,
+      timeoutSeconds: DEFAULT_TIMEOUTS_SECONDS.documents,
+      externalSignal: signal,
+    });
     return data;
   }
 }

@@ -227,8 +227,11 @@ def main():
     parser.add_argument("--rebuild", action="store_true")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO)
-    config = (RetrievalConfig.from_yaml(args.config)
-              if args.config else RetrievalConfig.from_env())
+    if args.config:
+        config = RetrievalConfig.from_yaml(args.config)
+    else:
+        from .config import load_retrieval_config
+        config = load_retrieval_config()
     print(build_index(
         args.jsonl, corpus_id=args.corpus_id,
         workspace_id=args.workspace_id, config=config,

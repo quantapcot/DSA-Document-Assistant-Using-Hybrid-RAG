@@ -92,15 +92,24 @@ class Reservation:
 
 
 class ProviderBudget:
+    """Single-process, thread-safe rolling-window quota admission (RPM/TPM/RPD/TPD).
+
+    Deployment constraint: In-memory buckets enforce global quota across Chat, Quiz,
+    Roadmap, and Tutor ONLY within a single backend worker process and reset on process
+    restart. Multi-worker deployments require an external shared store (Redis/PostgreSQL).
+    """
+
     def __init__(self, *, clock=time.monotonic, sleep=time.sleep):
         self.clock, self.sleep = clock, sleep
         self.lock = Lock()
         self.buckets = {}
 
-    def acquire(self, identity, tokens, *, rpm=0, tpm=0, rpd=0, deadline=None):
+    def acquire(self, identity, tokens, *, rpm=0, tpm=0, rpd=0, tpd=0, deadline=None):
         if tpm and tokens > tpm:
             raise BudgetError("rate_limit")
-        if not (rpm or tpm or rpd):
+        if tpd and tokens > tpd:
+            raise BudgetError("quota_exceeded")
+        if not (rpm or tpm or rpd or tpd):
             return None
         key = hashlib.sha256(identity.encode()).digest()
         while True:
@@ -108,19 +117,22 @@ class ProviderBudget:
                 now = self.clock()
                 minute, day = self.buckets.setdefault(key, (deque(), deque()))
                 # A slow SDK call must not disappear from the active budget.
-                active = [entry for entry in minute if not entry.finished or now - entry.timestamp < 60]
+                active_min = [entry for entry in minute if not entry.finished or now - entry.timestamp < 60]
                 minute.clear()
-                minute.extend(active)
-                while day and now - day[0] >= 86400:
-                    day.popleft()
+                minute.extend(active_min)
+                active_day = [entry for entry in day if not entry.finished or now - entry.timestamp < 86400]
+                day.clear()
+                day.extend(active_day)
                 if rpd and len(day) >= rpd:
+                    raise BudgetError("quota_exceeded")
+                if tpd and sum(e.tokens for e in day) + tokens > tpd:
                     raise BudgetError("quota_exceeded")
                 if (not rpm or len(minute) < rpm) and (not tpm or sum(e.tokens for e in minute) + tokens <= tpm):
                     if deadline is not None and now >= deadline:
                         raise BudgetError("timeout")
                     reservation = Reservation(now, tokens)
                     minute.append(reservation)
-                    day.append(now)
+                    day.append(reservation)
                     return reservation
                 # Bound each sleep so worker threads can observe expired deadlines.
                 delay = min((max(.01, 60 - (now - e.timestamp)) for e in minute if e.finished), default=1.)
@@ -138,6 +150,22 @@ class ProviderBudget:
                 if type(actual_tokens) is int and actual_tokens >= 0:
                     reservation.tokens = actual_tokens
                 reservation.finished = True
+
+    def snapshot(self, identity: str) -> dict[str, int]:
+        """Return live in-flight and rolling-window accounting for observability/testing."""
+        key = hashlib.sha256(identity.encode()).digest()
+        with self.lock:
+            now = self.clock()
+            minute, day = self.buckets.get(key, (deque(), deque()))
+            active_min = [e for e in minute if not e.finished or now - e.timestamp < 60]
+            active_day = [e for e in day if not e.finished or now - e.timestamp < 86400]
+            return {
+                "in_flight_requests": sum(1 for e in active_min if not e.finished),
+                "minute_requests": len(active_min),
+                "minute_tokens": sum(e.tokens for e in active_min),
+                "day_requests": len(active_day),
+                "day_tokens": sum(e.tokens for e in active_day),
+            }
 
 
 provider_budget = ProviderBudget()

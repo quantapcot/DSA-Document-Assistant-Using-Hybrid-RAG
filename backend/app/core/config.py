@@ -27,14 +27,23 @@ class Settings(BaseSettings):
     GROQ_REQUESTS_PER_MINUTE: int = Field(0, ge=0)
     GROQ_TOKENS_PER_MINUTE: int = Field(0, ge=0)
     GROQ_REQUESTS_PER_DAY: int = Field(0, ge=0)
+    GROQ_TOKENS_PER_DAY: int = Field(0, ge=0)
     GROQ_ALLOW_UNCONFIGURED_QUOTA: bool = False
     LLM_CHAT_TIMEOUT: float = Field(30, gt=0, le=300)
     LLM_QUIZ_GENERATION_TIMEOUT: float = Field(90, gt=0, le=300)
     LLM_QUIZ_VERIFICATION_TIMEOUT: float = Field(40, gt=0, le=300)
     LLM_REVISION_TIMEOUT: float = Field(45, gt=0, le=300)
+    LLM_TUTOR_TIMEOUT: float = Field(45, gt=0, le=300)
     CHAT_REQUEST_TIMEOUT: float = Field(90, gt=0, le=900)
     QUIZ_REQUEST_TIMEOUT: float = Field(240, gt=0, le=900)
     REVISION_REQUEST_TIMEOUT: float = Field(240, gt=0, le=900)
+    TUTOR_REQUEST_TIMEOUT: float = Field(90, gt=0, le=900)
+    TUTOR_RATE_LIMIT_PER_MINUTE: int = Field(10, ge=1, le=120)
+    TUTOR_RATE_LIMIT_PER_DAY: int = Field(60, ge=1, le=1000)
+    TUTOR_MAX_ADMISSION_TOKENS: int = Field(3800, ge=512, le=8000)
+    TUTOR_MAX_COMPLETION_TOKENS: int = Field(1500, ge=128, le=4000)
+    TUTOR_RAG_ENABLED: bool = False
+    TUTOR_SYSTEM_MANIFEST_PATH: Path = _BACKEND_DIR.parent / "data" / "corpus" / "system_dsa_v1" / "manifest.json"
     ROADMAP_MAX_TOPICS: int = Field(20, ge=1, le=60)
     ROADMAP_SOURCE_BUDGET: int = Field(14000, ge=1000, le=48000)
     SESSION_TTL_SECONDS: int = Field(8 * 3600, gt=0)

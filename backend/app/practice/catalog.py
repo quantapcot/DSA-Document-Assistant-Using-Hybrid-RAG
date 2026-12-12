@@ -117,6 +117,44 @@ class CatalogService:
             examples=[PublicTestcase.model_validate(example) for example in examples],
         )
 
+    def get_problem_by_id_and_version(self, problem_id: UUID, version_id: UUID) -> ProblemDetail | None:
+        """Read a published problem version by exact (problem_id, version_id) pair."""
+        row = self.session.execute(
+            _CURRENT_PROBLEMS.add_columns(
+                ProblemVersion.version,
+                ProblemVersion.description_md,
+                ProblemVersion.input_md,
+                ProblemVersion.output_md,
+                ProblemVersion.constraints_md,
+                ProblemVersion.cpu_limit_ms,
+                ProblemVersion.memory_limit_kib,
+            ).where(
+                Problem.id == problem_id,
+                ProblemVersion.id == version_id,
+            ).execution_options(autoflush=False),
+        ).mappings().one_or_none()
+        if row is None:
+            return None
+
+        languages = self.session.execute(
+            select(VersionLanguage.language, VersionLanguage.starter_source.label("source_code"))
+            .where(VersionLanguage.version_id == version_id)
+            .order_by(VersionLanguage.language)
+            .execution_options(autoflush=False),
+        ).mappings().all()
+        examples = self.session.execute(
+            select(
+                _PUBLIC_CASES.c.position, _PUBLIC_CASES.c.stdin,
+                _PUBLIC_CASES.c.expected_stdout, _PUBLIC_CASES.c.explanation_md,
+            ).where(_PUBLIC_CASES.c.version_id == version_id).order_by(_PUBLIC_CASES.c.position),
+        ).mappings().all()
+        return ProblemDetail(
+            **row,
+            topics=self._topics_for([version_id]).get(version_id, []),
+            languages=[StarterCode.model_validate(language) for language in languages],
+            examples=[PublicTestcase.model_validate(example) for example in examples],
+        )
+
     def list_topics(self) -> list[TopicSummary]:
         current_versions = _CURRENT_PROBLEMS.with_only_columns(ProblemVersion.id).subquery()
         rows = self.session.execute(

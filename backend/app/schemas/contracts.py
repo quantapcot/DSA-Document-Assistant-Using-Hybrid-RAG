@@ -21,7 +21,7 @@ class DocumentChunk(BaseModel):
 # ==========================================
 class Citation(BaseModel):
     filename: str = Field(..., description="Tên file slide DSA làm căn cứ")
-    page: int = Field(..., description="Số trang trong slide")
+    page: Optional[int] = Field(None, description="Số trang trong slide (None nếu tài liệu Markdown không phân trang)")
     section: Optional[str] = Field(None, description="Tên tiêu đề mục trong slide")
     snippet: str = Field(..., description="Trích đoạn văn bản dùng làm bằng chứng")
     label: int | None = None

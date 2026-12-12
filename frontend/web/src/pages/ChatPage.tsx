@@ -13,9 +13,11 @@ import {
   User,
 } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { apiClient, USE_MOCK_API } from "@/api/client";
 import { ApiClientError, isAbortError } from "@/api/errors";
+import { useAuth } from "@/auth/context";
 import { MAX_CHAT_QUERY_LENGTH, sanitizeChatHistory, validateChatQuery } from "@/api/validation";
 import { CitationList } from "@/components/shared/CitationList";
 import { GenerationModeBanner } from "@/components/shared/GenerationModeBanner";
@@ -36,12 +38,58 @@ const SUGGESTED_QUESTIONS = [
 ];
 
 export function ChatPage() {
-  const { session, status, sessionEpoch, isEpochCurrent } = useSession();
+  const queryClient = useQueryClient();
+  const { status: authStatus, user, auth } = useAuth();
+  const { session, status, workspaceMode, sessionEpoch, isEpochCurrent } = useSession();
   const { chatMessages, setChatMessages, clearChat, chatDraft, setChatDraft } = useWorkspaceStore();
 
+  const isAccountChatMode = workspaceMode === "account" && authStatus === "authenticated" && Boolean(user);
+  const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
   const [isSending, setIsSending] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  const conversationsQuery = useQuery({
+    queryKey: ["learning", "conversations", user?.id],
+    queryFn: ({ signal }) =>
+      auth.requestWithAccess((token) => apiClient.listConversations(token, 20, 0, signal)),
+    enabled: isAccountChatMode,
+  });
+
+  const handleOpenConversation = async (conversationId: string) => {
+    try {
+      const detail = await auth.requestWithAccess((token) =>
+        apiClient.getConversation(token, conversationId),
+      );
+      setActiveConversationId(detail.conversation_id);
+      setChatMessages(
+        detail.messages.map((m) => ({
+          id: m.message_id,
+          role: m.role,
+          content: m.content,
+          citations: m.citations,
+          generation_mode: m.generation_mode,
+          generation_error: m.generation_error,
+          createdAt: new Date(m.created_at).getTime(),
+        })),
+      );
+    } catch {
+      // Ignore load failure
+    }
+  };
+
+  const handleDeleteConversation = async (conversationId: string) => {
+    try {
+      await auth.requestWithAccess((token) => apiClient.deleteConversation(token, conversationId));
+      if (activeConversationId === conversationId) {
+        setActiveConversationId(null);
+        clearChat();
+      }
+      void queryClient.invalidateQueries({ queryKey: ["learning", "conversations"] });
+    } catch {
+      // Ignore delete failure
+    }
+  };
 
   const abortRef = useRef<AbortController | null>(null);
   const inFlightRef = useRef(false);
@@ -122,6 +170,30 @@ export function ChatPage() {
         createdAt: Date.now(),
       };
       setChatMessages((prev) => [...prev, assistantMsg]);
+
+      // State 6.7.3: Persist conversation turns in Account Workspace mode
+      if (isAccountChatMode) {
+        void auth
+          .requestWithAccess(async (token) => {
+            let convId = activeConversationId;
+            if (!convId) {
+              const created = await apiClient.createConversation(token, query.slice(0, 80));
+              convId = created.conversation_id;
+              setActiveConversationId(convId);
+            }
+            await apiClient.appendChatMessage(token, convId, { role: "user", content: query });
+            await apiClient.appendChatMessage(token, convId, {
+              role: "assistant",
+              content: response.answer,
+              citations: response.citations,
+              generation_mode: response.generation_mode,
+              generation_error: response.generation_error,
+              provenance: "rag_chat",
+            });
+            void queryClient.invalidateQueries({ queryKey: ["learning", "conversations"] });
+          })
+          .catch(() => {});
+      }
     } catch (err) {
       if (!isEpochCurrent(capturedEpoch, capturedWorkspace)) {
         return;
@@ -197,13 +269,55 @@ export function ChatPage() {
             variant="outline"
             size="sm"
             disabled={chatMessages.length === 0 || isSending}
-            onClick={clearChat}
+            onClick={() => {
+              setActiveConversationId(null);
+              clearChat();
+            }}
           >
             <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Xóa hội thoại</span>
           </Button>
         </div>
       </div>
+
+      {isAccountChatMode && (conversationsQuery.data?.items.length ?? 0) > 0 && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-muted)]/40 px-3 py-2 text-xs">
+          <span className="font-semibold text-[var(--text-muted)]">Hội thoại đã lưu:</span>
+          {conversationsQuery.data!.items.slice(0, 8).map((conv) => (
+            <div key={conv.conversation_id} className="inline-flex items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1">
+              <button
+                type="button"
+                onClick={() => void handleOpenConversation(conv.conversation_id)}
+                className={cn(
+                  "max-w-[160px] truncate cursor-pointer hover:underline",
+                  activeConversationId === conv.conversation_id && "font-semibold text-[var(--primary)]",
+                )}
+              >
+                {conv.title}
+              </button>
+              <button
+                type="button"
+                aria-label={`Xóa hội thoại ${conv.title}`}
+                onClick={() => void handleDeleteConversation(conv.conversation_id)}
+                className="text-[var(--text-muted)] hover:text-red-600 cursor-pointer"
+              >
+                ×
+              </button>
+            </div>
+          ))}
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              setActiveConversationId(null);
+              clearChat();
+            }}
+          >
+            + Mới
+          </Button>
+        </div>
+      )}
 
       {/* Empty state with suggested questions */}
       {chatMessages.length === 0 && !isSending ? (

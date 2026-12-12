@@ -1,0 +1,145 @@
+{
+  "ground_truth_version": "state7_v2",
+  "approval_type": "project_owner_approved_ai_assisted_review",
+  "grouped_records_decomposed": 3,
+  "atomic_records_created": 8,
+  "mappings": [
+    {
+      "original_inventory_id": "REF-IND-03",
+      "original_concept_name": "Bridges & Articulation Points (Cutpoints)",
+      "excluded_from_v2_denominator": true,
+      "atomic_children": [
+        {
+          "inventory_id": "REF-IND-03-A",
+          "concept_name": "Bridge",
+          "approved_label": "supported",
+          "evidence_anchors": [
+            {
+              "chunk_id": "e390f661e6371bd645296fd3",
+              "filename": "002_train_file_Vie.pdf",
+              "page": 3
+            },
+            {
+              "chunk_id": "c5971f08479a8ed16aa591be",
+              "filename": "002_train_file_Vie.pdf",
+              "page": 3
+            },
+            {
+              "chunk_id": "664808250950787801fdf982",
+              "filename": "002_train_file_Vie.pdf",
+              "page": 5
+            }
+          ]
+        },
+        {
+          "inventory_id": "REF-IND-03-B",
+          "concept_name": "Articulation Point",
+          "approved_label": "supported",
+          "evidence_anchors": [
+            {
+              "chunk_id": "097b58d671f1f6cbbd056ad3",
+              "filename": "006_train_file_Vie.pdf",
+              "page": 38
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "original_inventory_id": "REF-IND-05",
+      "original_concept_name": "Suffix Tree / Suffix Array",
+      "excluded_from_v2_denominator": true,
+      "atomic_children": [
+        {
+          "inventory_id": "REF-IND-05-A",
+          "concept_name": "Suffix Tree",
+          "approved_label": "supported",
+          "evidence_anchors": [
+            {
+              "chunk_id": "fc0c30febcf3cc64e7ce29c2",
+              "filename": "001_train_file_Vie.pdf",
+              "page": 165
+            },
+            {
+              "chunk_id": "0084c9737cb752a2a3710edc",
+              "filename": "001_train_file_Vie.pdf",
+              "page": 165
+            }
+          ]
+        },
+        {
+          "inventory_id": "REF-IND-05-B",
+          "concept_name": "Suffix Array",
+          "approved_label": "supported",
+          "evidence_anchors": [
+            {
+              "chunk_id": "29d06a6ff1c94c636a94a28e",
+              "filename": "001_train_file_Vie.pdf",
+              "page": 126
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "original_inventory_id": "REF-IND-09",
+      "original_concept_name": "NP / NP-Complete / NP-Hard & Reduction",
+      "excluded_from_v2_denominator": true,
+      "atomic_children": [
+        {
+          "inventory_id": "REF-IND-09-A",
+          "concept_name": "NP",
+          "approved_label": "supported",
+          "evidence_anchors": [
+            {
+              "chunk_id": "48a641745f3319181a177bea",
+              "filename": "012_train_file_Eng.pdf",
+              "page": 2
+            }
+          ]
+        },
+        {
+          "inventory_id": "REF-IND-09-B",
+          "concept_name": "NP-Complete",
+          "approved_label": "supported",
+          "evidence_anchors": [
+            {
+              "chunk_id": "25a52ea0953ddcd4c6b6256c",
+              "filename": "012_train_file_Eng.pdf",
+              "page": 3
+            }
+          ]
+        },
+        {
+          "inventory_id": "REF-IND-09-C",
+          "concept_name": "NP-Hard",
+          "approved_label": "supported",
+          "evidence_anchors": [
+            {
+              "chunk_id": "25a52ea0953ddcd4c6b6256c",
+              "filename": "012_train_file_Eng.pdf",
+              "page": 3
+            }
+          ]
+        },
+        {
+          "inventory_id": "REF-IND-09-D",
+          "concept_name": "Polynomial Reduction",
+          "approved_label": "supported",
+          "evidence_anchors": [
+            {
+              "chunk_id": "ed034ccf60540917fa9ee827",
+              "filename": "012_train_file_Eng.pdf",
+              "page": 3
+            },
+            {
+              "chunk_id": "25a52ea0953ddcd4c6b6256c",
+              "filename": "012_train_file_Eng.pdf",
+              "page": 3
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

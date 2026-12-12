@@ -7,7 +7,8 @@ from time import monotonic
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.core.telemetry import study_metrics
+from app.core.telemetry import record_verification_trace, study_metrics
+from app.document_processing.source_quality import assess_passages_source_quality
 from app.orchestration.study_evidence import normalized_text
 from app.schemas.contracts import RoadmapContent, RoadmapItem, RoadmapResponse
 
@@ -15,7 +16,14 @@ from .abstention import EMPTY_WORKSPACE_RESPONSE
 from .llm_client import ERROR_MESSAGES, LLMError
 from .rag_engine import generate_study_json, grounded_fields
 from .study_output import normalize_row, reject, rows, supports_quote, validate_row
-from .study_planner import build_curriculum, curriculum_dependencies, order_topics, roadmap_batches
+from .study_planner import (
+    _canonical_topic_key,
+    build_curriculum,
+    curriculum_dependencies,
+    explicit_goal_subtopics,
+    order_topics,
+    roadmap_batches,
+)
 
 logger = logging.getLogger(__name__)
 _RECOVERABLE = {"truncated_json", "invalid_json"}
@@ -105,12 +113,16 @@ def _valid_drafts(raw_rows, batch, passages):
         text = (draft.objective, *draft.key_knowledge)
         if len(sources) != len(draft.sources) or not sources <= allowed.get(draft.topic_id, set()):
             reject("roadmap.citation", "invalid_topic_sources")
+            record_verification_trace("roadmap.draft", topic_id=draft.topic_id, status="rejected", reason="invalid_topic_sources")
         elif not any(supports_quote(draft.support_quote, passages[label - 1]["text"]) for label in sources):
             reject("roadmap.quote", "unsupported_excerpt")
+            record_verification_trace("roadmap.draft", topic_id=draft.topic_id, status="rejected", reason="unsupported_excerpt")
         elif not all(normalized_text(line) and not _SOURCE_LABEL.search(line) for line in text):
             reject("roadmap.content", "invalid_learning_text")
+            record_verification_trace("roadmap.draft", topic_id=draft.topic_id, status="rejected", reason="invalid_learning_text")
         else:
             accepted[draft.topic_id] = draft
+            record_verification_trace("roadmap.draft", topic_id=draft.topic_id, status="accepted")
     return accepted
 
 
@@ -143,9 +155,23 @@ def _review_drafts(topic, drafts, batch, passages):
             continue
         if review.topic_id not in seen and review.on_topic and review.supported:
             approved.add(review.topic_id)
+            record_verification_trace(
+                "roadmap.review",
+                topic_id=review.topic_id,
+                status="approved",
+                verdict={"on_topic": review.on_topic, "supported": review.supported},
+            )
         else:
             approved.discard(review.topic_id)
-            reject("roadmap.review", "duplicate_review" if review.topic_id in seen else "off_topic_or_unsupported")
+            reason = "duplicate_review" if review.topic_id in seen else "off_topic_or_unsupported"
+            reject("roadmap.review", reason)
+            record_verification_trace(
+                "roadmap.review",
+                topic_id=review.topic_id,
+                status="rejected",
+                reason=reason,
+                verdict={"on_topic": review.on_topic, "supported": review.supported},
+            )
         seen.add(review.topic_id)
     return {identifier: drafts[identifier] for identifier in approved}, error_code
 
@@ -155,6 +181,21 @@ def generate_roadmap(topic, evidence, *, has_documents=False):
     if not evidence:
         answer = no_match if has_documents else EMPTY_WORKSPACE_RESPONSE
         return RoadmapResponse(query=topic, answer=answer, confidence_score=0.0, generation_mode="abstained")
+    sq = assess_passages_source_quality(evidence)
+    source_conflict_filtered = bool(sq.defective_chunk_ids)
+    if source_conflict_filtered:
+        evidence = list(sq.safe_passages)
+        if not evidence:
+            return RoadmapResponse(
+                query=topic,
+                answer=(
+                    f"Không thể lập lộ trình khẳng định cho chủ đề “{topic}” vì các đoạn tài liệu "
+                    "phù hợp chứa lỗi học thuật nguồn đã xác nhận."
+                ),
+                confidence_score=0.0,
+                generation_mode="abstained",
+                warnings=["Phát hiện lỗi học thuật trong tài liệu nguồn; không sử dụng để sinh lộ trình khẳng định."],
+            )
     started = monotonic()
     catalog, passages = build_curriculum(evidence, topic)
     if not catalog:
@@ -163,7 +204,7 @@ def generate_roadmap(topic, evidence, *, has_documents=False):
     graph = curriculum_dependencies(catalog, passages)
     ordered = order_topics(catalog, graph)
     contents, batches, error_code = {}, 0, None
-    for batch in roadmap_batches(ordered, passages):
+    for batch in roadmap_batches(ordered, passages, graph=graph, topic=topic):
         batches += 1
         raw, draft_error = _draft_batch(topic, batch, passages)
         drafts = _valid_drafts(raw, batch, passages)
@@ -196,20 +237,45 @@ def generate_roadmap(topic, evidence, *, has_documents=False):
                                  **draft.model_dump(exclude={"topic_id"})))
         completed.add(entry.id)
 
+    covered_keys = {_canonical_topic_key(item.title) for item in items}
+    dedup_skipped: list[str] = []
+    seen_skipped_keys: set[str] = set()
+    for title in skipped:
+        k = _canonical_topic_key(title)
+        if k in covered_keys or k in seen_skipped_keys:
+            continue
+        seen_skipped_keys.add(k)
+        dedup_skipped.append(title)
+
+    missing_goal_subtopics: list[str] = []
+    for req in explicit_goal_subtopics(topic):
+        k = _canonical_topic_key(req)
+        if k not in covered_keys:
+            missing_goal_subtopics.append(req)
+            if k not in seen_skipped_keys:
+                seen_skipped_keys.add(k)
+                dedup_skipped.append(req)
+
     logger.info("roadmap stage=final batches=%d accepted=%d topics=%d elapsed_ms=%.1f", batches, len(items),
                 len(catalog), (monotonic() - started) * 1000)
     if not items:
         code = error_code or "invalid_output"
         return RoadmapResponse(query=topic, answer=ERROR_MESSAGES[code], confidence_score=0.0,
-                               generation_mode="unavailable", generation_error=code, uncovered_topics=skipped)
+                               generation_mode="unavailable", generation_error=code, uncovered_topics=dedup_skipped)
     warnings = []
+    if source_conflict_filtered:
+        warnings.append("Một số đoạn tài liệu nguồn chứa lỗi học thuật đã biết đã bị loại khỏi lộ trình.")
+    if missing_goal_subtopics:
+        warnings.append(
+            f"Thiếu bằng chứng xác minh cho một số chủ đề cốt lõi trong mục tiêu: {', '.join(missing_goal_subtopics)}."
+        )
     if missing_prerequisites:
         warnings.append("Một số kiến thức tiên quyết chưa được xác minh; xem các mục chưa được bao phủ.")
-    if skipped:
+    if dedup_skipped:
         warnings.append("Một số mục chưa có nội dung được xác minh hoặc vượt giới hạn nguồn.")
     if error_code:
         warnings.append(ERROR_MESSAGES[error_code])
     labels = [label for item in items for label in item.sources]
     fields = grounded_fields(topic, f"Lộ trình ôn tập: {topic}", passages, "hybrid_rerank", "llm", labels)
-    return RoadmapResponse(**fields, items=items, uncovered_topics=skipped, warnings=warnings,
+    return RoadmapResponse(**fields, items=items, uncovered_topics=dedup_skipped, warnings=warnings,
                            generation_error=error_code)

@@ -1,0 +1,19 @@
+# Legacy MiniLM rollback configuration (preserved for State 6.8.1 rollback).
+# Pairs MiniLM exclusively with legacy collection `dsa_chunks_v1`.
+embedding_model: sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2
+reranker_model: BAAI/bge-reranker-v2-m3
+collection: dsa_chunks_v1
+qdrant_mode: local
+candidate_top_k: 10
+final_top_k: 5
+rrf_k: 60
+bm25_k1: 1.5
+bm25_b: 0.75
+accent_insensitive: false
+batch_size: 64
+embedding_device: auto
+reranker_device: auto
+reranker_batch_size: 4
+reranker_max_length: 512
+bm25_cache_ttl: 300
+bm25_cache_max_entries: 16
