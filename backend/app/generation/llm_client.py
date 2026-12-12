@@ -120,15 +120,49 @@ def _remaining(deadline):
     return max(0.0, deadline - time.monotonic()) if deadline is not None else float("inf")
 
 
+def _parse_duration_seconds(raw: str | None) -> float:
+    """Parse Groq duration strings like '12s', '1m5s', '500ms', or float seconds."""
+    if not raw:
+        return 0.0
+    text = str(raw).strip().lower()
+    try:
+        return max(0.0, float(text))
+    except ValueError:
+        pass
+    import re as _re
+    total = 0.0
+    for val, unit in _re.findall(r"(\d+(?:\.\d+)?)(ms|s|m|h)", text):
+        num = float(val)
+        if unit == "ms":
+            total += num / 1000.0
+        elif unit == "s":
+            total += num
+        elif unit == "m":
+            total += num * 60.0
+        elif unit == "h":
+            total += num * 3600.0
+    return total
+
+
 def _retry_after(error):
     response = getattr(error, "response", None)
+    if response is None:
+        return 0.0
+    headers = getattr(response, "headers", None) or {}
     try:
-        return max(0.0, float(response.headers.get("retry-after", 0))) if response is not None else 0.0
+        if "retry-after" in headers:
+            return max(0.0, float(headers.get("retry-after", 0)))
     except (TypeError, ValueError):
         try:
-            return max(0.0, parsedate_to_datetime(response.headers["retry-after"]).timestamp() - time.time())
+            return max(0.0, parsedate_to_datetime(headers["retry-after"]).timestamp() - time.time())
         except (TypeError, ValueError, KeyError, OverflowError):
-            return 0.0
+            pass
+    for hdr in ("x-ratelimit-reset-tokens", "x-ratelimit-reset-requests"):
+        if hdr in headers:
+            parsed = _parse_duration_seconds(headers.get(hdr))
+            if parsed > 0.0:
+                return parsed
+    return 0.0
 
 
 def generate_answer(system_prompt, user_prompt, *, temperature=0.3, max_tokens=1024,

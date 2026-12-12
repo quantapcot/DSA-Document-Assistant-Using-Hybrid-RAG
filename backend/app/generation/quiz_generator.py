@@ -76,6 +76,32 @@ def _ask(calls, stage, query, evidence, instructions, **options):
                     (monotonic() - started) * 1000)
 
 
+_COMPLEXITY_TOKEN_RE = re.compile(r"\b[OΘΩ]\s*\([^)]+\)|\d+", re.I)
+
+
+def _options_semantically_overlapping(options: list[str]) -> bool:
+    """Detect trivially restated or high-overlap options that risk dual-valid ambiguity."""
+    norms = [normalized_text(opt) for opt in options]
+    for i in range(len(norms)):
+        for j in range(i + 1, len(norms)):
+            a, b = norms[i], norms[j]
+            if not a or not b:
+                return True
+            if a == b:
+                return True
+            # Distinct numeric / Big-O expressions are legitimately contrasting options (e.g. O(n) vs O(log n))
+            nums_a = _COMPLEXITY_TOKEN_RE.findall(options[i])
+            nums_b = _COMPLEXITY_TOKEN_RE.findall(options[j])
+            if nums_a != nums_b:
+                continue
+            words_a, words_b = set(a.split()), set(b.split())
+            if len(words_a) >= 4 and len(words_b) >= 4:
+                jaccard = len(words_a & words_b) / len(words_a | words_b)
+                if jaccard >= 0.85:
+                    return True
+    return False
+
+
 def _candidates(payload, pending, source_count):
     stage = "quiz.candidate"
     started = monotonic()
@@ -103,6 +129,8 @@ def _candidates(payload, pending, source_count):
             reason = "duplicate_slot"
         elif not normalized_text(question.question) or len(options) != 4 or "" in options:
             reason = "empty_question_or_non_distinct_options"
+        elif _options_semantically_overlapping(question.options):
+            reason = "semantically_overlapping_options"
         elif any(_HIDDEN_REFERENCE.search(normalized_text(text)) for text in (question.question, *question.options)):
             reason = "hidden_source_reference"
         elif len(set(question.sources)) != len(question.sources) or max(question.sources) > source_count:
@@ -334,12 +362,14 @@ def _draft_batch(topic, evidence, pending, approved, calls, attempt, *, concept_
         f"Make a quiz about the student's single topic. Slots: {json.dumps(pending)}. "
         f"Blueprint: {json.dumps(plan_summary, ensure_ascii=False)}. "
         "Draft one distinct question per slot when the sources support it. Skip unsupported slots. "
-        "Write in Vietnamese, retaining standard English DSA terms. Test algorithm behavior, principles "
-        "or application instead of recalling document wording. Include all inputs and assumptions needed to "
-        "answer the question. Never refer to a source, hidden passage, figure or example not shown in the stem. "
-        "Use four distinct, plausible options with exactly one correct answer. Cite one to three source labels "
-        "and explain why the answer is correct based on those sources. Use concise wording and avoid fill-in-the-blank questions. "
-        "Return slot, question, options, correct_index, explanation and sources. "
+        "Write in Vietnamese, retaining standard English DSA terms. Distinguish theoretical questions "
+        "from calculation/trace questions. Include all inputs, conventions, and algorithm preconditions "
+        "(e.g., sorted input for Binary Search, non-negative weights for Dijkstra, average vs worst case, "
+        "load-factor/collision assumptions for Hashing). Never refer to a source, hidden passage, figure "
+        "or example not shown in the stem. Use four mutually exclusive, plausible options with exactly one "
+        "correct answer (never write two equivalent restatements). Cite one to three source labels and explain "
+        "why the answer is correct based on those sources without unsupported claims. Use concise wording and "
+        "avoid fill-in-the-blank questions. Return slot, question, options, correct_index, explanation and sources. "
         "Copy slot numbers exactly. correct_index is zero-based. "
         f"Ask about different facts than these accepted questions: "
         f"{json.dumps([question.question for question in approved.values()], ensure_ascii=False)}."
