@@ -10,6 +10,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
 from app.learning.models import QuizAttempt, QuizAttemptAnswer, QuizAttemptQuestion
+from app.learning.progress import update_progress_from_quiz_submission
 from app.schemas.contracts import QuizResponse
 
 
@@ -36,7 +37,8 @@ def _serialize_question(
         "topic": q.topic,
         "question": q.question_text,
         "options": list(q.options_json or []),
-        "evidence": list(q.evidence_json or []),
+        # C62: In exam mode before submission, hide evidence snippets too so answers cannot leak.
+        "evidence": list(q.evidence_json or []) if reveal_answers else [],
     }
     if reveal_answers:
         item["correct_index"] = q.correct_index
@@ -264,6 +266,17 @@ def submit_quiz_attempt(
         attempt.correct_count = correct_count
         attempt.score_percent = score_percent
         attempt.submitted_at = datetime.now(timezone.utc)
+        db.flush()
+
+        # State 6.7.4: Atomically record learning activity & topic progress inside the same transaction.
+        # On idempotent_replay (early return above), this is NEVER called, preventing double-counting.
+        update_progress_from_quiz_submission(
+            db,
+            user_id=user_id,
+            attempt=attempt,
+            questions=questions,
+            answers_by_index=answer_rows,
+        )
 
         db.commit()
         db.refresh(attempt)
