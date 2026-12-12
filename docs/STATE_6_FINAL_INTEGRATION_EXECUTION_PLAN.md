@@ -1,6 +1,6 @@
 # State 6 — Final Integration & Deadline-Driven Execution Plan
 
-- **Date:** 2026-12-12
+- **Date:** 2026-12-13 (Updated after Pre-Judge Integration on `integration/state-6-final`)
 - **Repository:** `quantapcot/DSA-Document-Assistant-Using-Hybrid-RAG`
 - **Target Code Freeze:** End of day **2026-12-15**
 - **Submission Deadline:** **2026-12-16**
@@ -31,10 +31,10 @@
 
 | Item | Depends On | Current Status | Can Start Now? |
 |---|---|---|---|
-| **6.6.5 Frontend Tutor Panel** | Merge State 6.4 (`bf84a34`) into `main` | `WAITING_6_4_MERGE` | Immediately after PR #30 (State 6.4 → `main`) |
+| **6.6.5 Frontend Tutor Panel** | Merge State 6.4 (`bf84a34`) into `integration/state-6-final` | **`VERIFIED` (`06e7bfb`, `2c30368`)** | Completed on `integration/state-6-final` |
 | **6.6.2B Real JudgeResultAdapter** | State 6.5 handover (`Run/Submit API` + `6a04`) | `BLOCKED` | No — requires verified State 6.5 contract |
 | **6.7.6 Coding Practice Progress** | State 6.4 + State 6.5 (`submissions` table/API) | `BLOCKED` | No — requires verified State 6.5 schema |
-| **6.9 Full Docker Compose E2E** | `6.4` + `6.5` (or explicit scoped fallback) + `6.6.5` | `PARTIAL` | Independent full-stack E2E PASS; final Compose waits integration |
+| **6.9 Full Docker Compose E2E** | `6.4` + `6.5` (or explicit scoped fallback) + `6.6.5` | **`PARTIAL — PRE-JUDGE VERIFIED` (`71ca75e`)** | Pre-Judge Real Edge Full-Stack E2E PASS; Judge E2E waits State 6.5 |
 | **State 7 Human Validation (8 concepts + 5 neg controls)** | Human reviewer sign-off (PO / QA) | `READY_FOR_HUMAN` | **YES — Zero code dependency!** |
 | **State 7 Live Evaluation Waves 1–3** | PO live Groq budget approval (`~42` calls) | `RUNNER_READY` | **YES — Immediately upon PO budget sign-off!** |
 | **State 7 Live Evaluation Wave 4 (Tutor)** | `6.6.5` (+ `6.6.2B` if 6.5 arrives) + PO budget | `PENDING` | After `6.6.5` integration |
@@ -58,10 +58,10 @@
 ## 5. P0 / P1 / P2 Task List & Deferred Scope
 
 ### P0 — Mandatory Before 15/12 Code Freeze
-- [ ] **P0-A:** Merge State 6.4 (`bf84a34`) → `main` & sync `feat/state-6-support`.
-- [ ] **P0-B:** Implement & verify **State 6.6.5** (Frontend Tutor Panel in Coding Workspace).
+- [x] **P0-A:** Integrate State 6.4 (`bf84a34`) & `feat/state-6-support` (`80f2453`) into `integration/state-6-final` (`f3120f4`, `0efbe43`).
+- [x] **P0-B:** Implement & verify **State 6.6.5** (Frontend Tutor Panel in Coding Workspace — `06e7bfb`, `2c30368`).
 - [ ] **P0-C:** Obtain State 6.5 handover (or PO scope decision by **14/12 noon** if 6.5 misses cutoff) → implement `6.6.2B` + `6.7.6` if delivered.
-- [ ] **P0-D:** Execute **State 6.9** Full Docker Compose smoke + Playwright E2E + full regression (`Backend` + `Frontend` + `PG16` + `Qdrant`).
+- [x] **P0-D (Pre-Judge Scope):** Execute **State 6.9 Pre-Judge Real Full-Stack E2E** + full regression (`760/760` Backend + `75/75` Frontend + `36/36` PG16 + `1/1` Real Edge E2E PASS — `71ca75e`). *(Judge E2E waits State 6.5.)*
 - [ ] **P0-E:** Execute **State 7 Live Evaluation Waves 1–3** (upon PO budget approval) + complete Human Validation of `8` pending concepts & `5` negative controls.
 
 ### P1 — High Value Before 16/12 Submission

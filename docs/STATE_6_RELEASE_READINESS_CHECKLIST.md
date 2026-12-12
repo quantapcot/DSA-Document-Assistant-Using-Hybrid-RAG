@@ -1,8 +1,8 @@
 # State 6 — Release Readiness & Final Integration Checklist
 
-- **Date:** 2026-12-12
-- **Branch:** `feat/state-6-support`
-- **Overall Classification:** `PRE-INTEGRATION READY (Independent Scope VERIFIED; Final Release BLOCKED pending State 6.4/6.5 & Live Eval)`
+- **Date:** 2026-12-13
+- **Branch:** `integration/state-6-final`
+- **Overall Classification:** `PRE-JUDGE INTEGRATION VERIFIED (State 6.4 + 6.6.5 + 6.7.0–6.7.5 + 6.8 + 6.9 Pre-Judge Scope PASS; State 6.5 & Live Eval Pending)`
 
 ## 1. Component Status Matrix
 
@@ -11,19 +11,20 @@
 | **6.1 Authentication & Security** | `VERIFIED` | Merged (`main`), real PG16 + real E2E login/refresh/CSRF PASS |
 | **6.2 User Management** | `PARTIAL` | Auth profile/password + Account Study Data (`6.7.1`) + History (`6.7.3`) + Progress (`6.7.4`) VERIFIED; Coding Practice Progress waits `6.7.6` |
 | **6.3 DSA Problem Bank** | `VERIFIED` | **`15/15` Real PG16 + GCC 16.1.0 PASS** (incl. all **`6/6` Golden-only tests PASS**; blocker closed; private bundle never committed) |
-| **6.4 Coding Workspace** | `BLOCKED` | Implemented on `origin/feat/state-6-coding-workspace` (`bf84a34d`), not yet merged to `main` |
+| **6.4 Coding Workspace** | `VERIFIED` | Merged cleanly into `integration/state-6-final` (`f3120f4` from `bf84a34d`); `23/23` `practice.test.tsx` + `2/2` `practice-draft.test.ts` + Real Edge E2E PASS |
 | **6.5 Code Execution & Judging** | `BLOCKED` | `HANDOVER PENDING` (not yet on GitHub) |
-| **6.6.1–6.6.4 AI Code Tutor Backend** | `VERIFIED` | `9/9` Backend modes, System KB v1.1.0 APPROVED, real Qdrant + PG16 PASS; `6.6.2B`/`6.6.5`/`6.6.6` pending |
+| **6.6.1–6.6.5 AI Code Tutor** | `PARTIAL` | `9/9` Backend modes + `6.6.5` Frontend `TutorPanel` (`4/4` `tutor.test.tsx` + Real Edge E2E PASS); `6.6.2B` & Judge cases `6.6.6` `BLOCKED` pending State 6.5 |
 | **6.7.0–6.7.5 Learning Integration** | `VERIFIED` | C62–C67 closed; `15/15` PG16 (incl. least-privilege runtime role) + Real Edge Full-Stack E2E PASS; `6.7.6` `BLOCKED` |
-| **6.8.0–6.8.8 Supporting Features** | `PARTIAL` | 100% offline verified (`756/756` Backend + `66/66` Frontend); Live Eval Waves 1–3 runner (`C68`) verified on all `32` authoritative cases (`0` live calls) |
-| **6.9 Integration & Testing** | `PARTIAL` | Pre-integration real full-stack E2E PASS (`C70`); Integration audit completed (`STATE_6_FINAL_INTEGRATION_EXECUTION_PLAN.md`: only `2` Frontend file overlaps with State 6.4); full Compose acceptance waits `6.4` + `6.5` + `6.6.5` + `6.7.6` |
+| **6.8.0–6.8.8 Supporting Features** | `PARTIAL` | 100% offline verified (`760/760` Backend + `75/75` Frontend); Live Eval Waves 1–3 runner (`C68`) verified on all `32` authoritative cases (`0` live calls) |
+| **6.9 Integration & Testing** | `PARTIAL` | **`PRE-JUDGE SCOPE VERIFIED`** (`STATE_6_9_PRE_JUDGE_ACCEPTANCE_REPORT.md`): `760/760` Backend + `75/75` Frontend + `36/36` Real PG16 + `1/1` Real Edge Full-Stack E2E (incl. Coding Workspace + AI Tutor) PASS; full State 6.9 waits State 6.5 |
 | **7.0 Ground Truth V2 Prep** | `PARTIAL` | `evaluation/state7/ground_truth/` verified (`4/4` tests PASS): `107` concepts (`8` PENDING), `2,219` retrieval (`0` PENDING), `ROB_UNANS_01` flagged `REQUIRES_RE_ADJUDICATION` + `4` pending negative controls |
 
 ## 2. Final Integration Checklist (When State 6.4 & 6.5 Arrive)
 
-- [ ] Merge State 6.4 (`bf84a34d`) into `main` and rebase/sync `feat/state-6-support`.
-- [ ] Verify State 6.5 Judge contract & Alembic `6a04` migration against untouched `6a03` + independent learning schema `6c02`.
-- [ ] Implement State 6.6.2B (`JudgeResultAdapter`), State 6.6.5 (Frontend Tutor Panel), and State 6.7.6 (Coding Practice Progress).
+- [x] Integrate State 6.4 (`bf84a34d`) & `feat/state-6-support` (`80f24534`) into `integration/state-6-final` (`f3120f4`, `0efbe43`; `AppShell.tsx` resolved cleanly).
+- [x] Implement & verify State 6.6.5 Frontend AI Code Tutor Panel (`06e7bfb`, `2c30368`; `75/75` Frontend + `tsc -b` + `vite build` + Real Edge E2E PASS).
+- [ ] Verify State 6.5 Judge contract & Alembic `6a04` migration against untouched `6a03` + independent learning schema `6c02` (when State 6.5 is handed over).
+- [ ] Implement State 6.6.2B (`JudgeResultAdapter`) and State 6.7.6 (Coding Practice Progress) after State 6.5 handover.
 - [ ] Wire `cleanup_account_external_data()` into self-service account deletion workflow if enabled.
 - [x] Execute 6 Golden-only Problem Bank tests against `D:\DSA-Private\golden-private.json` (**`6/6` PASS**, `15/15` Practice PG16 PASS; `docs/STATE_6_3_GOLDEN_VERIFICATION_REPORT.md`).
 - [ ] Execute approved Live Evaluation Waves 1–4 via `scripts/run_live_eval_waves.py` and record human review verdicts.
