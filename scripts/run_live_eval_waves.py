@@ -598,12 +598,42 @@ class ProductionParityRuntimeExecutor:
             self._engine = RetrievalEngine(config=load_retrieval_config())
         return self._engine
 
-    def _build_parity_request(self) -> Any:
-        return SimpleNamespace(
-            app=SimpleNamespace(state=SimpleNamespace(retrieval_engine=self._get_engine())),
-            state=SimpleNamespace(),
-            headers={},
+    def _build_parity_request(self, path: str = "/api/chat") -> Any:
+        """Build a real Starlette Request matching FastAPI's full Request/Headers contract."""
+        from starlette.requests import Request
+
+        app_obj = SimpleNamespace(
+            state=SimpleNamespace(
+                retrieval_engine=self._get_engine(),
+                auth_service=None,
+                study_sessions=None,
+            )
         )
+        scope = {
+            "type": "http",
+            "asgi": {"version": "3.0"},
+            "http_version": "1.1",
+            "method": "POST",
+            "scheme": "http",
+            "path": path,
+            "raw_path": path.encode("ascii"),
+            "query_string": b"",
+            "headers": [],
+            "app": app_obj,
+        }
+        return Request(scope)
+
+    def close(self) -> None:
+        """Cleanly close the underlying Qdrant client if initialized."""
+        if self._engine is not None:
+            client = getattr(self._engine, "client", None)
+            close_fn = getattr(client, "close", None)
+            if callable(close_fn):
+                try:
+                    close_fn()
+                except Exception:
+                    pass
+            self._engine = None
 
     def execute(
         self,
@@ -659,7 +689,7 @@ class ProductionParityRuntimeExecutor:
             corpus_id=self.corpus_id,
             workspace_id=self.workspace_id,
         )
-        req = self._build_parity_request()
+        req = self._build_parity_request("/api/chat")
         async with study_request_budget("chat"):
             plan, coverage = await retrieve_for_study(body, req)
             resp = build_chat_response(plan.query, coverage.passages, plan.intent, coverage=coverage)
@@ -683,7 +713,7 @@ class ProductionParityRuntimeExecutor:
             corpus_id=self.corpus_id,
             workspace_id=self.workspace_id,
         )
-        req = self._build_parity_request()
+        req = self._build_parity_request("/api/chat")
         async with study_request_budget("quiz"):
             topic, evidence, empty = await retrieve_for_quiz(body, req)
             concept_names = await resolve_quiz_concepts(body, req) if evidence and not empty else []
@@ -706,7 +736,7 @@ class ProductionParityRuntimeExecutor:
             corpus_id=self.corpus_id,
             workspace_id=self.workspace_id,
         )
-        req = self._build_parity_request()
+        req = self._build_parity_request("/api/chat")
         async with study_request_budget("revision"):
             evidence, has_documents = await inventory_for_roadmap(body, req)
             resp = generate_roadmap(body.topic, evidence, has_documents=has_documents)
@@ -751,7 +781,13 @@ class ProductionParityRuntimeExecutor:
             def check(self, user_id: UUID) -> None:
                 return None
 
-        rag_adapter = build_runtime_tutor_rag_adapter(self._get_engine())
+        from app.core.config import settings
+
+        rag_adapter = build_runtime_tutor_rag_adapter(
+            self._get_engine(),
+            manifest_path=SYSTEM_KB_MANIFEST_PATH,
+            enabled=bool(settings.TUTOR_RAG_ENABLED),
+        )
         service = TutorService(
             catalog=_StaticEvalCatalog(),
             rate_limiter=_AllowEvalRateLimiter(),
@@ -823,6 +859,7 @@ def run_waves(
                 "and LIVE_EVAL_APPROVED=1."
             )
 
+    parity_exec: ProductionParityRuntimeExecutor | None = None
     if executor is not None:
         run_fn = executor
     elif dry_run:
@@ -983,141 +1020,145 @@ def run_waves(
         trace_fp.flush()
         _persist_checkpoint()
 
-    with trace_path.open("a", encoding="utf-8") as trace_fp:
-        for wave_key in waves:
-            items = load_authoritative_wave_items(
-                wave_key, ho20_path=ho20_path, manifest_path=manifest_path
-            )
-            for item in items:
-                item_id = item["item_id"]
-                if item_id in completed_ids:
-                    continue
-
-                est_case_reserve = int(item.get("estimated_reservation_tokens", 3200))
-                effective_tokens = max(cumulative_reserved_tokens, cumulative_reported_tokens)
-                # Pre-case check ensures we never start a case when 0 calls remain
-                if api_attempts + 1 > max_calls or effective_tokens >= max_tokens:
-                    quota_stopped = True
-                    stop_reason = "budget_exhausted_before_case"
-                    break
-
-                guard = EvalCallBudgetGuard(
-                    max_calls=max_calls,
-                    max_tokens=max_tokens,
-                    initial_calls=api_attempts,
-                    initial_reserved_tokens=cumulative_reserved_tokens,
-                    initial_reported_tokens=cumulative_reported_tokens,
+    try:
+        with trace_path.open("a", encoding="utf-8") as trace_fp:
+            for wave_key in waves:
+                items = load_authoritative_wave_items(
+                    wave_key, ho20_path=ho20_path, manifest_path=manifest_path
                 )
+                for item in items:
+                    item_id = item["item_id"]
+                    if item_id in completed_ids:
+                        continue
 
-                try:
-                    res = _call_executor(run_fn, item, guard)
-                except BudgetError as exc:
-                    quota_stopped = True
-                    stop_reason = guard.trip_reason or f"provider_budget:{exc.code}"
-                    _account_aborted_case(wave_key, item_id, guard, stop_reason)
-                    break
-                except Exception as exc:
-                    # Preserve ALL spent provider calls/tokens in checkpoint & trace before re-raising
-                    _account_aborted_case(wave_key, item_id, guard, f"unhandled_exception:{type(exc).__name__}")
-                    raise
+                    est_case_reserve = int(item.get("estimated_reservation_tokens", 3200))
+                    effective_tokens = max(cumulative_reserved_tokens, cumulative_reported_tokens)
+                    # Pre-case check ensures we never start a case when 0 calls remain
+                    if api_attempts + 1 > max_calls or effective_tokens >= max_tokens:
+                        quota_stopped = True
+                        stop_reason = "budget_exhausted_before_case"
+                        break
 
-                p_attempts = int(res.get("provider_attempts", 0))
-                p_retries = int(res.get("retry_attempts", 0))
-                p_res_prompt = int(res.get("reserved_prompt_tokens", 0))
-                p_res_comp = int(res.get("reserved_completion_tokens", 0))
-                p_res_total = int(res.get("reserved_total_tokens", p_res_prompt + p_res_comp))
-                p_rep_prompt = res.get("reported_prompt_tokens")
-                p_rep_comp = res.get("reported_completion_tokens")
-                p_rep_total = res.get("reported_total_tokens")
-                if p_rep_total is None and isinstance(p_rep_prompt, int) and isinstance(p_rep_comp, int):
-                    p_rep_total = p_rep_prompt + p_rep_comp
-                p_usage_status = str(res.get("usage_status") or ("mocked_not_live" if dry_run else "unknown"))
-                p_unreported = int(res.get("unreported_usage_calls", 0))
-                p_live_calls = int(res.get("live_llm_calls", 0))
-                p_errors = list(res.get("provider_errors") or [])
+                    guard = EvalCallBudgetGuard(
+                        max_calls=max_calls,
+                        max_tokens=max_tokens,
+                        initial_calls=api_attempts,
+                        initial_reserved_tokens=cumulative_reserved_tokens,
+                        initial_reported_tokens=cumulative_reported_tokens,
+                    )
 
-                api_attempts += p_attempts
-                retry_attempts += p_retries
-                cumulative_estimated_tokens += est_case_reserve
-                cumulative_reserved_tokens += p_res_total
-                if isinstance(p_rep_total, int):
-                    cumulative_reported_tokens += p_rep_total
-                unreported_usage_calls += p_unreported
-                live_llm_calls += p_live_calls
+                    try:
+                        res = _call_executor(run_fn, item, guard)
+                    except BudgetError as exc:
+                        quota_stopped = True
+                        stop_reason = guard.trip_reason or f"provider_budget:{exc.code}"
+                        _account_aborted_case(wave_key, item_id, guard, stop_reason)
+                        break
+                    except Exception as exc:
+                        # Preserve ALL spent provider calls/tokens in checkpoint & trace before re-raising
+                        _account_aborted_case(wave_key, item_id, guard, f"unhandled_exception:{type(exc).__name__}")
+                        raise
 
-                # Detect mid-case quota exhaustion or consecutive provider_unavailable
-                if guard.tripped or "quota_exceeded" in p_errors or res.get("generation_error") == "quota_exceeded":
-                    quota_stopped = True
-                    stop_reason = guard.trip_reason or "provider_quota_exceeded"
-                    # Do NOT mark partially-executed case as completed so resume retries cleanly
+                    p_attempts = int(res.get("provider_attempts", 0))
+                    p_retries = int(res.get("retry_attempts", 0))
+                    p_res_prompt = int(res.get("reserved_prompt_tokens", 0))
+                    p_res_comp = int(res.get("reserved_completion_tokens", 0))
+                    p_res_total = int(res.get("reserved_total_tokens", p_res_prompt + p_res_comp))
+                    p_rep_prompt = res.get("reported_prompt_tokens")
+                    p_rep_comp = res.get("reported_completion_tokens")
+                    p_rep_total = res.get("reported_total_tokens")
+                    if p_rep_total is None and isinstance(p_rep_prompt, int) and isinstance(p_rep_comp, int):
+                        p_rep_total = p_rep_prompt + p_rep_comp
+                    p_usage_status = str(res.get("usage_status") or ("mocked_not_live" if dry_run else "unknown"))
+                    p_unreported = int(res.get("unreported_usage_calls", 0))
+                    p_live_calls = int(res.get("live_llm_calls", 0))
+                    p_errors = list(res.get("provider_errors") or [])
+
+                    api_attempts += p_attempts
+                    retry_attempts += p_retries
+                    cumulative_estimated_tokens += est_case_reserve
+                    cumulative_reserved_tokens += p_res_total
+                    if isinstance(p_rep_total, int):
+                        cumulative_reported_tokens += p_rep_total
+                    unreported_usage_calls += p_unreported
+                    live_llm_calls += p_live_calls
+
+                    # Detect mid-case quota exhaustion or consecutive provider_unavailable
+                    if guard.tripped or "quota_exceeded" in p_errors or res.get("generation_error") == "quota_exceeded":
+                        quota_stopped = True
+                        stop_reason = guard.trip_reason or "provider_quota_exceeded"
+                        # Do NOT mark partially-executed case as completed so resume retries cleanly
+                        _persist_checkpoint()
+                        break
+
+                    if "provider_unavailable" in p_errors or res.get("generation_error") == "provider_unavailable":
+                        consecutive_unavailable += 1
+                    else:
+                        consecutive_unavailable = 0
+
+                    newly_processed += 1
+                    trace_rec = {
+                        "timestamp": datetime.now(timezone.utc).isoformat(),
+                        "mode": mode,
+                        "wave": wave_key,
+                        "item_id": item_id,
+                        "pipeline_parity_mode": res.get("pipeline_parity_mode"),
+                        "provider_attempts": p_attempts,
+                        "retry_attempts": p_retries,
+                        "estimated_case_reservation_tokens": est_case_reserve,
+                        "reserved_prompt_tokens": p_res_prompt,
+                        "reserved_completion_tokens": p_res_comp,
+                        "reserved_total_tokens": p_res_total,
+                        "reported_prompt_tokens": p_rep_prompt,
+                        "reported_completion_tokens": p_rep_comp,
+                        "reported_total_tokens": p_rep_total,
+                        "usage_status": p_usage_status,
+                        "unreported_usage_calls": p_unreported,
+                        "cumulative_api_attempts": api_attempts,
+                        "cumulative_reserved_tokens": cumulative_reserved_tokens,
+                        "cumulative_reported_tokens": cumulative_reported_tokens,
+                        "generation_mode": res.get("generation_mode"),
+                        "generation_error": res.get("generation_error"),
+                        "live_llm_calls": p_live_calls,
+                        "provider_call_records": res.get("provider_call_records", []),
+                    }
+                    trace_fp.write(json.dumps(trace_rec, ensure_ascii=False) + "\n")
+                    trace_fp.flush()
+
+                    review_by_id[item_id] = {
+                        "wave": wave_key,
+                        "item_id": item_id,
+                        "topic": item.get("topic"),
+                        "query": item.get("query") or item.get("user_question"),
+                        "gates": item["gates"],
+                        "mode": mode,
+                        "pipeline_parity_mode": res.get("pipeline_parity_mode"),
+                        "generation_mode": res.get("generation_mode"),
+                        "generation_error": res.get("generation_error"),
+                        "usage_status": p_usage_status,
+                        "provider_attempts": p_attempts,
+                        "retry_attempts": p_retries,
+                        "reserved_total_tokens": p_res_total,
+                        "reported_total_tokens": p_rep_total,
+                        "raw_output": res.get("raw_output"),
+                        "verification_traces": res.get("verification_traces", []),
+                        "human_verdict": "MOCKED_NOT_LIVE" if dry_run else "PENDING",
+                    }
+                    # Persist review export FIRST, then checkpoint completed_ids, so raw_output is never lost on crash!
+                    _persist_review_export()
+                    completed_ids.add(item_id)
                     _persist_checkpoint()
+
+                    if consecutive_unavailable >= 2:
+                        quota_stopped = True
+                        stop_reason = "two_consecutive_provider_unavailable"
+                        _persist_checkpoint()
+                        break
+                if quota_stopped:
                     break
-
-                if "provider_unavailable" in p_errors or res.get("generation_error") == "provider_unavailable":
-                    consecutive_unavailable += 1
-                else:
-                    consecutive_unavailable = 0
-
-                newly_processed += 1
-                trace_rec = {
-                    "timestamp": datetime.now(timezone.utc).isoformat(),
-                    "mode": mode,
-                    "wave": wave_key,
-                    "item_id": item_id,
-                    "pipeline_parity_mode": res.get("pipeline_parity_mode"),
-                    "provider_attempts": p_attempts,
-                    "retry_attempts": p_retries,
-                    "estimated_case_reservation_tokens": est_case_reserve,
-                    "reserved_prompt_tokens": p_res_prompt,
-                    "reserved_completion_tokens": p_res_comp,
-                    "reserved_total_tokens": p_res_total,
-                    "reported_prompt_tokens": p_rep_prompt,
-                    "reported_completion_tokens": p_rep_comp,
-                    "reported_total_tokens": p_rep_total,
-                    "usage_status": p_usage_status,
-                    "unreported_usage_calls": p_unreported,
-                    "cumulative_api_attempts": api_attempts,
-                    "cumulative_reserved_tokens": cumulative_reserved_tokens,
-                    "cumulative_reported_tokens": cumulative_reported_tokens,
-                    "generation_mode": res.get("generation_mode"),
-                    "generation_error": res.get("generation_error"),
-                    "live_llm_calls": p_live_calls,
-                    "provider_call_records": res.get("provider_call_records", []),
-                }
-                trace_fp.write(json.dumps(trace_rec, ensure_ascii=False) + "\n")
-                trace_fp.flush()
-
-                review_by_id[item_id] = {
-                    "wave": wave_key,
-                    "item_id": item_id,
-                    "topic": item.get("topic"),
-                    "query": item.get("query") or item.get("user_question"),
-                    "gates": item["gates"],
-                    "mode": mode,
-                    "pipeline_parity_mode": res.get("pipeline_parity_mode"),
-                    "generation_mode": res.get("generation_mode"),
-                    "generation_error": res.get("generation_error"),
-                    "usage_status": p_usage_status,
-                    "provider_attempts": p_attempts,
-                    "retry_attempts": p_retries,
-                    "reserved_total_tokens": p_res_total,
-                    "reported_total_tokens": p_rep_total,
-                    "raw_output": res.get("raw_output"),
-                    "verification_traces": res.get("verification_traces", []),
-                    "human_verdict": "MOCKED_NOT_LIVE" if dry_run else "PENDING",
-                }
-                # Persist review export FIRST, then checkpoint completed_ids, so raw_output is never lost on crash!
-                _persist_review_export()
-                completed_ids.add(item_id)
-                _persist_checkpoint()
-
-                if consecutive_unavailable >= 2:
-                    quota_stopped = True
-                    stop_reason = "two_consecutive_provider_unavailable"
-                    _persist_checkpoint()
-                    break
-            if quota_stopped:
-                break
+    finally:
+        if parity_exec is not None:
+            parity_exec.close()
 
     _persist_review_export()
     _persist_checkpoint()

@@ -600,3 +600,168 @@ def test_tutor_provider_path_obeys_budget_guard_and_reports_usage(monkeypatch):
     assert guard_zero.tripped is True
     assert m_blk.provider_calls == 0
 
+
+def test_full_orchestration_paths_chat_quiz_roadmap_tutor_with_provider_only_mock(monkeypatch):
+    """Exercise REAL resolve_scope + request_flow orchestration for all 4 waves (mocking ONLY _call_groq)."""
+    import app.core.config as cfg_mod
+    import app.generation.llm_client as llm_client
+    from app.retrieval.config import RetrievalConfig
+
+    monkeypatch.setattr(cfg_mod.settings, "ENV", "test")
+    monkeypatch.setattr(cfg_mod.settings, "GROQ_API_KEY", SecretStr("fake-offline-test-key"))
+    monkeypatch.setattr(cfg_mod.settings, "GROQ_TOKENS_PER_MINUTE", 500_000)
+    monkeypatch.setattr(cfg_mod.settings, "GROQ_REQUESTS_PER_MINUTE", 500)
+    monkeypatch.setattr(cfg_mod.settings, "GROQ_REQUESTS_PER_DAY", 5000)
+    monkeypatch.setattr(cfg_mod.settings, "GROQ_TOKENS_PER_DAY", 5_000_000)
+    monkeypatch.setattr(cfg_mod.settings, "TUTOR_RAG_ENABLED", False)
+
+    sample_chunks = [
+        {
+            "chunk_id": "avl_c1",
+            "text": "AVL Tree is a self-balancing Binary Search Tree maintaining balance factor in {-1, 0, 1}. Search, insert, and delete take O(log n) worst-case time.",
+            "filename": "avl_notes.pdf",
+            "page": 12,
+            "section": "AVL Tree",
+            "score": 0.92,
+            "corpus_id": "user-uploads",
+            "workspace_id": "default-workspace",
+        },
+        {
+            "chunk_id": "bst_c2",
+            "text": "Binary Search Tree (BST) stores keys with left < root < right. BST is the prerequisite for AVL Tree and supports average O(log n) search.",
+            "filename": "avl_notes.pdf",
+            "page": 8,
+            "section": "Binary Search Tree",
+            "score": 0.89,
+            "corpus_id": "user-uploads",
+            "workspace_id": "default-workspace",
+        },
+    ]
+
+    closed_flag = {"closed": False}
+
+    class _FakeQdrantClient:
+        def collection_exists(self, name: str) -> bool:
+            return True
+
+        def scroll(self, collection_name: str, **kwargs):
+            pts = [SimpleNamespace(id=c["chunk_id"], payload=dict(c)) for c in sample_chunks]
+            return pts, None
+
+        def close(self) -> None:
+            closed_flag["closed"] = True
+
+    class _FakeRetrievalEngine:
+        def __init__(self) -> None:
+            self.config = RetrievalConfig()
+            self.client = _FakeQdrantClient()
+
+        def retrieve(self, *, query: str, method: str = "hybrid_rerank", top_k: int = 5, **kwargs):
+            return [dict(c) for c in sample_chunks[:top_k]]
+
+    def _fake_provider(messages, **kwargs):
+        llm_client._last_call_reported_usage.set({"prompt_tokens": 250, "completion_tokens": 100, "total_tokens": 350})
+        sys_txt = messages[0]["content"]
+        # Return valid JSON for JSON-schema / JSON-object stages, or grounded text for Chat
+        rf = kwargs.get("response_format") or {}
+        rf_type = rf.get("type") if isinstance(rf, dict) else None
+        if rf_type in {"json_schema", "json_object"}:
+            if "Tutor" in sys_txt or "sections" in json.dumps(rf):
+                return json.dumps(
+                    {
+                        "summary": "Hàm sử dụng bảng băm để đạt O(n).",
+                        "sections": [{"title": "Phân tích", "content_md": "Chi tiết.", "source_basis": "ai_inferred"}],
+                        "diagnostics": [],
+                        "complexity": None,
+                        "next_steps": ["Kiểm tra trường hợp biên."],
+                    },
+                    ensure_ascii=False,
+                )
+            if "questions" in json.dumps(rf) or "quiz" in sys_txt.lower() or "trắc nghiệm" in sys_txt.lower():
+                return json.dumps(
+                    {
+                        "questions": [
+                            {
+                                "question": "Độ phức tạp tìm kiếm trường hợp xấu nhất trên cây AVL là bao nhiêu?",
+                                "options": ["O(1)", "O(log n)", "O(n)", "O(n^2)"],
+                                "correct_index": 1,
+                                "explanation": "Cây AVL duy trì hệ số cân bằng trong {-1, 0, 1} nên chiều cao là O(log n).",
+                                "sources": [1],
+                            }
+                        ]
+                    },
+                    ensure_ascii=False,
+                )
+            return json.dumps(
+                {
+                    "summary": "Lộ trình ôn tập Tree từ BST đến AVL.",
+                    "items": [
+                        {
+                            "id": "bst",
+                            "title": "Binary Search Tree",
+                            "objective": "Hiểu cấu trúc BST.",
+                            "key_knowledge": ["left < root < right"],
+                            "sources": [2],
+                            "support_quote": "Binary Search Tree (BST) stores keys with left < root < right.",
+                            "prerequisites": [],
+                        }
+                    ],
+                },
+                ensure_ascii=False,
+            )
+        return "Cây AVL duy trì hệ số cân bằng trong {-1, 0, 1} nên tìm kiếm đạt O(log n) [1]."
+
+    monkeypatch.setattr(llm_client, "_call_groq", _fake_provider)
+
+    executor = runner.ProductionParityRuntimeExecutor(retrieval_engine=_FakeRetrievalEngine())
+    try:
+        # 1. Wave 1 Chat (runs REAL resolve_scope -> retrieve_for_study -> build_chat_response!)
+        chat_res = executor.execute(
+            {"wave": "wave1_chat", "item_id": "HO4-01", "query": "Explain AVL tree balance factor and complexity"},
+            budget_guard=runner.EvalCallBudgetGuard(max_calls=10, max_tokens=50_000),
+        )
+        assert chat_res["pipeline_parity_mode"] == "production_retrieve_for_study+build_chat_response"
+        assert chat_res["provider_attempts"] >= 1
+        assert chat_res["reported_total_tokens"] == 350 * chat_res["provider_attempts"]
+        assert "O(log n)" in chat_res["raw_output"]["answer"]
+
+        # 2. Wave 2 Quiz (runs REAL resolve_scope -> retrieve_for_quiz -> resolve_quiz_concepts -> generate_quiz!)
+        quiz_res = executor.execute(
+            {"wave": "wave2_quiz", "item_id": "QZ_02", "topic": "AVL Tree", "num_questions": 1},
+            budget_guard=runner.EvalCallBudgetGuard(max_calls=10, max_tokens=50_000),
+        )
+        assert quiz_res["pipeline_parity_mode"] == "production_retrieve_for_quiz+resolve_quiz_concepts+generate_quiz"
+        assert "questions" in quiz_res["raw_output"]
+
+        # 3. Wave 3 Roadmap (runs REAL resolve_scope -> inventory_for_roadmap -> generate_roadmap!)
+        rm_res = executor.execute(
+            {"wave": "wave3_roadmap", "item_id": "RM_02", "topic": "Tree"},
+            budget_guard=runner.EvalCallBudgetGuard(max_calls=10, max_tokens=50_000),
+        )
+        assert rm_res["pipeline_parity_mode"] == "production_inventory_for_roadmap+generate_roadmap"
+        assert "items" in rm_res["raw_output"]
+
+        # 4. Wave 4 Non-Judge Tutor (runs REAL TutorService.assist -> GroqTutorGateway -> llm_client!)
+        tut_res = executor.execute(
+            {
+                "wave": "wave4_tutor_non_judge",
+                "item_id": "TUT_01_EXPLAIN_CPP",
+                "mode": "explain_code",
+                "language": "cpp17",
+                "hint_level": 1,
+                "include_rag_knowledge": False,
+                "source_code": "int main() { return 0; }\n",
+                "user_question": "Giải thích hàm main.",
+            },
+            budget_guard=runner.EvalCallBudgetGuard(max_calls=10, max_tokens=50_000),
+        )
+        assert tut_res["pipeline_parity_mode"] == "service_level_tutor_assist_non_judge"
+        assert tut_res["provider_attempts"] == 1
+        assert tut_res["reported_total_tokens"] == 350
+        assert tut_res["raw_output"]["judge_context_status"] == "not_provided"
+    finally:
+        executor.close()
+
+    assert closed_flag["closed"] is True
+
+
