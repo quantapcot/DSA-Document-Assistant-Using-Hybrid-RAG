@@ -33,7 +33,11 @@ def build_tutor_response_format() -> dict:
         "type": "json_schema",
         "json_schema": {
             "name": "tutor_assist_payload",
-            "strict": True,
+            # Groq Best-Effort Structured Output mode: avoids HTTP 400 strict constrained-decoding
+            # failures on openai/gpt-oss-120b caused by nested nullable `anyOf` unions
+            # (`line_range`, `complexity`, `meets_problem_limits`), while TutorResponseValidator
+            # and Pydantic LLMTutorPayload (extra="forbid") enforce 100% strict validation.
+            "strict": False,
             "schema": shape(definition),
         },
     }

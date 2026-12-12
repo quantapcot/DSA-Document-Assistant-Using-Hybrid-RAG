@@ -89,6 +89,27 @@ def _call_groq(messages, *, model, api_key, temperature, max_tokens, timeout, re
         return choice.message.content or ""
 
 
+def _safe_provider_error_summary(error) -> tuple[str, int | None, str | None]:
+    """Extract sanitized provider error metadata (never logging API keys, prompts, or raw bodies)."""
+    import re as _re
+
+    error_type = type(error).__name__
+    raw_status = getattr(error, "status_code", None)
+    http_status = raw_status if type(raw_status) is int and 100 <= raw_status <= 599 else None
+    provider_code = None
+    body = getattr(error, "body", None)
+    if isinstance(body, Mapping):
+        err_obj = body.get("error") if isinstance(body.get("error"), Mapping) else body
+        for field in ("code", "type"):
+            val = err_obj.get(field)
+            if isinstance(val, str) and val.strip():
+                cleaned = val.strip()
+                if _re.fullmatch(r"[A-Za-z0-9_.\-]{1,64}", cleaned):
+                    provider_code = cleaned
+                    break
+    return error_type, http_status, provider_code
+
+
 def classify_error(error):
     if isinstance(error, LLMError):
         return error.code
@@ -193,6 +214,7 @@ def generate_answer(system_prompt, user_prompt, *, temperature=0.3, max_tokens=1
     deadline = request_deadline.get()
     timeout = getattr(settings, f"LLM_{task.upper()}_TIMEOUT")
     failure = "timeout"
+    last_error_meta: tuple[str | None, int | None, str | None] = (None, None, None)
     metrics = study_metrics.get()
     for attempt in range(len(_RETRY_DELAYS) + 1):
         remaining = _remaining(deadline)
@@ -251,6 +273,8 @@ def generate_answer(system_prompt, user_prompt, *, temperature=0.3, max_tokens=1
             reservation_token = provider_reservation.set(reservation)
             usage_token = _last_call_reported_usage.set(None)
             call_status = "ok"
+            call_http_status: int | None = None
+            call_provider_code: str | None = None
             try:
                 result = _call_groq(
                     payload, model=settings.GROQ_MODEL,
@@ -259,6 +283,7 @@ def generate_answer(system_prompt, user_prompt, *, temperature=0.3, max_tokens=1
                 ).strip()
             except Exception as call_err:
                 call_status = classify_error(call_err)
+                _, call_http_status, call_provider_code = _safe_provider_error_summary(call_err)
                 raise
             finally:
                 reported_usage = _last_call_reported_usage.get()
@@ -275,7 +300,7 @@ def generate_answer(system_prompt, user_prompt, *, temperature=0.3, max_tokens=1
                         r_total = reported_usage.get("total_tokens") if reported_usage else (
                             (r_prompt + r_comp) if (r_prompt is not None and r_comp is not None) else None
                         )
-                        metrics.provider_call_records.append({
+                        rec = {
                             "stage": stage or task,
                             "task": task,
                             "attempt": attempt + 1,
@@ -288,13 +313,19 @@ def generate_answer(system_prompt, user_prompt, *, temperature=0.3, max_tokens=1
                             "usage_reported": reported_usage is not None and bool(reported_usage),
                             "status": call_status,
                             "elapsed_ms": round(elapsed, 2),
-                        })
+                        }
+                        if call_http_status is not None:
+                            rec["http_status"] = call_http_status
+                        if call_provider_code is not None:
+                            rec["provider_code"] = call_provider_code
+                        metrics.provider_call_records.append(rec)
                 logger.info("groq task=%s attempt=%d elapsed_ms=%.1f", task, attempt + 1, elapsed)
             if _remaining(deadline) <= 0:
                 raise LLMError("timeout")
             return result
         except Exception as error:
             failure = classify_error(error)
+            last_error_meta = _safe_provider_error_summary(error)
             if attempt == len(_RETRY_DELAYS) or failure not in {"rate_limit", "timeout", "provider_unavailable"}:
                 break
             delay = max(_RETRY_DELAYS[attempt], _retry_after(error))
@@ -305,7 +336,11 @@ def generate_answer(system_prompt, user_prompt, *, temperature=0.3, max_tokens=1
                 break
             logger.info("Retrying LLM task=%s reason=%s", task, failure)
             time.sleep(delay)
-    logger.warning("LLM task failed task=%s reason=%s", task, failure)
+    err_type, err_status, err_code = last_error_meta
+    logger.warning(
+        "LLM task failed task=%s reason=%s error_type=%s http_status=%s provider_code=%s",
+        task, failure, err_type, err_status, err_code,
+    )
     if raise_errors:
         raise LLMError("provider" if failure == "provider_unavailable" else failure)
     return ""

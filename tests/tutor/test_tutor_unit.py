@@ -160,7 +160,8 @@ def test_prompt_builder_wraps_untrusted_inputs_and_excludes_private_data(sample_
     assert "reference_source" not in built.system_prompt
     assert "hidden_testcases" not in built.user_prompt
     assert built.response_format["type"] == "json_schema"
-    assert built.response_format["json_schema"]["strict"] is True
+    # Groq Best-Effort Structured Output mode (strict=False) for nested nullable anyOf compatibility
+    assert built.response_format["json_schema"]["strict"] is False
     # Ensure server-owned fields are absent from LLM JSON schema
     schema_props = built.response_format["json_schema"]["schema"]["properties"]
     for forbidden in ("citations", "judge_context_status", "request_id", "disclaimer"):
@@ -296,3 +297,111 @@ def test_groq_gateway_blocks_without_live_key_and_makes_zero_network_calls(monke
     with pytest.raises(LLMError) as exc:
         gateway.generate("sys", "usr", response_format=build_tutor_response_format())
     assert exc.value.code == "not_configured"
+
+
+def test_tutor_response_format_groq_best_effort_preserves_schema_and_pydantic_rejects_malformed(sample_problem):
+    """Verify strict=False preserves full json_schema while StructuredResponseValidator rejects malformed JSON."""
+    rf = build_tutor_response_format()
+    assert rf["type"] == "json_schema"
+    assert rf["json_schema"]["name"] == "tutor_assist_payload"
+    assert rf["json_schema"]["strict"] is False
+    schema = rf["json_schema"]["schema"]
+    assert schema["additionalProperties"] is False
+    assert set(schema["required"]) == {"summary", "sections", "diagnostics", "complexity", "next_steps"}
+
+    # Application-side Pydantic validation remains 100% strict on malformed / drifted outputs
+    catalog = FakeCatalogService(sample_problem)
+    prob = sample_problem
+    req = TutorAssistRequest(
+        problem_id=prob.id,
+        problem_version_id=prob.version_id,
+        language=SupportedLanguage.CPP17,
+        source_code="int main() { return 0; }",
+        mode=TutorMode.EXPLAIN_CODE,
+        hint_level=1,
+        user_question="Explain",
+    )
+    ctx = TutorContextBuilder().build(catalog, req)
+    validator = StructuredResponseValidator()
+    # 1. Invalid JSON rejected
+    with pytest.raises(HTTPException) as exc1:
+        validator.validate_and_build("{not json", context=ctx, request_id="t1")
+    assert exc1.value.status_code == 503
+    # 2. Missing required key rejected
+    with pytest.raises(HTTPException) as exc2:
+        validator.validate_and_build('{"summary": "only summary"}', context=ctx, request_id="t2")
+    assert exc2.value.status_code == 503
+    # 3. Extra forbidden server-owned key rejected
+    with pytest.raises(HTTPException) as exc3:
+        validator.validate_and_build(
+            '{"summary":"ok","sections":[{"title":"t","content_md":"c","source_basis":"ai_inferred"}],'
+            '"diagnostics":[],"complexity":null,"next_steps":["n"],"citations":[]}',
+            context=ctx,
+            request_id="t3",
+        )
+    assert exc3.value.status_code == 503
+    # 4. Valid JSON still passes cleanly
+    ok_resp = validator.validate_and_build(valid_llm_json(), context=ctx, request_id="t4")
+    assert ok_resp.judge_context_status == "not_provided"
+
+
+def test_sanitized_provider_error_logging_and_budget_accounting_on_http_400(monkeypatch, caplog):
+    """Verify HTTP 400 provider error logs sanitized status/code without secrets and preserves telemetry."""
+    import logging
+    from pydantic import SecretStr
+    import app.core.config as cfg_mod
+    import app.generation.llm_client as llm_client
+    from app.core.telemetry import StudyMetrics, study_metrics
+
+    monkeypatch.setattr(cfg_mod.settings, "GROQ_API_KEY", SecretStr("gsk_SUPER_SECRET_DO_NOT_LOG_123456"))
+    monkeypatch.setattr(cfg_mod.settings, "GROQ_TOKENS_PER_MINUTE", 500_000)
+    monkeypatch.setattr(cfg_mod.settings, "GROQ_REQUESTS_PER_MINUTE", 500)
+    monkeypatch.setattr(cfg_mod.settings, "GROQ_REQUESTS_PER_DAY", 5000)
+    monkeypatch.setattr(cfg_mod.settings, "GROQ_TOKENS_PER_DAY", 5_000_000)
+
+    class _FakeBadRequestError(Exception):
+        status_code = 400
+        body = {
+            "error": {
+                "code": "json_validate_failed",
+                "type": "invalid_request_error",
+                "message": "Failed to validate JSON with secret_prompt_leak_xyz",
+                "failed_generation": "RAW_MODEL_LEAK_ABC",
+            }
+        }
+
+    def _raise_400(messages, **kwargs):
+        raise _FakeBadRequestError("HTTP 400 json_validate_failed")
+
+    monkeypatch.setattr(llm_client, "_call_groq", _raise_400)
+
+    metrics = StudyMetrics(audit_enabled=True, request_id="tutor_400_test")
+    tok = study_metrics.set(metrics)
+    try:
+        with caplog.at_level(logging.WARNING, logger="app.generation.llm_client"):
+            with pytest.raises(LLMError) as exc:
+                GroqTutorGateway().generate(
+                    "sys secret_prompt_leak_xyz",
+                    "usr",
+                    response_format=build_tutor_response_format(),
+                )
+    finally:
+        study_metrics.reset(tok)
+
+    assert exc.value.code == "provider"
+    assert metrics.provider_calls == 1
+    assert len(metrics.provider_call_records) == 1
+    rec = metrics.provider_call_records[0]
+    assert rec["status"] == "provider"
+    assert rec["http_status"] == 400
+    assert rec["provider_code"] == "json_validate_failed"
+    assert rec["usage_reported"] is False
+
+    # Verify warning log carries sanitized metadata and ZERO secrets/prompts/raw bodies
+    log_text = "\n".join(r.getMessage() for r in caplog.records)
+    assert "http_status=400" in log_text
+    assert "provider_code=json_validate_failed" in log_text
+    assert "gsk_SUPER_SECRET" not in log_text
+    assert "secret_prompt_leak_xyz" not in log_text
+    assert "RAW_MODEL_LEAK_ABC" not in log_text
+
