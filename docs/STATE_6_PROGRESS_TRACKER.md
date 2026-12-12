@@ -1,10 +1,10 @@
 # STATE 6 — PROGRESS TRACKER
 
-**Last Updated:** `2026-12-12T19:26:00+07:00`
+**Last Updated:** `2026-12-12T19:46:00+07:00`
 **Repository:** `https://github.com/quantapcot/DSA-Document-Assistant-Using-Hybrid-RAG`
 **Verified `origin/main` HEAD:** `df9cb3c33fca62edeb8e45db9b98bcc3403d6709`
 **State 4 Closure Tag:** `state-4-evaluation-closed-v1` (tag object `fae16795cd8d2ee055957f52eae158e8a1d19fb4` → peeled commit `b37e13c59c69d6f42ff48d34e6b389fdbde4060e`)
-**Support Branch:** `feat/state-6-support` (publishing Checkpoints A/B/C for parity fix, draft System KB, and 6.6.4A)
+**Support Branch:** `feat/state-6-support` (HEAD `48f8e1033f`; KB `1.1.0-draft` academic corrections pending PO commit approval)
 **Status Vocabulary:** `NOT STARTED` · `IN PROGRESS` · `PARTIAL` · `BLOCKED` · `IMPLEMENTED` · `VERIFIED` · `COMPLETED` · `MERGED`
 
 ---
@@ -38,7 +38,7 @@
 | **6.6.3** | Algorithm Hints, Complexity & Optimization *(8/9 modes — `C14`)* | `VERIFIED` | `6.6.1`, `6.6.2A` | `a6bd79df4b` *(pushed)* | `85/85` Tutor tests (`81` offline + `4` real PG) PASS; `687/687` offline regression PASS; `C18–C32` hoàn tất; **live LLM quality `NOT VERIFIED`** | Live LLM output quality chờ State 6.6.6; `dsa_knowledge` chờ State 6.6.4 | Đã push SHA `a6bd79d` | `2026-12-12T18:24:00+07:00` |
 | **6.6.4** | Hybrid RAG Integration *(tổng thể = `6.6.4A` + `6.6.4B`)* | `PARTIAL` | `6.6.3`, `6.8.1`, Approved System DSA KB | *(pending PO review)* | `6.6.4A=VERIFIED`, `6.6.4B=BLOCKED` | Chờ Project Owner phê duyệt học thuật & bản quyền cho `data/corpus/system_dsa_v1/` | Hoàn tất review `system_dsa_v1` để mở `6.6.4B` | `2026-12-12T19:08:00+07:00` |
 | **6.6.4A** | Gated Tutor Retrieval & Citation Foundation | `VERIFIED` | `6.6.3`, `6.8.1` technical alignment | *(Checkpoint C)* | `10/10` `test_rag_foundation.py` (gồm C45/C46) + `4/4` real PG16 Tutor + real E5/BGE staging (`110` chunks, `3740`/`3675 <= 3800` tokens, `0` leak) + `706/706` offline regression PASS (`0` live calls) | Feature gate giữ OFF mặc định trong runtime (`8/9` modes, `dsa_knowledge` disabled) | Chờ duyệt System KB để mở `6.6.4B` | `2026-12-12T19:26:00+07:00` |
-| **6.6.4B** | Approved System KB Runtime Activation | `BLOCKED` | `6.6.4A`, PO-approved `system_dsa_v1` | `N/A` | Chưa kích hoạt runtime | `data/corpus/system_dsa_v1/` đang `DRAFT — PENDING ACADEMIC AND RIGHTS REVIEW` | Nhận phê duyệt PO → lập chỉ mục runtime & bật `dsa_knowledge` | `2026-12-12T19:08:00+07:00` |
+| **6.6.4B** | Approved System KB Runtime Activation | `BLOCKED` | `6.6.4A`, PO-approved `system_dsa_v1` | `N/A` | Staging `1.1.0-draft` (`154` chunks, `8/8` Golden PASS); chưa kích hoạt runtime | `data/corpus/system_dsa_v1/` (`1.1.0-draft`) đang `DRAFT — PENDING ACADEMIC AND RIGHTS REVIEW` | Nhận phê duyệt PO → lập chỉ mục runtime & bật `dsa_knowledge` | `2026-12-12T19:46:00+07:00` |
 | **6.6.5** | Frontend Tutor Integration | `NOT STARTED` | `6.6.1`–`6.6.4`, **Merge State 6.4 (`bf84a34d`) vào `main`** | `N/A` | Chưa có | Tránh sửa `PracticeProblemPage.tsx` trước khi State 6.4 merge để tránh xung đột 20 files | Sync sau khi State 6.4 merge và tích hợp `TutorPanel` qua `WorkspaceHandle.getTutorContext()` | `2026-12-12T17:00:00+07:00` |
 | **6.6.6** | Testing, Targeted Live Evaluation & Acceptance | `NOT STARTED` | `6.6.1`–`6.6.5`, State 6.4 & 6.5 merged, Docker Desktop, ngân sách live được duyệt | `N/A` | Chưa có | Cần ngân sách phê duyệt riêng (~12–18 live calls) và full stack sẵn sàng | Chạy full automated tests + targeted live evaluation + xuất `STATE_6_6_ACCEPTANCE_REPORT.md` | `2026-12-12T17:00:00+07:00` |
 
@@ -49,7 +49,7 @@
 | Sub-state | Tên hạng mục | Status | Dependencies | Commit SHA | Test Evidence | Blockers | Next Action | Last Updated |
 |---|---|---|---|---|---|---|---|---|
 | **6.8.0** | State 6.8 Preparation & Backlog Triage | `NOT STARTED` | State 4 handover (`state-4-evaluation-closed-v1`) | `N/A` | Chưa có | Chưa bắt đầu | Thực thi sớm `6.8.1` trước để mở khóa `6.6.4` | `2026-12-12T18:08:00+07:00` |
-| **6.8.1** | Runtime RAG Alignment (`E5-small` + `dsa_chunks_v2_e5` + `pre_rrf_top_k=60` + `candidate_top_k=20`) | `PARTIAL` | State 4 frozen baseline (`b37e13c59c`) | *(Checkpoint A)* | Real E5-small (`614241f6`, `0.00%` trunc/`6,366`) + real BGE (`953dc6f6`, `max_len=256`); `6,367/6,367` integrity PASS; **Authoritative Q40 `G4-04=0.7129` & `G4-05=77.5%` (`40/40` exact ordered parity)**; `HO20 CER@15=75.0%` *(historical pre-parity)*; Real Qdrant `v1.20.3` PASS; `9/9` State 6.8.1 tests + `706/706` offline regression PASS (`0` live calls) | Chỉ còn cổng quản trị: `data/corpus/system_dsa_v1/` đang `DRAFT — PENDING ACADEMIC AND RIGHTS REVIEW` | Project Owner duyệt gói review `D:\DSA-System-Knowledge-Base-Review.zip` | `2026-12-12T19:26:00+07:00` |
+| **6.8.1** | Runtime RAG Alignment (`E5-small` + `dsa_chunks_v2_e5` + `pre_rrf_top_k=60` + `candidate_top_k=20`) | `PARTIAL` | State 4 frozen baseline (`b37e13c59c`) | `dd4768009f` | Real E5-small (`614241f6`, `0.00%` trunc/`6,366`) + real BGE (`953dc6f6`, `max_len=256`); `6,367/6,367` integrity PASS; **Authoritative Q40 `G4-04=0.7129` & `G4-05=77.5%` (`40/40` exact ordered parity)**; `HO20 CER@15=75.0%` *(historical pre-parity)*; Real Qdrant `v1.20.3` PASS; Staging KB `1.1.0-draft` (`154` chunks, `8/8` Golden) PASS; `706/706` offline regression PASS (`0` live calls) | Chỉ còn cổng quản trị: `data/corpus/system_dsa_v1/` (`1.1.0-draft`) đang `DRAFT — PENDING ACADEMIC AND RIGHTS REVIEW` | Project Owner duyệt commit `docs(knowledge)` & phê duyệt KB `1.1.0-draft` | `2026-12-12T19:46:00+07:00` |
 | **6.8.2** | Context Packing & Post-Rerank Evidence Loss (`P0-02`) | `NOT STARTED` | `6.8.1` | `N/A` | Chưa có | Chờ `6.8.1` | Khắc phục `G4-06` Q40 `60% → ≥ 70%` | `2026-12-12T18:08:00+07:00` |
 | **6.8.3** | Chat Academic Correctness & False Abstention (`P0-01`) | `NOT STARTED` | `6.8.2` | `N/A` | Chưa có | Chờ `6.8.2` | Khắc phục `G4-07` (`40% → ≥ 80%`) & `G4-08` | `2026-12-12T18:08:00+07:00` |
 | **6.8.4** | Citation-Label Validity & Faithfulness (`P0-03`) | `NOT STARTED` | `6.8.3` | `N/A` | Chưa có | Chờ `6.8.3` | Khắc phục `G4-09` (`= 100%`) & `G4-10` (`≥ 90%`) | `2026-12-12T18:08:00+07:00` |

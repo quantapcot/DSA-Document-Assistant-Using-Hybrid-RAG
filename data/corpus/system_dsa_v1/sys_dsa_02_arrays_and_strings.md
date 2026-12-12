@@ -2,7 +2,7 @@
 
 - **Document ID:** `sys_dsa_02`
 - **Topic ID:** `arrays-strings`
-- **Version:** `1.0.0-draft`
+- **Version:** `1.1.0-draft`
 - **Review Status:** `DRAFT — PENDING ACADEMIC AND RIGHTS REVIEW`
 
 ## 1. Mục tiêu học tập (Learning Objectives)
@@ -18,8 +18,11 @@
 
 ## 3. Nguyên lý thuật toán (Algorithm Principles)
 - **Prefix Sum:** Tiền xử lý $P[0] = 0$, $P[i] = P[i-1] + A[i-1]$ để truy vấn tổng đoạn $[l, r]$ trong $O(1)$: $\text{sum}(l, r) = P[r+1] - P[l]$.
-- **Two Pointers:** Dùng hai chỉ số cùng chiều hoặc ngược chiều để thu hẹp không gian tìm kiếm từ $O(n^2)$ xuống $O(n)$.
-- **Sliding Window:** Duy trì cửa sổ $[l, r]$ thỏa điều kiện bài toán, mở rộng $r$ và thu hẹp $l$ khi cửa sổ vi phạm điều kiện.
+- **Two Pointers:** Dùng hai chỉ số cùng chiều hoặc ngược chiều để thu hẹp không gian tìm kiếm; đạt $O(n)$ khi mỗi con trỏ di chuyển đơn điệu (tổng số bước dịch chuyển $O(n)$) và chi phí cập nhật/kiểm tra điều kiện mỗi bước là $O(1)$.
+- **Sliding Window:** Duy trì cửa sổ $[l, r]$ thỏa điều kiện bài toán, phân biệt hai dạng:
+  - **Fixed-size Sliding Window:** Kích thước cửa sổ $k$ cố định; dịch đồng thời $l$ và $r$ qua mảng.
+  - **Variable-size Sliding Window:** Kích thước thay đổi động; mở rộng $r$ và thu hẹp $l$ khi cửa sổ vi phạm hoặc thỏa điều kiện.
+  - Lưu ý: Không phải mọi thuật toán Two Pointers / Sliding Window đều tự động đạt $O(n)$ — tổng thời gian là $O(n \cdot u)$ nếu mỗi bước cập nhật/truy vấn trạng thái cửa sổ tốn $O(u)$ (ví dụ dùng cấu trúc dữ liệu $O(\log n)$ hoặc quét lại cửa sổ).
 
 ## 4. Điều kiện áp dụng (Applicability Conditions)
 - Two Pointers ngược chiều thường yêu cầu mảng đã sắp xếp hoặc tính đơn điệu.
@@ -44,7 +47,7 @@ function range_sum(P, l, r):
 - Truy cập theo chỉ số: Time $O(1)$, Space $O(1)$.
 - Chèn/xóa tại giữa mảng: Time $O(n)$ do dịch chuyển phần tử.
 - Prefix Sum: Tiền xử lý Time $O(n)$, Space $O(n)$; mỗi truy vấn $O(1)$.
-- Two Pointers / Sliding Window: Time $O(n)$, Auxiliary Space $O(1)$ đến $O(k)$.
+- Two Pointers / Sliding Window (với con trỏ tiến đơn điệu và cập nhật trạng thái $O(1)$ mỗi bước): Time $O(n)$, Auxiliary Space $O(1)$ đến $O(k)$. Nếu cập nhật cửa sổ tốn $O(\log n)$ (ví dụ dùng BST/heap), độ phức tạp là $O(n \log n)$.
 
 ## 8. Trường hợp biên (Edge Cases)
 - Mảng rỗng ($n = 0$), mảng 1 phần tử, tất cả phần tử âm hoặc tất cả phần tử bằng nhau.

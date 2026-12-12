@@ -2,17 +2,17 @@
 
 - **Document ID:** `sys_dsa_05`
 - **Topic ID:** `sorting`
-- **Version:** `1.0.0-draft`
+- **Version:** `1.1.0-draft`
 - **Review Status:** `DRAFT — PENDING ACADEMIC AND RIGHTS REVIEW`
 
 ## 1. Mục tiêu học tập (Learning Objectives)
 - So sánh các thuật toán sắp xếp dựa trên so sánh (Merge Sort, Quick Sort, Heap Sort, Timsort) về độ phức tạp thời gian, bộ nhớ và tính ổn định (stability).
-- Hiểu chặn dưới $\Omega(n \log n)$ của thuật toán sắp xếp dựa trên so sánh.
+- Hiểu chặn dưới $\Omega(n \log n)$ của thuật toán sắp xếp dựa trên so sánh trong trường hợp xấu nhất tổng quát.
 - Áp dụng sắp xếp làm bước tiền xử lý cho bài toán đoạn (intervals) và quét tuyến tính (sweep-line).
 
 ## 2. Định nghĩa (Definitions)
 - **Stable Sort (Sắp xếp ổn định):** Giữ nguyên thứ tự tương đối ban đầu của các phần tử có khóa bằng nhau (ví dụ Merge Sort, Timsort).
-- **In-place Sort:** Chỉ dùng bộ nhớ phụ $O(1)$ hoặc $O(\log n)$ (ví dụ Heap Sort, Quick Sort).
+- **In-place Sort:** Theo nghĩa nghiêm ngặt, chỉ dùng $O(1)$ bộ nhớ phụ ngoài mảng đầu vào (như Heap Sort). Cần phân biệt với thuật toán không cấp phát mảng phụ $O(n)$ nhưng vẫn dùng không gian ngăn xếp đệ quy $O(\log n)$ đến $O(n)$ (như Quick Sort).
 - **Interval (Đoạn):** Cặp $[s, e]$ với $s \le e$; hai đoạn $[s_1, e_1]$ và $[s_2, e_2]$ (với $s_1 \le s_2$) giao nhau khi và chỉ khi $s_2 \le e_1$.
 
 ## 3. Nguyên lý thuật toán (Algorithm Principles)
@@ -21,7 +21,8 @@
 - **Tiền xử lý đoạn bằng sắp xếp:** Sắp xếp các đoạn theo điểm đầu tăng dần (và điểm cuối nếu cần) giúp mọi đoạn có khả năng giao nhau nằm liền kề nhau khi duyệt một lượt $O(n)$.
 
 ## 4. Điều kiện áp dụng (Applicability Conditions)
-- Dùng sắp xếp chuẩn thư viện (`sort`/`sorted` trong Python dùng Timsort; `std::sort` trong C++ dùng Introsort) trừ khi bài toán yêu cầu tự cài đặt thuật toán cụ thể.
+- Dùng sắp xếp chuẩn thư viện (`sort`/`sorted` trong Python thường dùng Timsort; `std::sort` trong C++ thường được cài đặt bằng Introsort — lưu ý chuẩn C++ chỉ quy định độ phức tạp worst-case $O(N \log N)$ từ C++11 chứ không bắt buộc một thuật toán cụ thể) trừ khi bài toán yêu cầu tự cài đặt thuật toán riêng.
+- Chặn dưới $\Omega(n \log n)$ trong mô hình cây quyết định áp dụng cho **worst-case (và average-case) tổng quát** trên mọi hoán vị; các đầu vào có cấu trúc gần như đã sắp xếp có thể đạt $O(n)$ (ví dụ Timsort).
 - Khi cần giữ thứ tự gốc với khóa bằng nhau trong C++, dùng `std::stable_sort`.
 
 ## 5. Bất biến (Invariants)

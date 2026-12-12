@@ -2,7 +2,7 @@
 
 - **Document ID:** `sys_dsa_06`
 - **Topic ID:** `stack-queue`
-- **Version:** `1.0.0-draft`
+- **Version:** `1.1.0-draft`
 - **Review Status:** `DRAFT — PENDING ACADEMIC AND RIGHTS REVIEW`
 
 ## 1. Mục tiêu học tập (Learning Objectives)
@@ -13,7 +13,7 @@
 ## 2. Định nghĩa (Definitions)
 - **Stack (Ngăn xếp):** Cấu trúc dữ liệu LIFO (Last-In, First-Out) hỗ trợ `push`, `pop`, `top/peek` tại một đầu.
 - **Queue (Hàng đợi):** Cấu trúc dữ liệu FIFO (First-In, First-Out) hỗ trợ `enqueue` (thêm vào cuối) và `dequeue` (lấy ra ở đầu).
-- **Deque (Double-Ended Queue):** Hỗ trợ thêm/xóa $O(1)$ ở cả hai đầu.
+- **Deque (Double-Ended Queue):** Cấu trúc hai đầu hỗ trợ thêm/xóa ở cả đầu và cuối; **không** bắt buộc tuân theo FIFO (có thể dùng như Stack lẫn Queue).
 - **Monotonic Stack:** Ngăn xếp duy trì các phần tử theo thứ tự đơn điệu tăng hoặc giảm để tìm phần tử lớn hơn/nhỏ hơn kế tiếp trong $O(n)$.
 
 ## 3. Nguyên lý thuật toán (Algorithm Principles)
@@ -41,7 +41,10 @@ return ans
 ```
 
 ## 7. Độ phức tạp Thời gian & Không gian (Time & Space Complexity)
-- `push`, `pop`, `peek`, `enqueue`, `dequeue` (với `deque` / `std::queue`): Time $O(1)$ amortized/worst-case.
+- `push`, `pop`, `peek`, `enqueue`, `dequeue`: độ phức tạp phụ thuộc cấu trúc nền (không phải mọi cài đặt đều có cùng worst-case):
+  - **Dynamic array (`list.append`/`pop` ở cuối):** **Amortized $O(1)$**, nhưng worst-case một lần `append` có thể tốn $O(n)$ khi cấp phát lại.
+  - **`collections.deque` (CPython — danh sách liên kết các block cố định):** $O(1)$ ở hai đầu, $O(n)$ khi truy cập chỉ số giữa.
+  - **`std::deque` (C++):** Đảm bảo $O(1)$ ở hai đầu (theo chuẩn) và $O(1)$ random access; danh sách liên kết thuần đạt worst-case $O(1)$ tại đầu nhưng tốn chi phí con trỏ/cache.
 - Không gian lưu trữ: Auxiliary Space $O(n)$ trong trường hợp xấu nhất.
 
 ## 8. Trường hợp biên (Edge Cases)

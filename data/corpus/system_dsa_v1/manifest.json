@@ -1,7 +1,7 @@
 {
   "corpus_id": "system_dsa_v1",
   "workspace_id": "system_dsa_knowledge",
-  "corpus_version": "1.0.0-draft",
+  "corpus_version": "1.1.0-draft",
   "runtime_activation_allowed": false,
   "approval_status": "DRAFT — PENDING ACADEMIC AND RIGHTS REVIEW",
   "document_count": 10,
@@ -35,9 +35,9 @@
         "coin-change",
         "merge-intervals"
       ],
-      "byte_size": 4475,
-      "content_sha256": "ccd6c425003f5d45005e8110773a108b5afeba19f58beb005b4d41e473315407",
-      "version": "1.0.0-draft",
+      "byte_size": 5179,
+      "content_sha256": "f22fb60125a1a036ee9c505ee7b39ed3acb7ae0742b618a91c1eca5ac8290964",
+      "version": "1.1.0-draft",
       "source_provenance": "Original team-authored Vietnamese DSA knowledge document (no third-party text copied)",
       "authoring_method": "Original authoring with AI drafting assistance; zero Golden solution leakage",
       "license_usage_status": "PENDING_PO_REVIEW",
@@ -62,9 +62,9 @@
         "maximum-subarray",
         "merge-intervals"
       ],
-      "byte_size": 4225,
-      "content_sha256": "bb56e506bcee5b171b3cdf35fad463174a106805a2da9f2ce20010b5c1dcce14",
-      "version": "1.0.0-draft",
+      "byte_size": 5140,
+      "content_sha256": "753e7624e05846ed3fef0c9101f8da1bd3e848693815f94adc1b18de53f1ec2c",
+      "version": "1.1.0-draft",
       "source_provenance": "Original team-authored Vietnamese DSA knowledge document (no third-party text copied)",
       "authoring_method": "Original authoring with AI drafting assistance; zero Golden solution leakage",
       "license_usage_status": "PENDING_PO_REVIEW",
@@ -83,9 +83,9 @@
       "covered_golden_problems": [
         "two-sum"
       ],
-      "byte_size": 4232,
-      "content_sha256": "632f96c45f9708c69720724b133a4f820f3d8e18942253dac0253b257c42d6de",
-      "version": "1.0.0-draft",
+      "byte_size": 4784,
+      "content_sha256": "dc93b5385cfa8c7034fa55c622c9d169d084ee4dea0a1e7d1ae339d1de68b599",
+      "version": "1.1.0-draft",
       "source_provenance": "Original team-authored Vietnamese DSA knowledge document (no third-party text copied)",
       "authoring_method": "Original authoring with AI drafting assistance; zero Golden solution leakage",
       "license_usage_status": "PENDING_PO_REVIEW",
@@ -103,9 +103,9 @@
       "covered_golden_problems": [
         "binary-search"
       ],
-      "byte_size": 3897,
-      "content_sha256": "916c8cfeceac2dc86adfe1f633d14291fff497abe08243026a809a18d3817184",
-      "version": "1.0.0-draft",
+      "byte_size": 4676,
+      "content_sha256": "a36c429f24fde32148b5b23ceab7e39a5e7e28af650b51bd81a6e1cd61f52a84",
+      "version": "1.1.0-draft",
       "source_provenance": "Original team-authored Vietnamese DSA knowledge document (no third-party text copied)",
       "authoring_method": "Original authoring with AI drafting assistance; zero Golden solution leakage",
       "license_usage_status": "PENDING_PO_REVIEW",
@@ -123,9 +123,9 @@
       "covered_golden_problems": [
         "merge-intervals"
       ],
-      "byte_size": 4588,
-      "content_sha256": "de74fa606781f247209a79f895a678ce72ccde17632ce46d0ca39b4773315377",
-      "version": "1.0.0-draft",
+      "byte_size": 5287,
+      "content_sha256": "b1d1108e5c9e91f21c93e76ab1626940a56f4072d7f79dc639fc939f19802f67",
+      "version": "1.1.0-draft",
       "source_provenance": "Original team-authored Vietnamese DSA knowledge document (no third-party text copied)",
       "authoring_method": "Original authoring with AI drafting assistance; zero Golden solution leakage",
       "license_usage_status": "PENDING_PO_REVIEW",
@@ -146,9 +146,9 @@
         "binary-tree-inorder-traversal",
         "number-of-islands"
       ],
-      "byte_size": 4054,
-      "content_sha256": "7f024c49c68e025fe894d915400437d5a79c3460ba373c25fbf6f26dd5346106",
-      "version": "1.0.0-draft",
+      "byte_size": 4737,
+      "content_sha256": "3cfad5baa4541bfcc6f9c9c1adab4b25192edf8c515209a7526a033067c6d7ee",
+      "version": "1.1.0-draft",
       "source_provenance": "Original team-authored Vietnamese DSA knowledge document (no third-party text copied)",
       "authoring_method": "Original authoring with AI drafting assistance; zero Golden solution leakage",
       "license_usage_status": "PENDING_PO_REVIEW",
@@ -167,9 +167,9 @@
         "binary-tree-inorder-traversal",
         "number-of-islands"
       ],
-      "byte_size": 4378,
-      "content_sha256": "03254ad4d3732d8e3d3602180310cd11ad25fe0e1e556330a57229f926f09878",
-      "version": "1.0.0-draft",
+      "byte_size": 5312,
+      "content_sha256": "a4c6bd254cb6fb353e16e591495a04cb646641112227abccc090de6c6c4722e1",
+      "version": "1.1.0-draft",
       "source_provenance": "Original team-authored Vietnamese DSA knowledge document (no third-party text copied)",
       "authoring_method": "Original authoring with AI drafting assistance; zero Golden solution leakage",
       "license_usage_status": "PENDING_PO_REVIEW",
@@ -189,9 +189,9 @@
       "covered_golden_problems": [
         "binary-tree-inorder-traversal"
       ],
-      "byte_size": 5167,
-      "content_sha256": "248d490f6b258859021c70ab1f4bacd984b884bed7e78e68fba415db20d6b640",
-      "version": "1.0.0-draft",
+      "byte_size": 6224,
+      "content_sha256": "eb2eb80766964d29b8a9e8f45cf92750409ae1b9eb6cae601e71a91e04076c28",
+      "version": "1.1.0-draft",
       "source_provenance": "Original team-authored Vietnamese DSA knowledge document (no third-party text copied)",
       "authoring_method": "Original authoring with AI drafting assistance; zero Golden solution leakage",
       "license_usage_status": "PENDING_PO_REVIEW",
@@ -211,9 +211,9 @@
       "covered_golden_problems": [
         "number-of-islands"
       ],
-      "byte_size": 5175,
-      "content_sha256": "ddda7634c682f305bc5abc512909b71098fce8e1ff5c51083342316db1ad7008",
-      "version": "1.0.0-draft",
+      "byte_size": 5743,
+      "content_sha256": "cda4352475d6dc65747c0cf6dcab36826b1328cfe896fdc8ab928720dce528d1",
+      "version": "1.1.0-draft",
       "source_provenance": "Original team-authored Vietnamese DSA knowledge document (no third-party text copied)",
       "authoring_method": "Original authoring with AI drafting assistance; zero Golden solution leakage",
       "license_usage_status": "PENDING_PO_REVIEW",
@@ -233,9 +233,9 @@
         "maximum-subarray",
         "coin-change"
       ],
-      "byte_size": 5027,
-      "content_sha256": "e7b4e8b50dbddcea2d79105fdaf6a71b81c73e6a2eae4441c3d2826cf64b3dcf",
-      "version": "1.0.0-draft",
+      "byte_size": 5838,
+      "content_sha256": "806e95489d60e1a303bbb612a8f61eead38aa416837fb23afbebdde530deed1d",
+      "version": "1.1.0-draft",
       "source_provenance": "Original team-authored Vietnamese DSA knowledge document (no third-party text copied)",
       "authoring_method": "Original authoring with AI drafting assistance; zero Golden solution leakage",
       "license_usage_status": "PENDING_PO_REVIEW",

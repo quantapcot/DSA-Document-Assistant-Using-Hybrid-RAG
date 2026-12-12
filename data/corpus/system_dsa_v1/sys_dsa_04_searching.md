@@ -2,7 +2,7 @@
 
 - **Document ID:** `sys_dsa_04`
 - **Topic ID:** `searching`
-- **Version:** `1.0.0-draft`
+- **Version:** `1.1.0-draft`
 - **Review Status:** `DRAFT — PENDING ACADEMIC AND RIGHTS REVIEW`
 
 ## 1. Mục tiêu học tập (Learning Objectives)
@@ -13,8 +13,8 @@
 ## 2. Định nghĩa (Definitions)
 - **Linear Search:** Duyệt tuần tự từng phần tử từ đầu đến cuối mảng ($O(n)$).
 - **Binary Search:** Giảm một nửa không gian tìm kiếm sau mỗi bước so sánh dựa trên tính đơn điệu ($O(\log n)$).
-- **Lower Bound:** Vị trí đầu tiên $i$ thỏa $A[i] \ge \text{target}$.
-- **Upper Bound:** Vị trí đầu tiên $i$ thỏa $A[i] > \text{target}$.
+- **Lower Bound:** Với mảng không giảm $A[0..n-1]$, vị trí đầu tiên $i \in [0, n)$ thỏa $A[i] \ge \text{target}$; trả về **`n`** nếu mọi phần tử đều nhỏ hơn `target` (hoặc mảng rỗng).
+- **Upper Bound:** Với mảng không giảm $A[0..n-1]$, vị trí đầu tiên $i \in [0, n)$ thỏa $A[i] > \text{target}$; trả về **`n`** nếu không có phần tử nào lớn hơn `target`.
 
 ## 3. Nguyên lý thuật toán (Algorithm Principles)
 - Duy trì đoạn đóng $[l, r]$ (hoặc nửa mở $[l, r)$) luôn chứa đáp án nếu đáp án tồn tại.
@@ -22,11 +22,13 @@
 - So sánh $A[mid]$ với mục tiêu để loại bỏ chắc chắn ít nhất một nửa khoảng hiện tại.
 
 ## 4. Điều kiện áp dụng (Applicability Conditions)
-- Mảng đầu vào phải được sắp xếp (tăng dần hoặc giảm dần), HOẶC tồn tại một vị từ đơn điệu $P(x)$ chuyển từ `False` sang `True` đúng một lần trên miền tìm kiếm.
+- Mảng đầu vào được sắp xếp theo thứ tự nhất quán (tăng dần dùng điều kiện loại bỏ `A[mid] < target`; giảm dần cần đảo chiều so sánh tương ứng), HOẶC tồn tại vị từ đơn điệu $P(x)$ trên miền tìm kiếm:
+  - Dạng `False -> True` (tìm `x` đầu tiên thỏa $P(x) = \text{True}$): trả về `n` nếu $P$ **toàn `False`**, trả về `0` nếu $P$ **toàn `True`**.
+  - Dạng `True -> False` (tìm `x` cuối cùng thỏa $P(x) = \text{True}$): cần đổi quy ước cập nhật biên và xử lý tường minh trường hợp $P$ toàn `False` (không có nghiệm).
 
 ## 5. Bất biến (Invariants)
 - **Đoạn đóng $[l, r]$:** Nếu `target` tồn tại trong mảng, chỉ số của nó luôn nằm trong $[l, r]$ trước và sau mỗi vòng lặp `while l <= r`.
-- **Tính dừng (Termination):** Mỗi lần lặp phải làm giảm nghiêm ngặt độ dài khoảng $(r - l + 1)$, đảm bảo thuật toán dừng sau tối đa $\lfloor \log_2 n \rfloor + 1$ bước.
+- **Tính dừng (Termination):** Mỗi lần lặp phải làm giảm nghiêm ngặt độ dài khoảng $(r - l + 1)$. Với $n > 0$, thuật toán dừng sau tối đa $\lfloor \log_2 n \rfloor + 1$ bước (khi $n = 0$, vòng lặp không chạy và trả về `0` / không tìm thấy).
 
 ## 6. Mã giả minh họa (Original Pseudocode / Example)
 ```text

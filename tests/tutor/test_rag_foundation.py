@@ -370,6 +370,7 @@ def test_draft_system_dsa_knowledge_base_manifest_integrity_and_governance():
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
 
     assert manifest["corpus_id"] == "system_dsa_v1"
+    assert manifest["corpus_version"] == "1.1.0-draft"
     assert manifest["workspace_id"] == "system_dsa_knowledge"
     assert manifest["runtime_activation_allowed"] is False
     assert manifest["approval_status"] == "DRAFT — PENDING ACADEMIC AND RIGHTS REVIEW"
@@ -380,10 +381,13 @@ def test_draft_system_dsa_knowledge_base_manifest_integrity_and_governance():
         doc_path = SYS_KB_DIR / entry["filename"]
         assert doc_path.exists()
         raw = doc_path.read_bytes()
+        assert entry["version"] == "1.1.0-draft"
+        assert entry["byte_size"] == len(raw)
         assert hashlib.sha256(raw).hexdigest() == entry["content_sha256"]
         assert entry["approval_status"] == "DRAFT — PENDING ACADEMIC AND RIGHTS REVIEW"
         assert entry["license_usage_status"] == "PENDING_PO_REVIEW"
         text = raw.decode("utf-8")
+        assert "1.1.0-draft" in text
         assert "DRAFT — PENDING ACADEMIC AND RIGHTS REVIEW" in text
         # Verify no Golden full solution function signatures leaked
         assert "def twoSum(" not in text and "def coinChange(" not in text and "def numIslands(" not in text

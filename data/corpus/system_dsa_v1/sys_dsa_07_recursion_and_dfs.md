@@ -2,7 +2,7 @@
 
 - **Document ID:** `sys_dsa_07`
 - **Topic ID:** `recursion-dfs`
-- **Version:** `1.0.0-draft`
+- **Version:** `1.1.0-draft`
 - **Review Status:** `DRAFT — PENDING ACADEMIC AND RIGHTS REVIEW`
 
 ## 1. Mục tiêu học tập (Learning Objectives)
@@ -14,11 +14,14 @@
 - **Base Case (Điều kiện dừng):** Trường hợp cơ sở giải trực tiếp không gọi lại hàm.
 - **Call Stack:** Ngăn xếp hệ thống lưu khung gọi hàm (stack frame) chứa tham số, biến cục bộ và địa chỉ trả về.
 - **Depth-First Search (DFS):** Chiến lược duyệt đi sâu tối đa theo một nhánh trước khi quay lui (backtrack) sang nhánh khác.
-- **Visited Set / Array:** Cấu trúc đánh dấu đỉnh đã thăm để tránh lặp vô hạn trên đồ thị có chu trình.
+- **Trạng thái đỉnh trong DFS (3 màu):**
+  - **Unvisited (Chưa thăm / White):** Chưa từng được chạm tới.
+  - **Discovered / Visited (Đã phát hiện / Gray):** Đã vào ngăn xếp gọi hàm hoặc được đánh dấu để không lặp lại, nhưng các nhánh con chưa duyệt xong.
+  - **Processed / Finished (Đã xử lý xong / Black):** Toàn bộ đỉnh kề đã được duyệt và đỉnh đã thoát khỏi ngăn xếp.
 
 ## 3. Nguyên lý thuật toán (Algorithm Principles)
 - Trên **cây có gốc**, không có chu trình hướng xuống nên DFS không cần mảng `visited` khi chỉ đi từ cha xuống con.
-- Trên **đồ thị tổng quát hoặc lưới 2D**, bắt buộc đánh dấu đỉnh đã thăm **ngay khi bắt đầu thăm** (hoặc trước khi đẩy vào ngăn xếp/hàng đợi) để mỗi đỉnh và cạnh chỉ được xử lý hằng số lần.
+- Trên **đồ thị tổng quát hoặc lưới 2D**, cần đánh dấu đỉnh đã thăm để mỗi đỉnh và cạnh chỉ được xử lý hằng số lần. Đánh dấu ngay khi `push` (trước khi đẩy vào Stack/Queue) là **một chiến lược hợp lệ** giúp tránh đẩy trùng lặp vào cấu trúc chờ, nhưng không phải cách duy nhất (DFS đệ quy thường đánh dấu khi bắt đầu hàm; DFS lặp cũng có thể đánh dấu khi `pop` kèm kiểm tra lại `if visited[u]: continue`).
 
 ## 4. Điều kiện áp dụng (Applicability Conditions)
 - Phù hợp cho bài toán duyệt toàn bộ cấu trúc, đếm thành phần liên thông, phát hiện chu trình, sắp xếp topo (topological sort) và quay lui (backtracking).
@@ -44,7 +47,7 @@ function dfs_iterative(start, adj, visited):
 ```
 
 ## 7. Độ phức tạp Thời gian & Không gian (Time & Space Complexity)
-- Trên cây $n$ nút, chiều cao $h$: Time $O(n)$, Auxiliary Space $O(h)$ ($O(\log n)$ nếu cây cân bằng, $O(n)$ nếu cây suy biến).
+- Trên cây $n$ nút, chiều cao $h$: Time $O(n)$; **DFS đệ quy** dùng Auxiliary Space $O(h)$ **với giả định mỗi stack frame dùng $O(1)$ bộ nhớ** ($O(\log n)$ nếu cân bằng, $O(n)$ nếu suy biến). Lưu ý: **DFS dùng Explicit Stack** trên cây tổng quát (ví dụ cây hình sao có 1 gốc nối tới $n-1$ lá, $h=1$) có thể đẩy toàn bộ con vào Stack cùng lúc và tốn **$O(n)$ bộ nhớ**.
 - Trên đồ thị $V$ đỉnh, $E$ cạnh (danh sách kề): Time $O(V + E)$, Auxiliary Space $O(V)$.
 - Trên lưới $R \times C$: Time $O(R \cdot C)$, Auxiliary Space $O(R \cdot C)$ trong trường hợp xấu nhất.
 
@@ -56,7 +59,7 @@ function dfs_iterative(start, adj, visited):
 ## 9. Lỗi thường gặp (Common Mistakes)
 - Thiếu hoặc sai điều kiện dừng dẫn tới đệ quy vô hạn.
 - Không kiểm tra biên lưới (`0 <= nr < R and 0 <= nc < C`) trước khi truy cập `grid[nr][nc]`.
-- Đánh dấu `visited` quá muộn (sau khi pop khỏi stack/queue thay vì khi push), khiến cùng một đỉnh bị đẩy nhiều lần và gây TLE/MLE.
+- Với DFS dùng Explicit Stack, nếu đánh dấu `visited` sau khi `pop` mà quên kiểm tra bỏ qua đỉnh đã xử lý, cùng một đỉnh có thể bị mở rộng nhiều lần gây TLE/MLE.
 
 ## 10. Nguồn gốc & Ghi chú bản quyền (Source / Provenance Notes)
 - **Origin:** Tài liệu giáo trình nguyên tác do nhóm dự án DSA-Document-Assistant biên soạn mới cho System DSA Knowledge Base MVP.

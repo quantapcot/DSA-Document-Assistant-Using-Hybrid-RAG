@@ -2,7 +2,7 @@
 
 - **Document ID:** `sys_dsa_03`
 - **Topic ID:** `hash-table`
-- **Version:** `1.0.0-draft`
+- **Version:** `1.1.0-draft`
 - **Review Status:** `DRAFT — PENDING ACADEMIC AND RIGHTS REVIEW`
 
 ## 1. Mục tiêu học tập (Learning Objectives)
@@ -22,7 +22,7 @@
 - Khi load factor vượt ngưỡng (thường $\approx 0.7$), bảng thực hiện **rehashing** (cấp phát bảng lớn hơn và băm lại), giữ chi phí amortized $O(1)$.
 
 ## 4. Điều kiện áp dụng (Applicability Conditions)
-- Khóa phải **hashable** và **bất biến** trong suốt thời gian tồn tại trong bảng (ví dụ `int`, `str`, `tuple` trong Python; không dùng `list` làm khóa).
+- Khóa phải **hashable** và **bất biến** trong suốt thời gian tồn tại trong bảng (ví dụ `int`, `str` trong Python; `tuple` chỉ hashable khi **mọi phần tử bên trong nó cũng hashable đệ quy**, ví dụ `([1, 2], 3)` là `tuple` nhưng không hashable; không dùng `list` làm khóa).
 - Bài toán không yêu cầu duy trì thứ tự sắp xếp theo giá trị khóa (nếu cần truy vấn thứ tự/cận trên-dưới, dùng Balanced BST như `std::map`).
 
 ## 5. Bất biến (Invariants)
@@ -42,12 +42,12 @@ return freq
 ```
 
 ## 7. Độ phức tạp Thời gian & Không gian (Time & Space Complexity)
-- Tra cứu, chèn, xóa: Average Time $O(1)$ (với hàm băm phân bố đều và $\alpha$ bị chặn); Worst-case Time $O(n)$ nếu mọi khóa đụng độ vào cùng một bucket.
+- Tra cứu, chèn, xóa: **Expected / Amortized Time $O(1)$** dưới giả định hàm băm phân bố đều (Simple Uniform Hashing Assumption) và load factor $\alpha = n/m$ được giữ bị chặn bởi ngưỡng nhỏ thông qua rehashing; **Worst-case Time $O(n)$** nếu xảy ra đụng độ dồn vào một bucket.
 - Space Complexity: $O(n)$ theo số khóa duy nhất lưu trong bảng.
 
 ## 8. Trường hợp biên (Edge Cases)
 - Dữ liệu chứa nhiều khóa trùng lặp (cần xác định rõ lưu giá trị đầu tiên, giá trị cuối cùng hay danh sách chỉ số).
-- Trong C++, `std::unordered_map` với hàm băm mặc định có thể bị suy biến $O(n^2)$ trên input đối kháng (anti-hash tests) nếu không dùng custom hash hoặc `reserve()`.
+- Trong C++, `std::unordered_map` với hàm băm mặc định có thể bị suy biến $O(n^2)$ trên input đối kháng (anti-hash tests). Lưu ý: `reserve()` chỉ cấp phát trước số bucket để giảm chi phí rehashing, **không** bảo đảm chống collision; ngay cả custom hash cũng **không** bảo đảm worst-case $O(1)$ tuyệt đối về mặt lý thuyết (dù randomized hash giúp giảm rủi ro anti-hash trong thực tế).
 
 ## 9. Lỗi thường gặp (Common Mistakes)
 - Tự chèn phần tử hiện tại vào bảng trước khi kiểm tra điều kiện cần tìm, dẫn đến ghép nhầm phần tử với chính nó.

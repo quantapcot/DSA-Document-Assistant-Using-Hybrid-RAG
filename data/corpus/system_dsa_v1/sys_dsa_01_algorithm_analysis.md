@@ -2,7 +2,7 @@
 
 - **Document ID:** `sys_dsa_01`
 - **Topic ID:** `algorithm-analysis`
-- **Version:** `1.0.0-draft`
+- **Version:** `1.1.0-draft`
 - **Review Status:** `DRAFT — PENDING ACADEMIC AND RIGHTS REVIEW`
 
 ## 1. Mục tiêu học tập (Learning Objectives)
@@ -20,7 +20,7 @@
 ## 3. Nguyên lý phân tích (Algorithm Principles)
 - Đếm số thao tác cơ bản theo biến kích thước đầu vào ($n$, $m$, $V$, $E$, $k$, ...).
 - Vòng lặp tuần tự: cộng độ phức tạp và lấy bậc trội. Vòng lặp lồng nhau độc lập: nhân số lần lặp.
-- Đệ quy chia để trị dạng $T(n) = a T(n/b) + f(n)$ có thể ước lượng bằng Master Theorem khi $a \ge 1, b > 1$.
+- Đệ quy chia để trị dạng $T(n) = a T(n/b) + f(n)$ có thể ước lượng bằng **Master Theorem** khi $a \ge 1, b > 1$, $f(n)$ dương tiệm cận và thuộc một trong 3 trường hợp so sánh $f(n)$ với $n^{\log_b a}$ (trong đó Trường hợp 3: $f(n) \in \Omega(n^{\log_b a + \varepsilon})$ với $\varepsilon > 0$ **bắt buộc thêm điều kiện chính quy — regularity condition:** tồn tại $c < 1$ và $n_0$ sao cho $a f(n/b) \le c f(n)$ với mọi $n \ge n_0$). Nếu rơi vào khe hở giữa các trường hợp, cần dùng phương pháp cây đệ quy hoặc Akra–Bazzi.
 
 ## 4. Điều kiện áp dụng (Applicability Conditions)
 - Phải xác định rõ **biến đầu vào** (không ép mọi bài toán chỉ theo một biến $n$; ví dụ đồ thị phụ thuộc $V$ và $E$, chuỗi phụ thuộc độ dài $n$ và bảng chữ cái $|\Sigma|$).
@@ -28,7 +28,7 @@
 
 ## 5. Bất biến & Quy tắc đánh giá (Invariants)
 - Hằng số nhân (constant factor) và các hạng tử bậc thấp bị bỏ qua trong ký hiệu tiệm cận, nhưng vẫn ảnh hưởng đáng kể đến thời gian chạy thực tế khi $n$ vừa phải.
-- Bộ nhớ ngăn xếp đệ quy luôn tỷ lệ với độ sâu đệ quy tối đa $O(d)$.
+- Bộ nhớ ngăn xếp đệ quy tỷ lệ với độ sâu đệ quy tối đa $O(d)$ **với giả định mỗi stack frame chỉ dùng $O(1)$ bộ nhớ phụ** (nếu mỗi lời gọi cấp phát mảng/chuỗi kích thước $O(k)$, tổng bộ nhớ ngăn xếp có thể lên tới $O(d \cdot k)$).
 
 ## 6. Mã giả minh họa (Original Pseudocode / Example)
 ```text

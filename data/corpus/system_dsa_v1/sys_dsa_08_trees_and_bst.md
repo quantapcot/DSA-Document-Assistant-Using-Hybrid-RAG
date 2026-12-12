@@ -2,7 +2,7 @@
 
 - **Document ID:** `sys_dsa_08`
 - **Topic ID:** `trees-bst`
-- **Version:** `1.0.0-draft`
+- **Version:** `1.1.0-draft`
 - **Review Status:** `DRAFT — PENDING ACADEMIC AND RIGHTS REVIEW`
 
 ## 1. Mục tiêu học tập (Learning Objectives)
@@ -15,20 +15,21 @@
 - **Inorder Traversal (Duyệt trung thứ tự):** Duyệt theo thứ tự `Left -> Root -> Right`.
 - **Preorder / Postorder:** `Root -> Left -> Right` / `Left -> Right -> Root`.
 - **Binary Search Tree (BST):** Với mọi nút $u$, toàn bộ khóa trong cây con trái nhỏ hơn $u.\text{val}$ và toàn bộ khóa trong cây con phải lớn hơn $u.\text{val}$ (giả sử khóa phân biệt).
-- **AVL Tree:** BST tự cân bằng sao cho tại **mọi nút** $u$, hệ số cân bằng $\text{BF}(u) = \text{height}(\text{left}(u)) - \text{height}(\text{right}(u)) \in \{-1, 0, +1\}$.
+- **AVL Tree:** BST tự cân bằng sao cho tại **mọi nút** $u$, hệ số cân bằng $\text{BF}(u) = \text{height}(\text{left}(u)) - \text{height}(\text{right}(u)) \in \{-1, 0, +1\}$. **Quy ước chiều cao cây:** cây rỗng (`null`) có chiều cao `-1` và nút lá đơn lẻ có chiều cao `0` (nếu quy ước nút lá có chiều cao `1` và cây rỗng `0`, phải áp dụng nhất quán cho cả hai nhánh).
 
 ## 3. Nguyên lý thuật toán (Algorithm Principles)
 - **Duyệt Inorder trên BST** luôn cho ra dãy khóa theo thứ tự tăng dần.
 - **Duyệt Inorder khử đệ quy bằng Stack:** Đi liên tục sang nhánh trái và đẩy các nút vào Stack; khi gặp `null`, lấy nút trên đỉnh Stack ra xử lý rồi chuyển sang nhánh con phải của nút đó.
-- **Tái cân bằng cây AVL:** Khi chèn hoặc xóa làm $|\text{BF}(u)| = 2$, thực hiện đúng một trong 4 trường hợp xoay cục bộ $O(1)$:
+- **Tái cân bằng cây AVL:** Khi chèn hoặc xóa làm $|\text{BF}(u)| = 2$, thực hiện phép xoay **cục bộ** (local rotation) trong **$O(1)$** (chỉ đổi liên kết 1–2 nút và cập nhật chiều cao tại chỗ) theo đúng một trong 4 trường hợp:
   - **LL (Left-Left):** Xoay phải đơn (Right Rotation) tại $u$.
   - **RR (Right-Right):** Xoay trái đơn (Left Rotation) tại $u$.
   - **LR (Left-Right):** Xoay trái tại con trái rồi xoay phải tại $u$.
   - **RL (Right-Left):** Xoay phải tại con phải rồi xoay trái tại $u$.
-  - Lưu ý học thuật quan trọng: Chiều cao cây AVL $n$ nút bị chặn chặt bởi $h < 1.44 \log_2(n + 2) - 0.328 = O(\log n)$, vì vậy tìm kiếm, chèn và xóa đều đạt $O(\log n)$ trong trường hợp xấu nhất.
+  - **Phân biệt cục bộ vs toàn quá trình:** Mỗi phép xoay cục bộ tốn $O(1)$, nhưng **toàn bộ quá trình tái cân bằng** đi ngược từ nút vừa sửa lên gốc (đặc biệt khi xóa nút có thể cần nhiều phép xoay trên đường đi) tốn **$O(\log n)$**.
+  - **Chiều cao cây AVL:** Số nút tối thiểu của cây AVL chiều cao $h$ (quy ước lá = 0, rỗng = -1) thỏa hệ thức Fibonacci $N(h) = F_{h+3} - 1$, suy ra $h = \Theta(\log n)$ (xấp xỉ $\approx 1.44 \log_2 n$ về mặt tiệm cận; tránh dùng hằng số làm tròn như một bất đẳng thức chính xác tuyệt đối). Nhờ đó tìm kiếm, chèn và xóa đều đạt $O(\log n)$ worst-case.
 
 ## 4. Điều kiện áp dụng (Applicability Conditions)
-- Dùng BST cân bằng (AVL, Red-Black Tree như `std::set`/`std::map`) khi cần đồng thời chèn/xóa động và truy vấn theo thứ tự (min, max, predecessor, successor, range query) trong $O(\log n)$.
+- Dùng BST cân bằng (AVL, Red-Black Tree như `std::set`/`std::map`) khi cần đồng thời chèn/xóa động và truy vấn theo thứ tự (min, max, predecessor, successor trong $O(\log n)$; **range reporting** trả về $k$ phần tử trong đoạn tốn **$O(\log n + k)$**).
 
 ## 5. Bất biến (Invariants)
 - **BST Global Invariant:** Không chỉ kiểm tra `left.val < node.val < right.val` cục bộ, mà mọi nút trong toàn bộ cây con trái đều phải nhỏ hơn `node.val` và mọi nút trong toàn bộ cây con phải đều phải lớn hơn `node.val`.
@@ -54,7 +55,7 @@ return levels
 
 ## 7. Độ phức tạp Thời gian & Không gian (Time & Space Complexity)
 - Duyệt cây (Pre/In/Post/Level-order): Time $O(n)$; Auxiliary Space $O(h)$ (DFS) hoặc $O(w)$ với $w \le \lceil n/2 \rceil$ (BFS).
-- BST không cân bằng: Tìm kiếm/chèn/xóa trung bình $O(\log n)$, xấu nhất $O(n)$.
+- BST không cân bằng: Tìm kiếm/chèn/xóa trung bình $O(\log n)$ **dưới giả định thứ tự chèn ngẫu nhiên / phân bố khóa đều**, xấu nhất $O(n)$ khi chèn theo thứ tự tăng/giảm dần.
 - AVL Tree: Tìm kiếm/chèn/xóa xấu nhất $O(\log n)$, Space $O(n)$.
 
 ## 8. Trường hợp biên (Edge Cases)

@@ -2,7 +2,7 @@
 
 - **Document ID:** `sys_dsa_10`
 - **Topic ID:** `dynamic-programming`
-- **Version:** `1.0.0-draft`
+- **Version:** `1.1.0-draft`
 - **Review Status:** `DRAFT — PENDING ACADEMIC AND RIGHTS REVIEW`
 
 ## 1. Mục tiêu học tập (Learning Objectives)
@@ -20,11 +20,11 @@
 - **Bước 1 — Định nghĩa trạng thái:** Diễn đạt rõ ý nghĩa của `dp[i]` hoặc `dp[i][j]` (ví dụ: tổng lớn nhất kết thúc tại vị trí $i$, hoặc số lượng tối thiểu để đạt giá trị $x$).
 - **Bước 2 — Công thức chuyển trạng thái:** Biểu diễn trạng thái hiện tại thông qua các trạng thái nhỏ hơn đã xác định.
 - **Bước 3 — Khởi tạo & Giá trị sentinel:** Với bài toán tìm giá trị nhỏ nhất (min), khởi tạo trạng thái chưa đạt tới bằng giá trị vô cực $\infty$ lớn hơn mọi đáp án hợp lệ (tránh tràn số khi cộng thêm 1).
-- **Bước 4 — Tối ưu bộ nhớ:** Nếu `dp[i]` chỉ phụ thuộc `dp[i-1]` (như bài toán tổng đoạn con tối ưu kết thúc tại $i$), có thể rút gọn bảng $O(n)$ xuống vài biến $O(1)$.
+- **Bước 4 — Tối ưu bộ nhớ (Rolling Array / $O(1)$ state):** Chỉ áp dụng được khi (a) đồ thị phụ thuộc chỉ nhìn về một cửa sổ hữu hạn các trạng thái liền trước (ví dụ `dp[i-1]` hoặc hàng trước), **và** (b) không cần truy vết lại toàn bộ đường đi/bảng DP (hoặc có chiến lược tái dựng riêng như Hirschberg).
 
 ## 4. Điều kiện áp dụng (Applicability Conditions)
-- Đồ thị phụ thuộc giữa các trạng thái phải là **DAG (không có chu trình)**.
-- Khi chiến lược tham lam (Greedy) không đảm bảo tính tối ưu toàn cục (ví dụ chọn mệnh giá lớn nhất không luôn tối ưu cho tập mệnh giá bất kỳ), cần chuyển sang Quy hoạch động.
+- Đối với mô hình **DP quy hoạch động acyclic thông thường**, đồ thị phụ thuộc giữa các trạng thái phải là **DAG (không có chu trình)** để tồn tại thứ tự topo tính toán (nếu có chu trình, phải dùng phương pháp lặp thư giãn, shortest path, hoặc giải hệ phương trình).
+- Khi chiến lược tham lam (Greedy) thất bại, DP là một ứng viên mạnh **nếu** bài toán thỏa Optimal Substructure và Overlapping Subproblems — tuy nhiên Greedy thất bại **không** đồng nghĩa bắt buộc phải dùng DP (có thể bài toán thuộc lớp Backtracking, Branch & Bound, Luồng mạng/Đồ thị, Chia để trị hoặc Binary Search on Answer).
 
 ## 5. Bất biến (Invariants)
 - **Bottom-Up Invariant:** Tại thời điểm tính `dp[s]`, mọi trạng thái tiền đề $s'$ xuất hiện ở vế phải của công thức chuyển đã được tính chính xác và cố định.
@@ -44,7 +44,7 @@ return prev1
 ```
 
 ## 7. Độ phức tạp Thời gian & Không gian (Time & Space Complexity)
-- **Công thức chung:** Time = $(\text{Số trạng thái}) \times (\text{Chi phí trung bình mỗi chuyển trạng thái})$.
+- **Công thức chung:** Worst-case Time $\le (\text{Số trạng thái}) \times (\text{Worst-case chi phí mỗi chuyển trạng thái})$; cần phân biệt với **Average / Amortized transition cost** (nhiều bài toán như DP cây hoặc Knuth/CHT có tổng chi phí chuyển trạng thái trên toàn bảng thấp hơn tích worst-case).
 - **Space:** $O(\text{Số trạng thái})$ cho bảng đầy đủ; có thể tối ưu xuống $O(1)$ hoặc $O(W)$ khi chỉ phụ thuộc hàng/trạng thái liền trước.
 
 ## 8. Trường hợp biên (Edge Cases)
