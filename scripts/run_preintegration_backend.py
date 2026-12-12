@@ -10,8 +10,8 @@ from uuid import uuid4
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "backend"))
 
-# Ensure zero live Groq calls can ever occur
-os.environ.setdefault("GROQ_API_KEY", "")
+# C70: Unconditionally forbid live Groq calls even when local .env defines GROQ_API_KEY
+os.environ["GROQ_API_KEY"] = ""
 os.environ.setdefault("ENV", "test")
 
 from alembic import command
@@ -57,11 +57,20 @@ def _bootstrap_db(db_url: str) -> None:
 
 
 def _install_mocked_llm() -> None:
-    """Replace ONLY LLM generation functions with deterministic offline responses (0 live calls)."""
+    """Replace LLM generation functions and hard-block _call_groq (C70: 0 live calls even with .env key)."""
     import app.api.routes.chat as chat_route
     import app.api.routes.learning as learning_route
     import app.api.routes.quiz as quiz_route
     import app.api.routes.revision as revision_route
+    import app.core.config as cfg_mod
+    import app.generation.llm_client as llm_client
+
+    cfg_mod.settings.GROQ_API_KEY = ""
+
+    def _forbid_live_groq(*_args, **_kwargs):
+        raise RuntimeError("Live Groq provider calls are strictly blocked in pre-integration E2E runner.")
+
+    llm_client._call_groq = _forbid_live_groq
 
     def _mock_chat(query, evidence, intent=None, *, coverage=None, **_kwargs):
         cits = [

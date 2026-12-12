@@ -21,9 +21,15 @@
 - **Real PostgreSQL 16 Integration Suite (`tests/learning/test_state67_postgres.py` + Auth/Practice/Tutor PG):** `15/15 PASS (24.99s)`.
 - **Backend Offline Regression Suite:** `752/752 PASS`.
 
-## 3. Not Yet Covered (Deferred to Final State 6.9)
+## 3. Scope Reconciliation & Limitations (C70)
 
-- Coding Workspace Monaco Editor (State 6.4) & Code Execution/Judging (State 6.5).
-- Frontend Tutor Panel (State 6.6.5) & Judge-integrated Tutor (State 6.6.2B).
-- Coding Practice progress on Dashboard (State 6.7.6).
-- Live Groq LLM evaluation (Waves 1–4).
+To avoid overstating coverage, the pre-integration E2E smoke explicitly distinguishes what was real vs mocked vs pending:
+
+- **Real Components Exercised:** PostgreSQL 16 (`postgres:16-alpine`), Qdrant `v1.20.3`, FastAPI HTTP/Auth/CSRF/CORS/Learning/Quiz Grading/Roadmap/Dashboard routes, Vite React SPA, Microsoft Edge browser.
+- **Mocked / Skipped Components in E2E Runner:**
+  - LLM generation functions (`build_chat_response`, `generate_quiz`, `generate_roadmap`) were deterministically mocked; `llm_client._call_groq` and `settings.GROQ_API_KEY` are hard-blocked (`RuntimeError`) so **zero live Groq calls can occur even if local `.env` contains an API key**.
+  - E5/BGE model warmup (`_warmup_models`) was skipped in `scripts/run_preintegration_backend.py` for fast startup; real E5/BGE embedding & reranking parity was verified separately in State 6.8.1 (`6,366` chunks, `Q40 G4-04=0.7129`, `G4-05=77.5%`).
+- **Not Yet Covered (Deferred to Final State 6.9 Acceptance):**
+  - Full production `docker-compose.yml` multi-container build & restart acceptance.
+  - Real file upload/search/delete + full RAG retrieval inside the browser E2E script (covered separately by unit, PG16, Qdrant, and MSW suites).
+  - Coding Workspace Monaco Editor (State 6.4), Code Execution/Judging (State 6.5), Frontend Tutor Panel (State 6.6.5), Judge-integrated Tutor (State 6.6.2B), Coding Practice progress (State 6.7.6), and Live Groq LLM evaluation (Waves 1–4).
