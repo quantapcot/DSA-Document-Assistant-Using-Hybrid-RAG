@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field, PrivateAttr
 
 from app.core.config import settings
 from app.core.telemetry import study_metrics
+from app.document_processing.source_quality import assess_passages_source_quality
 from app.orchestration.study_evidence import normalized_text
 from app.schemas.contracts import QuizContent, QuizQuestion, QuizResponse
 
@@ -470,6 +471,21 @@ def generate_quiz(topic, evidences, *, num_questions=5, workspace_empty=False, c
             query=topic, answer=f"Chỉ tạo được 0/{num_questions} câu đạt kiểm tra. {reason}",
             confidence_score=0.0, generation_mode="abstained", requested_count=num_questions,
         )
+
+    sq = assess_passages_source_quality(evidences)
+    if sq.defective_chunk_ids:
+        evidences = list(sq.safe_passages)
+        if not evidences:
+            return QuizResponse(
+                query=topic,
+                answer=(
+                    f"Chỉ tạo được 0/{num_questions} câu đạt kiểm tra. Các đoạn tài liệu truy xuất được "
+                    "chứa lỗi học thuật nguồn đã xác nhận nên không được dùng để sinh câu hỏi khẳng định."
+                ),
+                confidence_score=0.0,
+                generation_mode="abstained",
+                requested_count=num_questions,
+            )
 
     selected, budget = [], 6500
     for item in evidences:

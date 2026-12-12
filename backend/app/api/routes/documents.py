@@ -7,9 +7,12 @@ Endpoints:
 """
 from __future__ import annotations
 
+import json
 import logging
 from collections import defaultdict
 from pathlib import Path
+from threading import Lock
+import time
 
 from fastapi import APIRouter, HTTPException, Query, Request
 
@@ -24,6 +27,66 @@ logger = logging.getLogger("app.api.routes.documents")
 
 router = APIRouter()
 UPLOAD_DIR = settings.upload_dir
+_ORPHAN_LOCK = Lock()
+
+
+def _orphan_registry_path(runtime_root: Path) -> Path:
+    return runtime_root.resolve() / "pending_cleanup.json"
+
+
+def _record_orphan_file(runtime_root: Path, file_path: Path) -> None:
+    """Record a physical file that could not be unlinked after Qdrant deletion for controlled recovery (C59)."""
+    reg = _orphan_registry_path(runtime_root)
+    with _ORPHAN_LOCK:
+        reg.parent.mkdir(parents=True, exist_ok=True)
+        existing: list[str] = []
+        if reg.exists():
+            try:
+                loaded = json.loads(reg.read_text(encoding="utf-8"))
+                if isinstance(loaded, list):
+                    existing = [str(p) for p in loaded if isinstance(p, str)]
+            except (OSError, ValueError):
+                existing = []
+        target = str(file_path.resolve())
+        if target not in existing:
+            existing.append(target)
+        reg.write_text(json.dumps(existing, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def retry_orphan_cleanup(runtime_root: Path, allowed_root: Path) -> dict[str, list[str]]:
+    """Retry removing previously recorded orphan upload files strictly contained under `allowed_root` (C59)."""
+    reg = _orphan_registry_path(runtime_root)
+    resolved_allowed = allowed_root.resolve()
+    removed: list[str] = []
+    remaining: list[str] = []
+    with _ORPHAN_LOCK:
+        if not reg.exists():
+            return {"removed": [], "remaining": []}
+        try:
+            entries = json.loads(reg.read_text(encoding="utf-8"))
+            if not isinstance(entries, list):
+                entries = []
+        except (OSError, ValueError):
+            entries = []
+        for raw in entries:
+            if not isinstance(raw, str):
+                continue
+            cand = Path(raw)
+            try:
+                resolved = cand.resolve()
+                if not resolved.is_relative_to(resolved_allowed):
+                    continue
+                resolved.unlink()
+                removed.append(resolved.name)
+            except FileNotFoundError:
+                removed.append(cand.name)
+            except OSError:
+                remaining.append(raw)
+        if remaining:
+            reg.write_text(json.dumps(remaining, ensure_ascii=False, indent=2), encoding="utf-8")
+        else:
+            reg.unlink(missing_ok=True)
+    return {"removed": removed, "remaining": [Path(p).name for p in remaining]}
 
 
 # ---------------------------------------------------------------------------
@@ -172,19 +235,32 @@ def delete_document(
         invalidate_concept_cache(workspace_id, corpus_id)
         remove_debug_document(runtime_root, workspace_id, document_id)
         deleted_files = []
+        pending_cleanup = []
         if path is not None:
-            try:
-                path.unlink()
-                deleted_files.append(path.name)
-            except FileNotFoundError:
-                pass
-            except OSError as exc:
-                logger.exception("Could not remove upload %s", path.name)
-                raise HTTPException(status_code=500, detail="Index deleted but file cleanup failed.") from exc
+            for attempt in range(2):
+                try:
+                    path.unlink()
+                    deleted_files.append(path.name)
+                    break
+                except FileNotFoundError:
+                    break
+                except OSError:
+                    if attempt == 0:
+                        time.sleep(0.02)
+                    else:
+                        logger.warning("Could not remove upload %s; queued for controlled orphan cleanup", path.name)
+                        _record_orphan_file(runtime_root, path)
+                        pending_cleanup.append(path.name)
+        retry_orphan_cleanup(runtime_root, root)
     filename = payload.get("filename", "")
     return {
-        "status": "deleted", "document_id": document_id, "filename": filename,
-        "workspace_id": workspace_id, "corpus_id": corpus_id,
-        "deleted_chunks": deleted_chunks, "deleted_physical_files": deleted_files,
+        "status": "deleted_with_pending_file_cleanup" if pending_cleanup else "deleted",
+        "document_id": document_id,
+        "filename": filename,
+        "workspace_id": workspace_id,
+        "corpus_id": corpus_id,
+        "deleted_chunks": deleted_chunks,
+        "deleted_physical_files": deleted_files,
+        "pending_file_cleanup": pending_cleanup,
         "message": f"Deleted '{filename}'.",
     }

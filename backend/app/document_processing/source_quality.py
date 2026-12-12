@@ -51,6 +51,19 @@ class SourceQualityAssessment:
     advisory_notice: str = ADVISORY_LIMITATION_NOTE
 
 
+# Negation / meta-pedagogical refutation guard (C58): do NOT flag passages that quote a wrong
+# statement in order to explain why it is false (e.g. "Unlike a Stack, a FIFO Queue is NOT LIFO"
+# or "Sai lầm phổ biến: Dijkstra hoạt động đúng với cạnh trọng số âm").
+_NEGATION_OR_CORRECTION_RE = re.compile(
+    r"\b(?:not|never|no\s+longer|false|incorrect|wrong|invalid|misconception|myth|fallacy|"
+    r"unlike|contrary\s+to|instead\s+of|cannot|can't|does\s+not|doesn't|fails?\s+(?:on|with|for)|"
+    r"do\s+not\s+confuse|common\s+mistake|"
+    r"không\s+phải|không\s+đúng|không\s+thể|không\s+hoạt\s+động|sai\s+lầm|hiểu\s+lầm|"
+    r"nhầm\s+lẫn|tránh\s+nhầm|trái\s+với|khác\s+với|ngược\s+lại|sai\s+khi)\b",
+    re.IGNORECASE,
+)
+_SENTENCE_SPLIT_SQ = re.compile(r"(?<=[.!?])\s+|\n+")
+
 # Confirmed academic source-defect patterns (never mutates original text)
 _QUEUE_LIFO_CONFLATION_RE = re.compile(
     r"\b(?:fifo\s+queue|hàng đợi\s+fifo|standard\s+queue|hàng đợi\s+thông thường)\b[^.!?\n]{0,90}"
@@ -67,8 +80,20 @@ _DIJKSTRA_NEGATIVE_CLAIM_RE = re.compile(
     re.IGNORECASE,
 )
 
-# Optional registry of known defective passage hashes (SHA-256 of normalized text)
+# Optional registry of verified defective passage hashes (SHA-256 of normalized text).
+# Populated ONLY from independently verified adjudications; never fabricated.
 KNOWN_DEFECTIVE_PASSAGE_HASHES: dict[str, tuple[str, str]] = {}
+
+
+def _matches_affirmative_defect(text: str, pattern: re.Pattern[str]) -> bool:
+    """Match pattern only in sentences that affirmatively assert the defective claim (C58)."""
+    for sent in _SENTENCE_SPLIT_SQ.split(text):
+        sent = sent.strip()
+        if not sent:
+            continue
+        if pattern.search(sent) and not _NEGATION_OR_CORRECTION_RE.search(sent):
+            return True
+    return False
 
 
 def passage_fingerprint(text: str) -> str:
@@ -109,7 +134,7 @@ def inspect_passage_source_quality(
             )
         )
 
-    if _QUEUE_LIFO_CONFLATION_RE.search(text):
+    if _matches_affirmative_defect(text, _QUEUE_LIFO_CONFLATION_RE):
         warnings.append(
             SourceDefectWarning(
                 defect_id="SRC_DEFECT_RM03_T21_QUEUE_CONFLATION",
@@ -126,7 +151,7 @@ def inspect_passage_source_quality(
             )
         )
 
-    if _DIJKSTRA_NEGATIVE_CLAIM_RE.search(text):
+    if _matches_affirmative_defect(text, _DIJKSTRA_NEGATIVE_CLAIM_RE):
         warnings.append(
             SourceDefectWarning(
                 defect_id="SRC_DEFECT_DIJKSTRA_NEGATIVE_WEIGHT",
@@ -151,7 +176,7 @@ def assess_passages_source_quality(
     *,
     known_hashes: Mapping[str, tuple[str, str]] | None = None,
 ) -> SourceQualityAssessment:
-    """Assess passages without mutating source text; exclude confirmed defective passages from safe_passages."""
+    """Assess passages without mutating source text; exclude ONLY confirmed_defect passages from safe_passages (C57/C58)."""
     all_warnings: list[SourceDefectWarning] = []
     defective_ids: set[str] = set()
     safe: list[Mapping[str, Any]] = []
@@ -160,6 +185,7 @@ def assess_passages_source_quality(
         w_list = inspect_passage_source_quality(p, known_hashes=known_hashes)
         if w_list:
             all_warnings.extend(w_list)
+        if any(w.severity == "confirmed_defect" for w in w_list):
             cid = str(p.get("chunk_id") or f"idx:{idx}")
             defective_ids.add(cid)
         else:

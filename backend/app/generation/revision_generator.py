@@ -8,6 +8,7 @@ from time import monotonic
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.telemetry import study_metrics
+from app.document_processing.source_quality import assess_passages_source_quality
 from app.orchestration.study_evidence import normalized_text
 from app.schemas.contracts import RoadmapContent, RoadmapItem, RoadmapResponse
 
@@ -162,6 +163,21 @@ def generate_roadmap(topic, evidence, *, has_documents=False):
     if not evidence:
         answer = no_match if has_documents else EMPTY_WORKSPACE_RESPONSE
         return RoadmapResponse(query=topic, answer=answer, confidence_score=0.0, generation_mode="abstained")
+    sq = assess_passages_source_quality(evidence)
+    source_conflict_filtered = bool(sq.defective_chunk_ids)
+    if source_conflict_filtered:
+        evidence = list(sq.safe_passages)
+        if not evidence:
+            return RoadmapResponse(
+                query=topic,
+                answer=(
+                    f"Không thể lập lộ trình khẳng định cho chủ đề “{topic}” vì các đoạn tài liệu "
+                    "phù hợp chứa lỗi học thuật nguồn đã xác nhận."
+                ),
+                confidence_score=0.0,
+                generation_mode="abstained",
+                warnings=["Phát hiện lỗi học thuật trong tài liệu nguồn; không sử dụng để sinh lộ trình khẳng định."],
+            )
     started = monotonic()
     catalog, passages = build_curriculum(evidence, topic)
     if not catalog:
@@ -229,6 +245,8 @@ def generate_roadmap(topic, evidence, *, has_documents=False):
         return RoadmapResponse(query=topic, answer=ERROR_MESSAGES[code], confidence_score=0.0,
                                generation_mode="unavailable", generation_error=code, uncovered_topics=dedup_skipped)
     warnings = []
+    if source_conflict_filtered:
+        warnings.append("Một số đoạn tài liệu nguồn chứa lỗi học thuật đã biết đã bị loại khỏi lộ trình.")
     if missing_goal_subtopics:
         warnings.append(
             f"Thiếu bằng chứng xác minh cho một số chủ đề cốt lõi trong mục tiêu: {', '.join(missing_goal_subtopics)}."
