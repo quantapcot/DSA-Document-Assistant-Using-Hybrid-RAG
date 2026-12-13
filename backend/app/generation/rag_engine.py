@@ -1,6 +1,7 @@
 """Grounded chat generation and common study-response helpers."""
 from functools import lru_cache
 import json
+import re
 from itertools import product
 from statistics import mean
 
@@ -78,10 +79,100 @@ _CHAT_REFUSALS = {
 }
 
 
-def _coverage_note(coverage):
+_BOILERPLATE_LINE_RE = re.compile(
+    r"(?:lOMoARcPSD\|\d+|TRƯỜNG ĐẠI HỌC CÔNG NGHỆ THÔNG TIN|BAN HỌC TẬP CÔNG NGHỆ PHẦN MỀM|"
+    r"Scan to open on Studeersnel|Downloaded by|Massachusetts Institute of Technology|"
+    r"Introduction to Algorithms:\s*6\.006|Instructors:\s*Erik Demaine)",
+    re.IGNORECASE,
+)
+_GARBLED_MATH_LINE_RE = re.compile(r"^(?:[nXi0-9\s−\-+=√⇥/!().,]{1,18}|⇥\(.*?\))$")
+
+
+def _clean_extractive_passage(raw_text: str, query: str) -> str:
+    """Clean raw PDF/slide chunk for structured extractive fallback without fabricating content."""
+    text = raw_text.replace("ﬁ", "fi").replace("ﬂ", "fl").replace("\u00ad", "")
+    # Drop unbalanced fenced code blocks or trailing incomplete code definitions
+    if text.count("```") % 2 == 1:
+        text = text.rsplit("```", 1)[0]
+    lines = []
+    seen_norm: set[str] = set()
+    for raw_line in text.splitlines():
+        line = re.sub(r"\s+", " ", raw_line).strip()
+        if not line:
+            continue
+        if _BOILERPLATE_LINE_RE.search(line):
+            continue
+        if _GARBLED_MATH_LINE_RE.match(line):
+            continue
+        # Skip trailing incomplete Python/C++ function header with no body
+        if re.match(r"^(?:def|class|void|int)\s+\w+\([^)]*\)\s*:?\s*$", line):
+            continue
+        norm = line.lower()
+        if norm in seen_norm:
+            continue
+        seen_norm.add(norm)
+        lines.append(line)
+
+    # Drop leading mid-word truncated line (starts with lowercase letter, not bullet/math/symbol)
+    while lines and lines[0][0].islower() and not lines[0].startswith(("e.g.", "i.e.", "def ", "for ", "if ", "while ")):
+        if len(lines) == 1:
+            break
+        lines.pop(0)
+
+    if not lines:
+        return ""
+
+    # Score lines by query relevance when passage is long so relevant statements lead
+    q_tokens = {t for t in re.findall(r"[a-zA-Z0-9_À-ỹ]{3,}", query.lower())}
+    if len(lines) > 6 and q_tokens:
+        scored = [
+            (sum(1 for t in q_tokens if t in ln.lower()), idx, ln)
+            for idx, ln in enumerate(lines)
+        ]
+        # Keep top relevant lines in original document order
+        top_idxs = {idx for _, idx, _ in sorted(scored, key=lambda x: (-x[0], x[1]))[:6]}
+        lines = [ln for idx, ln in enumerate(lines) if idx in top_idxs]
+
+    cleaned = " ".join(lines).strip()
+    # Guard against unusable tiny/garbled remnants
+    alnum_chars = sum(1 for ch in cleaned if ch.isalnum())
+    if alnum_chars < 15:
+        return ""
+    return cleaned
+
+
+def _build_structured_extractive_fallback(query: str, evidence: list[dict], labels: list[int]) -> tuple[str, list[int]]:
+    """Synthesize a clean, cited extractive response preserving **[label]** contract, or empty if insufficient."""
+    blocks: list[str] = []
+    used_labels: list[int] = []
+    seen_snippets: set[str] = set()
+    for label in labels:
+        if not (1 <= label <= len(evidence)):
+            continue
+        cleaned = _clean_extractive_passage(str(evidence[label - 1].get("text") or ""), query)
+        if not cleaned:
+            continue
+        norm_key = cleaned[:120].lower()
+        if norm_key in seen_snippets:
+            continue
+        seen_snippets.add(norm_key)
+        blocks.append(f"**[{label}]** {cleaned}")
+        used_labels.append(label)
+    if not blocks:
+        return "", []
+    return "\n\n".join(blocks), used_labels
+
+
+def _coverage_note(coverage, answer: str = ""):
     notes = []
+    ans_lower = (answer or "").lower()
     if coverage.missing:
-        notes.append("Chưa tìm được đủ bằng chứng trong lượt truy xuất này cho " + ", ".join(coverage.missing) + ".")
+        truly_missing = [
+            m for m in coverage.missing
+            if not (ans_lower and m.lower() in ans_lower)
+        ]
+        if truly_missing:
+            notes.append("Chưa tìm được đủ bằng chứng trong lượt truy xuất này cho " + ", ".join(truly_missing) + ".")
     if coverage.unsearched:
         notes.append("Đã đạt giới hạn truy xuất của lượt này. Các mục chưa được tìm gồm "
                      + ", ".join(coverage.unsearched) + ".")
@@ -198,13 +289,23 @@ def build_chat_response(query, evidences, intent="qa", *, method_used="hybrid_re
     if not answer or not labels or model_abstained or not citations_cover_targets or invalid_citations:
         if invalid_citations and error_code is None:
             error_code = "invalid_output"
+        candidate_labels = extractive_labels or list(range(1, min(3, len(evidence)) + 1))
+        fallback_answer, used_labels = _build_structured_extractive_fallback(query, evidence, candidate_labels)
+        if not fallback_answer:
+            return RAGResponse(
+                query=query,
+                answer=ABSTENTION_RESPONSE,
+                confidence_score=0.0,
+                generation_mode="abstained",
+                generation_error=error_code,
+            )
         mode = "extractive"
-        labels = extractive_labels or list(range(1, min(3, len(evidence)) + 1))
-        answer = "\n\n".join(
-            f"**[{label}]** {evidence[label - 1]['text'].strip()}" for label in labels
-        )
+        labels = used_labels
+        answer = fallback_answer
     if partial:
-        answer += "\n\n" + _coverage_note(coverage)
+        note = _coverage_note(coverage, answer=answer)
+        if note:
+            answer += "\n\n" + note
     if source_conflict_note:
         answer += "\n\n" + source_conflict_note
     return RAGResponse(**grounded_fields(query, answer, evidence, method_used, mode, labels),

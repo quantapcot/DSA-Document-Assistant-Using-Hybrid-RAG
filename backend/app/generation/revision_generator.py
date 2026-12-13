@@ -21,6 +21,7 @@ from .study_planner import (
     build_curriculum,
     curriculum_dependencies,
     explicit_goal_subtopics,
+    filter_meaningful_uncovered_topics,
     order_topics,
     roadmap_batches,
 )
@@ -238,14 +239,11 @@ def generate_roadmap(topic, evidence, *, has_documents=False):
         completed.add(entry.id)
 
     covered_keys = {_canonical_topic_key(item.title) for item in items}
-    dedup_skipped: list[str] = []
-    seen_skipped_keys: set[str] = set()
-    for title in skipped:
-        k = _canonical_topic_key(title)
-        if k in covered_keys or k in seen_skipped_keys:
-            continue
-        seen_skipped_keys.add(k)
-        dedup_skipped.append(title)
+    dedup_skipped: list[str] = [
+        t for t in filter_meaningful_uncovered_topics(skipped)
+        if _canonical_topic_key(t) not in covered_keys
+    ]
+    seen_skipped_keys: set[str] = {_canonical_topic_key(t) for t in dedup_skipped}
 
     missing_goal_subtopics: list[str] = []
     for req in explicit_goal_subtopics(topic):

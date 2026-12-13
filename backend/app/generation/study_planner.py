@@ -9,17 +9,23 @@ from app.orchestration.study_evidence import TOPIC_PATTERNS, normalized_text, ro
 
 _CONCEPTS = {
     "Binary Search Tree": r"binary search trees?|bst|cây (?:nhị phân tìm kiếm|tìm kiếm nhị phân)",
-    "AVL Tree": r"avl(?: trees?)?|cây avl",
+    "AVL Tree": r"avl(?: trees?)?|cây(?: cân đối| cân bằng)? avl",
+    "B-Tree": r"cây b tree|cây 2 3|\bb tree\b",
+    "Balanced Tree": r"balanced (?:binary search )?trees?|red[ -]?black trees?|cây cân bằng|cây đỏ[ -]?đen",
     "Binary Tree": r"binary trees?|cây nhị phân",
-    "Tree Traversal": r"tree traversals?|(?:pre|in|post)\s?order traversals?|duyệt cây",
+    "Tree Traversal": r"tree traversals?|(?:pre|in|post)\s?order traversals?|duyệt cây|phép duyệt cây",
     "Tree Fundamentals": r"trees? fundamentals|(?:tree|trees|cây|cấu trúc cây)",
-    "Heap": r"heaps?|min heap|max heap|cấu trúc đống",
+    "Heap": r"heaps?|min heap|max heap|cấu trúc đống|thao tác heapify|\bđống\b",
     "Priority Queue": r"priority queues?|hàng đợi ưu tiên",
+    "Graph Representations": r"graph representations?|biểu diễn đồ thị|adjacency (?:list|matrix)|danh sách kề|ma trận kề|danh sách cạnh",
+    "Directed Graph": r"directed graphs?|digraphs?|đồ thị có hướng",
+    "Undirected Graph": r"undirected graphs?|đồ thị vô hướng",
+    "Strongly Connected Component": r"strongly connected components?|\bscc\b|thành phần liên thông mạnh",
     "Shortest Path": r"shortest paths?|đường đi ngắn nhất",
     "Bellman Ford": r"bellman[ -]?ford(?: algorithm)?",
     "Floyd Warshall": r"floyd[ -]?warshall(?: algorithm)?",
     "Topological Sort": r"topological sort(?:ing)?|sắp xếp tô ?pô",
-    "Minimum Spanning Tree": r"minimum spanning trees?|\bmst\b|cây khung nhỏ nhất",
+    "Minimum Spanning Tree": r"minimum spanning trees?|\bmst\b|cây khung nhỏ nhất|cây khung cực tiểu",
     "Kruskal": r"\bkruskal(?:'?s)?(?: algorithm)?",
     "Prim": r"\bprim(?:'?s)?(?: algorithm)?",
     "Fibonacci Heap": r"fibonacci heaps?|đống fibonacci",
@@ -40,43 +46,66 @@ FOUNDATIONS = {
     "Binary Tree": ("Tree Fundamentals",),
     "Tree Traversal": ("Binary Tree", "Tree Fundamentals"),
     "Binary Search Tree": ("Binary Tree", "Tree Fundamentals"),
-    "AVL Tree": ("Binary Search Tree", "Binary Tree"),
+    "Balanced Tree": ("Binary Search Tree", "Binary Tree"),
+    "AVL Tree": ("Binary Search Tree", "Balanced Tree", "Binary Tree"),
+    "B-Tree": ("Binary Search Tree", "Balanced Tree", "Tree Fundamentals"),
     "Heap": ("Binary Tree", "Tree Fundamentals"),
     "Priority Queue": ("Heap",),
     "Fibonacci Heap": ("Heap", "Priority Queue"),
-    "BFS": ("Đồ thị", "Hàng đợi"),
-    "DFS": ("Đồ thị", "Ngăn xếp", "Đệ quy"),
-    "Shortest Path": ("Đồ thị", "BFS"),
-    "Dijkstra": ("Đồ thị", "BFS", "Priority Queue", "Heap"),
-    "Bellman Ford": ("Đồ thị", "Shortest Path"),
-    "Floyd Warshall": ("Đồ thị", "Shortest Path", "Quy hoạch động"),
-    "Topological Sort": ("Đồ thị", "DFS", "BFS"),
-    "Minimum Spanning Tree": ("Đồ thị",),
+    "Graph Representations": ("Đồ thị",),
+    "Directed Graph": ("Đồ thị",),
+    "Undirected Graph": ("Đồ thị",),
+    "BFS": ("Graph Representations", "Đồ thị", "Hàng đợi"),
+    "DFS": ("Graph Representations", "Đồ thị", "Ngăn xếp", "Đệ quy"),
+    "Strongly Connected Component": ("Directed Graph", "DFS", "Đồ thị"),
+    "Shortest Path": ("Graph Representations", "Đồ thị", "BFS"),
+    "Dijkstra": ("Graph Representations", "Đồ thị", "Shortest Path", "BFS", "Priority Queue", "Heap"),
+    "Bellman Ford": ("Graph Representations", "Đồ thị", "Shortest Path"),
+    "Floyd Warshall": ("Graph Representations", "Đồ thị", "Shortest Path", "Quy hoạch động"),
+    "Topological Sort": ("Directed Graph", "DFS", "Đồ thị", "BFS"),
+    "Minimum Spanning Tree": ("Graph Representations", "Undirected Graph", "Đồ thị"),
     "Kruskal": ("Đồ thị", "Minimum Spanning Tree"),
     "Prim": ("Đồ thị", "Minimum Spanning Tree", "Heap"),
     "Merge sort": ("Mảng", "Đệ quy"),
     "Quick sort": ("Mảng", "Đệ quy"),
     "Heap Sort": ("Mảng", "Heap"),
+    "Counting Sort": ("Mảng",),
+    "Radix Sort": ("Counting Sort", "Mảng"),
     "Tìm kiếm nhị phân": ("Mảng",),
     "Quy hoạch động": ("Đệ quy",),
+}
+
+# Explicit pedagogical anti-dependencies (never allow child to depend on these unrelated siblings)
+_FORBIDDEN_PREREQS: dict[str, frozenset[str]] = {
+    "Heap": frozenset({"Binary Search Tree", "AVL Tree", "B-Tree"}),
+    "Binary Search Tree": frozenset({"Heap", "Priority Queue"}),
 }
 
 _PEDAGOGICAL_TIER: dict[str, int] = {
     "Mảng": 0, "Danh sách liên kết": 0, "Ngăn xếp": 0, "Hàng đợi": 0,
     "Đệ quy": 0, "Độ phức tạp": 0, "Tree Fundamentals": 0, "Đồ thị": 0,
+    "Directed Graph": 0, "Undirected Graph": 0, "Graph Representations": 1,
     "Binary Tree": 1, "Tree Traversal": 1, "Tìm kiếm nhị phân": 1, "Bảng băm": 1,
     "BFS": 1, "DFS": 1, "Insertion Sort": 1, "Selection Sort": 1, "Bubble Sort": 1,
-    "Binary Search Tree": 2, "Heap": 2, "Priority Queue": 2, "Merge sort": 2,
+    "Binary Search Tree": 2, "Balanced Tree": 2, "Heap": 2, "Priority Queue": 2, "Merge sort": 2,
     "Quick sort": 2, "Heap Sort": 2, "Counting Sort": 2, "Radix Sort": 2,
     "Shortest Path": 2, "Topological Sort": 2, "Minimum Spanning Tree": 2,
-    "AVL Tree": 3, "Dijkstra": 3, "Bellman Ford": 3, "Floyd Warshall": 3,
+    "Strongly Connected Component": 2,
+    "AVL Tree": 3, "B-Tree": 3, "Dijkstra": 3, "Bellman Ford": 3, "Floyd Warshall": 3,
     "Kruskal": 3, "Prim": 3, "Quy hoạch động": 3, "Fibonacci Heap": 4,
 }
 
 _FAMILY_CORE_SUBTOPICS: dict[str, tuple[str, ...]] = {
-    "Tree Fundamentals": ("Tree Fundamentals", "Binary Tree", "Tree Traversal", "Binary Search Tree", "AVL Tree", "Heap"),
-    "Đồ thị": ("Đồ thị", "BFS", "DFS", "Shortest Path", "Dijkstra", "Bellman Ford", "Topological Sort"),
-    "Sorting": ("Insertion Sort", "Merge sort", "Quick sort", "Heap Sort"),
+    "Tree Fundamentals": (
+        "Tree Fundamentals", "Binary Tree", "Tree Traversal",
+        "Binary Search Tree", "Balanced Tree", "AVL Tree", "B-Tree", "Heap",
+    ),
+    "Đồ thị": (
+        "Đồ thị", "Graph Representations", "Directed Graph", "Undirected Graph",
+        "BFS", "DFS", "Shortest Path", "Dijkstra", "Bellman Ford",
+        "Minimum Spanning Tree", "Strongly Connected Component", "Topological Sort",
+    ),
+    "Sorting": ("Insertion Sort", "Merge sort", "Quick sort", "Heap Sort", "Counting Sort", "Radix Sort"),
 }
 _DEPENDENCY = re.compile(
     r"\b(?:prerequisites?|requires?|builds on|extends|(?:is|are) (?:a|an|the)|"
@@ -90,19 +119,27 @@ _HEADING_PREFIX = re.compile(r"^(?:(?:chapter|section|chương|mục)\s+)?\d+(?:
 _PLACEHOLDERS = {
     "overview", "summary", "introduction", "tổng quan", "giới thiệu", "tóm tắt",
     "nội dung", "references", "tài liệu tham khảo", "data structures and algorithms",
-    "chương trình minh họa", "định nghĩa", "xử lý", "giải thuật", "gải thuật",
+    "cấu trúc dữ liệu và giải thuật", "cấu trúc dữliệu và giải thuật",
+    "chương trình", "chương trình minh họa", "định nghĩa", "xử lý", "giải thuật", "gải thuật",
     "giải thuật tầm thường", "phần còn lại", "tổ chức dữ liệu", "các bước giải thuật",
-    "khởi tạo", "khởi tạo giá trị đầu", "ví dụ", "bài toán", "solution", "example",
+    "khởi tạo", "khởi tạo giá trị đầu", "ví dụ", "ví dụ input", "bài toán", "solution", "example",
     "examples", "exercise", "exercises", "practice", "implementation", "pseudocode",
-    "đổi cơ số", "đếm số lượng bên trái", "liệu", "thuật", "giải",
+    "đổi cơ số", "đếm số lượng bên trái", "liệu", "thuật", "giải", "mở đầu", "bổ đề",
+    "các khái niệm", "các khái niệm cơ bản", "các khái niệm liên quan", "trong thực tế",
+    "subproblems", "node", "đánh số", "mở rộng nhiều chiều",
     "table of contents", "contents", "mục lục", "tips", "goal", "base", "time",
     "outline", "agenda", "course review", "next steps", "bibliography", "studeersnel",
-    "studocu", "course hero", "all rights reserved",
+    "studocu", "course hero", "all rights reserved", "become a better developer",
 }
 _BOILERPLATE_HEADING = re.compile(
-    r"^(?:(?:chapter|section|lecture|lesson|week|unit|part|phase|chương|mục|bài|phần|tuần)\s+\d+\b|"
-    r"phase\s+\d+\s*:|lecture\s+\d+\s*:|memory management\b|"
-    r"(?:downloaded by|faculty of|department of|university of|copyright|studeersnel|studocu)\b)", re.I,
+    r"^(?:(?:chapter|section|lecture|lesson|week|unit|part|phase|chương|mục|bài|phần|tuần|giai đoạn)\s+\d+\b|"
+    r"phase\s+\d+\s*:|lecture\s+\d+\s*:|memory management\b|quản lý bộ nhớ\b|"
+    r"(?:downloaded by|scan to open|faculty of|department of|university of|copyright|studeersnel|studocu|"
+    r"trường đại học|khoa cntt|đhqg|đỗ\s*bích|ban học tập|kết quả duyệt|tương tự bước|ứng dụng\s*\(đang)\b|"
+    r"(?:chương trình\s+\d+|demo\b|bài tập\b|solve hard computational))", re.I,
+)
+_OCR_CORRUPTED_HEADING = re.compile(
+    r"^(?:Ồ\s+THỊ|G\s+NGHỆ|[A-ZÀ-Ỹ]\s+[A-ZÀ-Ỹ]{3,})|^\w+\s*\(\w+$",
 )
 _TOC_CHUNK = re.compile(
     r"(?:\.{4,}\s*\d+|^\s*(?:table of contents|contents|mục lục)\b|error!\s*bookmark not defined)",
@@ -112,6 +149,7 @@ _CODE_OR_FRAGMENT = re.compile(
     r"(?://|#pragma|->|::|==|!=|<=|>=|[\[\]{}=<>]|"
     r"\b(?:int|void|char|bool|float|double|vector|def|return|if|for|while|else|import|include)\s+[A-Za-z_]\w*\s*[(\[<]|"
     r"\b(?:int|void|char|bool|float|double|vector|def|return|if|for|while|else|import|include)\s*[(\[<]|"
+    r"\b[a-z_]\w*\([A-Za-z_]\w*(?:,\s*[A-Za-z_]\w*)*\)|"
     r"\b[A-Za-z]\s*\([^)]*\)|,\s*$|[–-]\s*$|\(\s*$)"
 )
 _SENTENCE = re.compile(
@@ -139,18 +177,49 @@ def _heading(raw):
     words = normalized_text(title)
     if not words or words in _PLACEHOLDERS or len(title) > 85 or len(words.split()) > 10:
         return None
+    if _OCR_CORRUPTED_HEADING.search(title):
+        return None
     if _SENTENCE.search(title) or _BOILERPLATE_HEADING.match(title) or _CODE_OR_FRAGMENT.search(title):
         return None
-    # Check canonical concept match before capitalization check (allows lowercase acronyms like "bfs", "avl")
+    # Check canonical concept match first (guard B+ Tree against colliding with B-Tree after punctuation stripping)
     for name, pattern in _CONCEPTS.items():
+        if name == "B-Tree" and "+" in title:
+            continue
         if words == normalized_text(name) or not re.sub(rf"\b(?:{pattern})\b", "", words).strip():
             return name
+    # Collapse bilingual/parenthetical wrapper headings (e.g. "Phương pháp DFS (Depth-first search)",
+    # "Đồ thị có hướng (directed graph hoặc digraph)", "Trees & Binary Search Trees (BST)") to canonical concept
+    # while preserving descriptive subtopic headings like "Các thao tác cơ bản trên stack".
+    has_wrapper = ("(" in title and ")" in title) or "&" in title or title.lower().startswith("phương pháp ")
+    mentions = list(dict.fromkeys(_concept_mentions(title)))
+    if has_wrapper and title[0].isupper():
+        if len(mentions) == 1 and mentions[0] not in {"Tree Fundamentals", "Đồ thị"}:
+            return mentions[0]
+        if len(mentions) == 2 and "Tree Fundamentals" in mentions:
+            return next(m for m in mentions if m != "Tree Fundamentals")
+        if len(mentions) == 2 and "Đồ thị" in mentions:
+            return next(m for m in mentions if m != "Đồ thị")
     # Reject broken mid-word/mid-sentence PDF cuts starting with lowercase or pure digits / tiny fragments
     if not title[0].isupper() or len(words) < 4 or words.isdigit():
         return None
     if "," in title and not re.search(r"\b(?:and|và|&)\b", title, re.I):
         return None
     return title
+
+
+def filter_meaningful_uncovered_topics(uncovered: list[str]) -> list[str]:
+    """Filter raw uncovered headings down to clean, deduplicated DSA learning concepts."""
+    cleaned: list[str] = []
+    seen: set[str] = set()
+    for raw in uncovered or []:
+        h = _heading(str(raw))
+        if not h:
+            continue
+        key = _canonical_topic_key(h)
+        if key not in seen:
+            seen.add(key)
+            cleaned.append(h)
+    return cleaned
 
 
 def _concept_mentions(text):
@@ -277,6 +346,10 @@ def curriculum_dependencies(catalog, passages):
     for topic_id, names in tags.items():
         for name in sorted(names):
             by_tag[name].append(topic_id)
+    # Prefer exact canonical-title node first for each tag
+    title_by_id = {topic.id: topic.title for topic in catalog}
+    for name, ids in by_tag.items():
+        ids.sort(key=lambda tid: (title_by_id[tid] != name, tid))
 
     def reaches(start, target):
         pending, seen = [start], set()
@@ -294,6 +367,12 @@ def curriculum_dependencies(catalog, passages):
     def can_depend(child_id: str, parent_id: str) -> bool:
         if child_id == parent_id or parent_id in graph[child_id]:
             return False
+        # Explicit pedagogical anti-dependency guard (e.g. Heap must NEVER depend on BST)
+        child_tags = tags.get(child_id, set())
+        parent_tags = tags.get(parent_id, set())
+        for ctag in child_tags:
+            if parent_tags & _FORBIDDEN_PREREQS.get(ctag, frozenset()):
+                return False
         # Pedagogical invariant: an advanced/specialized topic NEVER precedes a foundational topic (RM_02 fix)
         if tier_by_id[parent_id] > tier_by_id[child_id]:
             return False

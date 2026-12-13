@@ -37,6 +37,20 @@ _HIDDEN_REFERENCE = re.compile(
 )
 
 
+_TREE_TOPIC_RE = re.compile(r"\b(?:bst|binary search tree|avl|b-?tree|cây nhị phân tìm kiếm|cây avl)\b", re.I)
+_ARRAY_BSEARCH_ONLY_RE = re.compile(
+    r"\b(?:binary search|tìm kiếm nhị phân)\b.*\b(?:mảng đã sắp xếp|sorted array)\b", re.I
+)
+
+
+def check_quiz_topic_alignment(topic: str, stem: str) -> tuple[bool, str | None]:
+    """Reject clear cross-topic drift (e.g., Binary Search on a sorted array under a BST/Tree topic)."""
+    if _TREE_TOPIC_RE.search(topic or "") and _ARRAY_BSEARCH_ONLY_RE.search(stem or ""):
+        if not _TREE_TOPIC_RE.search(stem or ""):
+            return False, "topic_mismatch_array_binary_search_under_tree_topic"
+    return True, None
+
+
 class Candidate(QuizContent):
     slot: int = Field(strict=True, ge=1)
     # Deterministic calculation/trace questions are generated via Python templates (quiz_solvers.py),

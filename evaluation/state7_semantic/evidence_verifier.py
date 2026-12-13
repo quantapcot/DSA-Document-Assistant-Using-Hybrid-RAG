@@ -43,8 +43,22 @@ EXPECTED_WAVE_IDS: dict[str, list[str]] = {
 }
 
 
+EXPECTED_EXTERNAL_REVIEW_ZIPS: tuple[str, ...] = (
+    "STATE7_EVALUATION_PACKAGE.zip",
+    "STATE7_FINAL_INTEGRATION_PACKAGE.zip",
+    "STATE7_RM03_REVIEW_PACKAGE.zip",
+    "STATE7_WAVE2_REVIEW_PACKAGE.zip",
+    "STATE7_WAVE4_COMPLETE_REVIEW_PACKAGE.zip",
+    "STATE7_WAVE4_PARTIAL_REVIEW_PACKAGE.zip",
+)
+
+
 def verify_hash_strict(path: Path, expected_sha256: str | None = None) -> dict[str, Any]:
-    """Verify file existence and SHA-256 with explicit exact vs normalized-text distinction."""
+    """Verify file existence and SHA-256 with explicit exact vs recorded vs normalized-text distinction.
+
+    F19 fix: When expected_sha256 is None (no independent baseline manifest), return HASH_RECORDED
+    instead of falsely claiming EXACT_HASH_MATCH.
+    """
     if not path.is_file():
         return {
             "path": str(path),
@@ -58,11 +72,11 @@ def verify_hash_strict(path: Path, expected_sha256: str | None = None) -> dict[s
     if expected_sha256 is None:
         return {
             "path": str(path),
-            "status": "EXACT_HASH_MATCH",
+            "status": "HASH_RECORDED",
             "actual_sha256": actual,
-            "expected_sha256": actual,
+            "expected_sha256": None,
             "byte_size": size,
-            "note": "hash_recorded_no_prior_manifest",
+            "note": "baseline_not_available_hash_recorded_only",
         }
     if actual.lower() == expected_sha256.lower():
         return {
@@ -151,21 +165,25 @@ def run_evidence_verification(
         if res["status"] == "MISSING_FILE":
             missing_evidence.append(f"dataset:{rel}:MISSING_FILE")
 
-    # 3. External review ZIPs (binary - NEVER normalized)
+    # 3. External review ZIPs — check EXPLICIT expected inventory (never rely on glob alone; NEVER normalize binary)
     zip_checks: list[dict[str, Any]] = []
     if external_review_dir.is_dir():
-        for zp in sorted(external_review_dir.glob("*.zip")):
+        for zname in EXPECTED_EXTERNAL_REVIEW_ZIPS:
+            zp = external_review_dir / zname
             zres = verify_hash_strict(zp)
-            try:
-                with zipfile.ZipFile(zp, "r") as zf:
-                    bad = zf.testzip()
-                    zres["zip_integrity_ok"] = bad is None
-                    zres["member_count"] = len(zf.namelist())
-                    if bad is not None:
-                        schema_errors.append(f"corrupt_zip_member:{zp.name}:{bad}")
-            except Exception as exc:
-                zres["zip_integrity_ok"] = False
-                schema_errors.append(f"zip_open_error:{zp.name}:{exc}")
+            if zres["status"] == "MISSING_FILE":
+                missing_evidence.append(f"external_zip:{zname}:MISSING_FILE")
+            else:
+                try:
+                    with zipfile.ZipFile(zp, "r") as zf:
+                        bad = zf.testzip()
+                        zres["zip_integrity_ok"] = bad is None
+                        zres["member_count"] = len(zf.namelist())
+                        if bad is not None:
+                            schema_errors.append(f"corrupt_zip_member:{zp.name}:{bad}")
+                except Exception as exc:
+                    zres["zip_integrity_ok"] = False
+                    schema_errors.append(f"zip_open_error:{zp.name}:{exc}")
             zip_checks.append(zres)
     else:
         missing_evidence.append(f"external_dir:{external_review_dir}:MISSING_FILE")
@@ -182,15 +200,19 @@ def run_evidence_verification(
         if res["status"] == "MISSING_FILE":
             missing_evidence.append(f"external_file:{ext_file.name}:MISSING_FILE")
 
-    # 5. Live wave artifacts (checkpoints, audit traces, human review exports)
+    # 5. Live wave artifacts — include ALL 8 historical checkpoints for exact ledger reconciliation (143 / 440,571 / 265,218)
     wave_sources: dict[str, list[Path]] = {
-        "wave1_chat": [repo_root / "artifacts/state7_live_eval_v2/wave1_chat"],
+        "wave1_chat": [
+            repo_root / "artifacts/state7_live_eval/wave1_chat",
+            repo_root / "artifacts/state7_live_eval_v2/wave1_chat",
+        ],
         "wave2_quiz": [repo_root / "artifacts/state7_live_eval_v4/wave2_quiz"],
         "wave3_roadmap": [
             repo_root / "artifacts/state7_live_eval_v2/wave3_roadmap",
             repo_root / "artifacts/state7_live_eval_v4/wave3_roadmap",
         ],
         "wave4_tutor_non_judge": [
+            repo_root / "artifacts/state7_live_eval_v2/wave4_tutor_non_judge",
             repo_root / "artifacts/state7_live_eval_v3/wave4_tutor_non_judge",
             repo_root / "artifacts/state7_live_eval_v4/wave4_tutor_non_judge",
         ],

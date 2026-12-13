@@ -46,10 +46,16 @@ Aligned 1-to-1 with frozen `docs/reports/STATE_4_ACCEPTANCE_MATRIX.md`:
 
 ---
 
-## 3. Independent Blinded Cross-Check & Pending Live Budget Schedule
+## 3. Independent Blinded Cross-Check, F18/F19/F20 Remediation & Consolidated Multi-Window Budget
 
-- **Cross-Check Agreement (`cross_check_report.json`):** `49/57 (85.96%)` exact First-Pass vs Blinded Second-Pass agreement across all `57` active units (`100%` on Tutor `9/9` and Roadmap `2/2`; `8` disagreements in Chat/Quiz all adjudicated conservatively in favor of source evidence and strict rubric — zero forced PASS).
-- **Live Groq Consumption (This Autonomous Closure):** **`0` calls / `0` tokens**.
-- **Proposed Pending Live Budget Schedule (Requires Explicit PO Authorization; `200,000` TPD cap, preserving `>= 50,000` demo reserve):**
-  - **Window 1:** Tutor truncation rerun (`TUT_05`, `TUT_06`, `TUT_08` — `<= 6` calls / `22,000` reserved tokens) + `wave4_tutor_judge` (`<= 8` calls / `28,000` reserved tokens once VM ready).
-  - **Window 2:** Quiz Phase C Core 8 (`<= 64` calls / `180,000` reserved tokens; `0` live calls run until PO approves).
+- **Cross-Check Agreement (`cross_check_report.json`):** `49/57 (85.96%)` exact First-Pass vs Blinded Second-Pass agreement across all `57` active units (`100%` on Tutor `9/9` and Roadmap `2/2`; `8` disagreements in Chat/Quiz adjudicated conservatively as `FAIL`).
+- **Evaluation Integrity Remediation (Phase D):**
+  - **F18 (Replay vs Evaluator):** `evaluation/state7_semantic/replay_and_evaluator.py` binds every replayed verdict to `(item_id, input_sha256, gt_version, rubric_version)`. Any changed output/explanation/citation invalidates the old verdict (`STALE_OUTPUT_CHANGED` → `INCONCLUSIVE`); missing items return `NOT_EVALUATED` (ZERO default semantic PASS).
+  - **F19 (Evidence Verifier & Ledger Reconciliation):** `verify_hash_strict()` returns `HASH_RECORDED` when `expected_sha256=None` (never `EXACT_HASH_MATCH` without an independent baseline), verifies the explicit 6-ZIP inventory, and reconciles all `8` historical `checkpoint_live.json` files to **`143` attempts / `440,571` reserved tokens / `265,218` reported tokens**.
+  - **F20 (Judge0 Handover):** `scripts/run_judge0_vm_qualification.ps1` targets the actual `3` test modules (`6` `test_live_*` cases) with `PRACTICE_TEST_JUDGE0=1`, exports JUnit XML + Playwright JSON + SHA-256 manifest (UTF-8 no BOM); `scripts/ingest_judge0_qualification.py` fails closed on missing tests, ANY skipped test, mock execution, wrong SHA, or checksum mismatch.
+- **Live Groq Consumption (This Batch):** **`0` calls / `0` tokens** (no live budget authorized).
+- **Consolidated Multi-Window Groq Budget Schedule (`200,000` TPD cap; NEVER combining `180k` + `50k` in one window; requires explicit PO authorization):**
+  - **Window 1 (Chat + Roadmap + Negative Controls):** Chat HO20 rerun (`<= 26` calls / `85,000` tok) + Roadmap `RM_02/03` (`<= 28` calls / `75,000` tok) + Negative Controls `G4-11` (`<= 4` calls / `15,000` tok) = **`58` calls / `175,000` reserved tok** (`<= 200k` TPD).
+  - **Window 2 (Quiz Phase C Core 8):** Core 8 (`<= 64` calls / `180,000` reserved tok) = **`64` calls / `180,000` reserved tok** (`<= 200k` TPD; scheduled on a non-demo day).
+  - **Window 3 (Tutor Failed + Tutor Judge + Final Demo Reserve):** Tutor failed `TUT_05/06/08/09/12` (`<= 10` calls / `35,000` tok) + `wave4_tutor_judge` (`<= 8` calls / `28,000` tok, once VM ready) + **Final Demo Reserve (`50,000` tok)** = **`18` eval calls / `113,000` total tok** (`<= 200k` TPD).
+  - **Consolidated Evaluation Total (excl. Demo Reserve):** **`140` calls / `418,000` reserved tokens** across 3 quota windows.

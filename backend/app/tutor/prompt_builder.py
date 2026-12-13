@@ -94,7 +94,9 @@ _MODE_INSTRUCTIONS: dict[TutorMode, str] = {
     TutorMode.COMPLEXITY_ANALYSIS: (
         "Mode COMPLEXITY_ANALYSIS (suy luận tĩnh): phân tích Time & Auxiliary Space Complexity theo đúng biến đầu vào, "
         "vòng lặp/đệ quy, worst/average/amortized và giả định cấu trúc dữ liệu. Đặt meets_problem_limits=null; "
-        "nêu rõ nếu bất định/thiếu dữ kiện."
+        "nêu rõ nếu bất định/thiếu dữ kiện. Khi phân tích hàm thư viện chuẩn (như std::inplace_merge, std::stable_sort, std::sort), "
+        "phân biệt rõ đảm bảo theo chuẩn ngôn ngữ với hành vi phụ thuộc implementation (ví dụ: chỉ đạt O(n) khi cấp phát được "
+        "bộ nhớ phụ O(n); nếu không cấp phát đủ bộ nhớ phụ thì thời gian suy biến, KHÔNG khẳng định đồng thời O(n) time và O(log n) space vô điều kiện)."
     ),
     TutorMode.OPTIMIZATION_SUGGESTIONS: (
         "Mode OPTIMIZATION_SUGGESTIONS: chỉ nút thắt hiện tại, đề xuất thuật toán/CTDL thay thế, so sánh complexity, "

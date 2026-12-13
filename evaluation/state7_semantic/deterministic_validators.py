@@ -54,6 +54,17 @@ def validate_chat_deterministic(
         packed_passage_ids=packed_ids or None,
         citation_to_passage_map=cit_map or None,
     )
+    # Current Markdown-aware 6-layer check (masks fenced/inline code & escaped brackets without touching frozen State 4 validator)
+    from app.generation.citations import strip_markdown_code_for_citation_check
+
+    masked_answer = strip_markdown_code_for_citation_check(answer or "")
+    report_code_aware = validate_citations(
+        answer=masked_answer,
+        generation_mode=generation_mode or "llm",
+        citations=norm_cits,
+        packed_passage_ids=packed_ids or None,
+        citation_to_passage_map=cit_map or None,
+    )
     gt_answerable = True
     if isinstance(expected_ground_truth, dict):
         gt_answerable = bool(expected_ground_truth.get("answerable", True))
@@ -64,6 +75,7 @@ def validate_chat_deterministic(
         "gt_answerable": gt_answerable,
         "is_abstention": generation_mode == "abstained",
         "six_layer_citation": report.to_dict(),
+        "six_layer_citation_markdown_aware": report_code_aware.to_dict(),
     }
 
 
