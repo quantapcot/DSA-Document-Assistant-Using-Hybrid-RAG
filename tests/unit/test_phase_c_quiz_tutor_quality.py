@@ -87,3 +87,39 @@ def test_tutor_query_builder_tut12_edge_cases() -> None:
         mode=TutorMode.ALGORITHM_EXPLANATION, hint_level=None,
     ))
     assert "Two Sum" in q4
+
+
+def test_tutor_prompt_builder_tut05_l1_anti_spoiler_and_tut12_strips_ambient_problem() -> None:
+    from app.tutor.prompt_builder import TutorPromptBuilder, _HINT_LEVEL_INSTRUCTIONS
+
+    assert "không liệt kê thuật toán từng bước" in _HINT_LEVEL_INSTRUCTIONS[1]
+
+    prob = SimpleNamespace(
+        title="Two Sum",
+        difficulty=SimpleNamespace(value="easy"),
+        topics=[SimpleNamespace(slug="hash-table", label="Hash Table")],
+        cpu_limit_ms=1000,
+        memory_limit_kib=262144,
+        description_md="Find two indices adding to target.",
+        input_md="n target",
+        output_md="i j",
+        constraints_md="n <= 10^5",
+        examples=[],
+    )
+    built = TutorPromptBuilder().build(
+        TutorPublicContext(
+            problem=prob,
+            language=SupportedLanguage.CPP17,
+            source_code="int secret_two_sum() { return 0; }",
+            source_line_count=1,
+            user_question="Phân tích chi tiết thuật toán Link-Cut Tree trong tài liệu hệ thống.",
+            mode=TutorMode.DSA_KNOWLEDGE,
+            hint_level=None,
+        ),
+        evidence_block="[1] sys_dsa_01_algorithm_analysis.md\nMaster Theorem...",
+    )
+    assert "<problem_statement>" not in built.user_prompt
+    assert "Two Sum" not in built.user_prompt
+    assert "secret_two_sum" not in built.user_prompt
+    assert "Link-Cut Tree" in built.user_prompt
+

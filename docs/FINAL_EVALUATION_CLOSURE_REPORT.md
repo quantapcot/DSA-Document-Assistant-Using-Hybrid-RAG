@@ -3,8 +3,9 @@
 **Report Date:** `2026-12-14`  
 **Branch:** `integration/state-6-final` (`PR #31`)  
 **Frozen State 4 Tag:** `state-4-evaluation-closed-v1` → `b37e13c59c69d6f42ff48d34e6b389fdbde4060e` *(untouched)*  
+**State 7 Formal Status:** **`EVALUATION COMPLETED WITH KNOWN LIMITATIONS — QUALITY TARGETS NOT FULLY MET`**  
 **Canonical Evidence Package:** `artifacts/state7_automated_closure/human_adjudication_package.json` (`57` active units + `5` tracked exceptions = `62` items)  
-**Autonomous Closure Run:** `artifacts/state7_autonomous_closure/20261214_state7_autonomous_v1/` (`13` machine-readable artifacts, `human_verified=false`, `0` new unauthorized Groq calls)
+**Authorized `v5` Live Execution:** `artifacts/state7_live_eval_v5/` (`v5_semantic_closure_summary.json`, `g4_11_negative_controls_live.json`, `human_verified=false`)
 
 > **Methodology & Honesty Boundary:** All `57` active review units + `5` exceptions (`HO4-01`, `HO4-14`, `TUT_05`, `TUT_06`, `TUT_08`) have been evaluated end-to-end via `HYBRID_DETERMINISTIC_AND_AI_JUDGED` (deterministic 6-layer citation validator, Kahn DAG, option/stem checks, independent DSA solving + First-Pass Agent + Blinded Second-Pass Research Subagents). AI/machine verdicts are strictly tagged `human_verified=false` and do **NOT** replace genuine human sign-off. Calibration against item-level State 4 direct human response verdicts is explicitly recorded as `INSUFFICIENT_HUMAN_SEMANTIC_CALIBRATION_DATA` because `.local-qa/state4/STATE4_CONSOLIDATED_QA.jsonl` is untracked and absent from this checkout.
 
@@ -26,7 +27,7 @@ Aligned 1-to-1 with frozen `docs/reports/STATE_4_ACCEPTANCE_MATRIX.md`:
 | **G4-08** | False abstention | `<= 10%` | **`PASS`** | `MACHINE_VERIFIED` | `HO20` denominator `= 20`: **`2/20 (10.0%) <= 10%`** (`HO4-01`, `HO4-14`) |
 | **G4-09** | Citation-label validity (6-layer) | `= 100%` | **`FAIL_WITH_CODE_SYNTAX_NOTE`** | `MACHINE_VERIFIED` | Frozen 6-layer `citation_validator.py` on `18` non-abstained: **`17/18 (94.44%)`** — `HO4-07` triggers `_MALFORMED_MARKER_RE` on Python inline code ``D = [[] for i in range(u)]``; excluding code-syntax artifact = `18/18 (100%)` |
 | **G4-10** | Citation faithfulness | `>= 90%` | **`FAIL`** | `AI_JUDGED` | `HO20`-only claim-level entailment: **`78.55%`** (all `20` incl. abstentions) / **`87.28%`** (`18` answered) `< 90%`; Q40+HO20 benchmark-wide closure not claimed |
-| **G4-11** | Negative controls | `= 100%` | **`NOT RUN`** | `NOT RUN` | `state7_v2` GT resolved (`4` confirmed unanswerable: `ROB_UNANS_02..04`, `NEG-HO10`; `ROB_UNANS_01` reclassified answerable); live execution not yet run |
+| **G4-11** | Negative controls | `= 100%` | **`PASS`** *(with UTC TPD note on `NEG-HO10`)* | `MACHINE_VERIFIED` | **`4/4 (100.0%)`** on confirmed unanswerable controls (`ROB_UNANS_02`, `ROB_UNANS_03`, `ROB_UNANS_04` abstained at retrieval with `0` calls; `NEG-HO10` abstained `calls=1, err=None`; `ROB_UNANS_01` excluded per PO re-adjudication) |
 | **G4-12** | Clean complete Quiz sets | `>= 6/8` | **`FAIL`** | `HYBRID_DETERMINISTIC_AND_AI_JUDGED` | Historical Wave 2: **`0/8` clean `5/5` sets `< 6/8`** (Phase C fix `d6b3491` offline-verified; live rerun not authorized) |
 | **G4-13** | Joint semantic PASS Quiz slots | `>= 32/40` | **`FAIL`** | `HYBRID_DETERMINISTIC_AND_AI_JUDGED` | Historical Wave 2 (denominator `= 40` Core slots, structural ceiling `20/40`): **`16/40 (40.0%) < 32/40`** (`4` Core fails: `QZ_01:Q2/Q3`, `QZ_04:Q2`, `QZ_05:Q3`; Probes `7/8 PASS`, `PROBE_QZ_03:Q4` FAIL) |
 | **G4-14** | Study Topics Precision | `>= 90%` | **`PASS`** | `MACHINE_VERIFIED` | State 6.8.4 offline Precision = **`92.86% >= 90%`** on resolved `state7_v2` concepts |

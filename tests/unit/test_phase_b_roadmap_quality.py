@@ -74,12 +74,15 @@ def test_graph_roadmap_builds_nonempty_pedagogical_prerequisites() -> None:
         {"section": "BFS", "text": "BFS duyệt đồ thị theo chiều rộng dùng hàng đợi."},
         {"section": "Dijkstra", "text": "Thuật toán Dijkstra tìm đường đi ngắn nhất trên đồ thị trọng số không âm."},
         {"section": "Topological Sort", "text": "Topological Sort sắp xếp đỉnh của DAG dựa trên DFS."},
+        {"section": "Fibonacci", "text": "Fibonacci Heap đôi khi được dùng trong phân tích Dijkstra trên đồ thị."},
     ]
     catalog, passages = build_curriculum(evidence, "Graph")
     titles = [t.title for t in catalog]
     # Duplicate "Đồ thị có hướng" collapsed to single canonical "Directed Graph"
     assert titles.count("Directed Graph") == 1
     assert "BFS" in titles and "DFS" in titles and "Dijkstra" in titles
+    # Off-topic Fibonacci excluded from pure Graph roadmap
+    assert all("fibonacci" not in t.lower() for t in titles)
 
     graph = curriculum_dependencies(catalog, passages)
     total_edges = sum(len(v) for v in graph.values())

@@ -10,10 +10,11 @@
 
 ## 1. Release Classification Decision
 
-- **Academic Project Final Demo & Release Candidate (`PR #31`):**
-  - **Controlled Academic Demo (Dec 17, 2026):** **`GO`** (`13/14` steps verified on Real Infrastructure; State 6.5 **Scoped Academic Acceptance APPROVED by PO** reusing historical `0f34b16` qualification + zero-diff proof `0f34b16..9acf905`; authorized `v5` live execution confirmed real repairs across Chat `5/10`, Tutor `TUT_08`/`TUT_09`, Quiz yield `+42.9%`, and Roadmap `RM_03` edges `0->3`).
+- **State 7 Formal Status:** **`EVALUATION COMPLETED WITH KNOWN LIMITATIONS — QUALITY TARGETS NOT FULLY MET`**
+- **Academic Project Final Demo & Release Candidate (`PR #31`, proposed tag `academic-rc-v1`):**
+  - **Academic Release & Controlled Demo (Dec 17, 2026):** **`GO (ACADEMIC PROJECT SCOPE)`** — Real Docker Compose clean-install, PG16 separated roles, Qdrant `v1.20.3`, Real non-Judge Browser E2E `pre_integration.real.spec.ts` (`1/1 PASS`), authorized `v5` live verification (`G4-11 4/4 PASS`, Chat `5/10` failed cases repaired + `8/8` 6-layer citations, Tutor `TUT_08`/`TUT_09` repaired + UX fixes `TUT_05/06/12` & Roadmap `Fibonacci` filter), and **PO-Approved State 6.5 Scoped Academic Acceptance** (`0f34b16` historical `PASS` + `0`-line diff proof).
   - **Quality Gate Honesty:** Chat (`G4-07`), Quiz (`G4-12`/`G4-13`), and Roadmap (`0/2`) are **NOT** auto-waived and remain `FAIL` against strict State 4 production thresholds; `human_verified=false` preserved on all AI evaluations.
-- **Production Readiness (`main` merge / `final-release-v1`):** **`NO-GO — BLOCKING DEFECTS REMAIN`** (`RG-07, RG-08, RG-09, RG-18` remain `FAIL` vs production thresholds; `RG-12` is `SCOPED ACADEMIC ACCEPTANCE — NOT PRODUCTION VERIFIED LIVE`).
+- **Production Readiness (`main` production release / `final-release-v1`):** **`NO-GO — BLOCKING DEFECTS REMAIN`** (`RG-07, RG-08, RG-09, RG-18` remain `FAIL` vs production thresholds; `RG-12` is `SCOPED ACADEMIC ACCEPTANCE — NOT PRODUCTION VERIFIED LIVE`).
 
 ---
 
@@ -44,15 +45,16 @@
 
 ---
 
-## 3. Post-Approval Merge & Final Release Tag Procedure (Execute ONLY After PO GO Sign-Off)
+## 3. Post-Approval Release Tagging Procedure (Execute ONLY After Explicit PO Merge Approval)
 
 ```powershell
-# 1. Confirm RG-12 (Judge0 VM package ingested PASS) and RG-18 (PO scope/waiver or live rerun sign-off).
-# 2. On GitHub UI: Merge PR #31 (integration/state-6-final -> main) via merge commit (no force-push).
-# 3. Tag Final Release on verified main commit:
+# A. Academic Project Release Candidate Tag (distinct from Production Release; DO NOT conflate with Production GO):
+#    After PO approves merging PR #31 (integration/state-6-final -> main) for Academic Final submission:
 git fetch origin
 git checkout main
 git pull --ff-only origin main
-git tag -a final-release-v1 -m "Final Release Candidate (State 1-7) approved by Project Owner"
-git push origin final-release-v1
+git tag -a academic-rc-v1 -m "Academic Project Final Release Candidate (State 1-7; Scoped State 6.5; known LLM quality limitations documented)"
+git push origin academic-rc-v1
+
+# B. Production Release Tag (`final-release-v1`) remains BLOCKED until RG-07, RG-08, RG-09, RG-12, RG-18 meet Production thresholds.
 ```

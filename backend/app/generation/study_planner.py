@@ -302,6 +302,9 @@ def _canonical_topic_key(title: str) -> str:
 
 def build_curriculum(evidence, topic):
     matches = roadmap_topic_filter(topic)
+    is_pure_graph_goal = bool(re.search(r"\b(?:graph|đồ thị)\b", topic or "", re.I)) and not bool(
+        re.search(r"\b(?:fibonacci|heap)\b", topic or "", re.I)
+    )
     grouped = defaultdict(list)
     titles, seen = {}, set()
     for item in evidence:
@@ -316,6 +319,8 @@ def build_curriculum(evidence, topic):
             continue
         seen.add(fingerprint)
         for title in _titles(item, topic, matches):
+            if is_pure_graph_goal and re.search(r"\bfibonacci\b", title, re.I):
+                continue
             key = _canonical_topic_key(title)
             titles.setdefault(key, title)
             if len(grouped[key]) < 2:
