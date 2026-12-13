@@ -405,3 +405,287 @@ def test_sanitized_provider_error_logging_and_budget_accounting_on_http_400(monk
     assert "secret_prompt_leak_xyz" not in log_text
     assert "RAW_MODEL_LEAK_ABC" not in log_text
 
+
+def test_tutor_schema_hardening_preserves_length_and_item_constraints(sample_problem):
+    """Verify build_tutor_response_format keeps strict=False AND preserves JSON Schema length/item constraints."""
+    rf = build_tutor_response_format()
+    assert rf["json_schema"]["strict"] is False
+    schema = rf["json_schema"]["schema"]
+
+    assert schema["properties"]["summary"]["minLength"] == 1
+    assert schema["properties"]["summary"]["maxLength"] == 600
+    assert schema["properties"]["sections"]["minItems"] == 1
+    assert schema["properties"]["sections"]["maxItems"] == 6
+    assert schema["properties"]["diagnostics"]["maxItems"] == 10
+    assert schema["properties"]["next_steps"]["minItems"] == 1
+    assert schema["properties"]["next_steps"]["maxItems"] == 4
+
+    diag_props = schema["properties"]["diagnostics"]["items"]["properties"]
+    assert set(diag_props.keys()) == {"category", "severity", "line_range", "message", "suggestion"}
+    assert diag_props["message"]["maxLength"] == 600
+    assert diag_props["suggestion"]["maxLength"] == 600
+    line_range_branches = diag_props["line_range"]["anyOf"]
+    arr_branch = next(b for b in line_range_branches if b.get("type") == "array")
+    null_branch = next(b for b in line_range_branches if b.get("type") == "null")
+    assert arr_branch["minItems"] == 2
+    assert arr_branch["maxItems"] == 2
+    assert arr_branch["items"]["type"] == "integer"
+    assert null_branch == {"type": "null"}
+    assert "start_line" in diag_props["line_range"].get("description", "")
+
+    # System prompt explicitly documents [start_line, end_line] and permitted diagnostic keys
+    catalog = FakeCatalogService(sample_problem)
+    ctx = TutorContextBuilder().build(
+        catalog,
+        TutorAssistRequest(
+            problem_id=sample_problem.id,
+            problem_version_id=sample_problem.version_id,
+            language=SupportedLanguage.CPP17,
+            source_code="int a = 1;\nint b = 2;\n",
+            mode=TutorMode.DEBUG_ASSISTANCE,
+            hint_level=1,
+            user_question="Kiểm tra lỗi.",
+        ),
+    )
+    built = TutorPromptBuilder().build(ctx)
+    assert "[start_line, end_line]" in built.system_prompt
+    assert "không thêm source" in built.system_prompt
+
+
+def test_tutor_validator_all_9_modes_diagnostics_nullables_and_sanitized_logging(sample_problem, caplog):
+    """Test all 9 Tutor modes, single/multi-line diagnostics, nullables, constraint rejections, and sanitized logging."""
+    import logging
+
+    catalog = FakeCatalogService(sample_problem)
+    validator = StructuredResponseValidator()
+    code_3_lines = "int l = 0, r = n;\nwhile (l <= r) {\n  int m = (l + r) / 2;\n}\n"
+
+    # 1. All 9 Tutor modes succeed with valid payloads (including single-line [2,2], multi-line [1,3], nullables)
+    for mode in TutorMode:
+        req = TutorAssistRequest(
+            problem_id=sample_problem.id,
+            problem_version_id=sample_problem.version_id,
+            language=SupportedLanguage.CPP17,
+            source_code=code_3_lines,
+            mode=mode,
+            hint_level=1,
+            user_question="Câu hỏi học thuật về độ phức tạp và cách tiếp cận.",
+            include_rag_knowledge=(mode == TutorMode.DSA_KNOWLEDGE),
+        )
+        ctx = TutorContextBuilder().build(catalog, req)
+        payload = {
+            "summary": "Tóm tắt ngắn gọn và rõ ràng.",
+            "sections": [
+                {
+                    "title": "Phân tích",
+                    "content_md": "Giải thích khái niệm theo đề bài [1]." if mode == TutorMode.DSA_KNOWLEDGE else "Giải thích khái niệm theo đề bài.",
+                    "source_basis": "ai_inferred",
+                }
+            ],
+            "diagnostics": [
+                {
+                    "category": "edge_case",
+                    "severity": "high",
+                    "line_range": [2, 2],  # single-line diagnostic
+                    "message": "Kiểm tra điều kiện biên vòng lặp.",
+                    "suggestion": "Kiểm tra lại cận trên của r.",
+                },
+                {
+                    "category": "logic",
+                    "severity": "medium",
+                    "line_range": [1, 3],  # multi-line diagnostic
+                    "message": "Phạm vi tìm kiếm có thể truy cập ngoài mảng.",
+                    "suggestion": "Đảm bảo r khởi tạo phù hợp với vòng lặp.",
+                },
+                {
+                    "category": "style",
+                    "severity": "low",
+                    "line_range": None,  # nullable line_range
+                    "message": "Đặt tên biến rõ nghĩa hơn.",
+                    "suggestion": "Dùng left và right.",
+                },
+            ],
+            "complexity": (
+                {
+                    "time_complexity": "O(log n)",
+                    "space_complexity": "O(1)",
+                    "meets_problem_limits": None,  # nullable bool
+                    "confidence": "medium",
+                    "reasoning": "Mỗi bước chia đôi không gian tìm kiếm.",
+                }
+                if mode == TutorMode.COMPLEXITY_ANALYSIS
+                else None  # nullable complexity
+            ),
+            "next_steps": ["Kiểm tra lại biên mảng rỗng."],
+        }
+        packed = (
+            (
+                {
+                    "label": 1,
+                    "chunk_id": "kb_1",
+                    "document_id": "kb_doc",
+                    "filename": "kb04.md",
+                    "page": 1,
+                    "snippet": "Binary search invariants.",
+                },
+            )
+            if mode == TutorMode.DSA_KNOWLEDGE
+            else None
+        )
+        resp = validator.validate_and_build(
+            json.dumps(payload, ensure_ascii=False),
+            context=ctx,
+            request_id=f"req_{mode.value}",
+            packed_evidences=packed,
+            require_citations=(mode == TutorMode.DSA_KNOWLEDGE),
+        )
+        assert resp.mode == mode
+        assert resp.diagnostics[0].line_range == (2, 2)
+        assert resp.diagnostics[1].line_range == (1, 3)
+        assert resp.diagnostics[2].line_range is None
+        assert all(d.source == "ai_inferred" for d in resp.diagnostics)
+
+    # 2. Invalid cases trigger sanitized ValidationError logging (NO raw response/code/secret leak)
+    dbg_ctx = TutorContextBuilder().build(
+        catalog,
+        TutorAssistRequest(
+            problem_id=sample_problem.id,
+            problem_version_id=sample_problem.version_id,
+            language=SupportedLanguage.CPP17,
+            source_code=code_3_lines,
+            mode=TutorMode.DEBUG_ASSISTANCE,
+            hint_level=1,
+            user_question="Tìm lỗi.",
+        ),
+    )
+
+    invalid_cases = [
+        # Single-element line_range (violates min_length=2)
+        (
+            {
+                "summary": "SECRET_RAW_LEAK_1",
+                "sections": [{"title": "T", "content_md": "C", "source_basis": "ai_inferred"}],
+                "diagnostics": [
+                    {
+                        "category": "logic",
+                        "severity": "high",
+                        "line_range": [2],
+                        "message": "M",
+                        "suggestion": "S",
+                    }
+                ],
+                "complexity": None,
+                "next_steps": ["N"],
+            },
+            "diagnostics.0.line_range",
+        ),
+        # Extra key `source` inside diagnostic (forbidden by extra="forbid")
+        (
+            {
+                "summary": "SECRET_RAW_LEAK_2",
+                "sections": [{"title": "T", "content_md": "C", "source_basis": "ai_inferred"}],
+                "diagnostics": [
+                    {
+                        "category": "logic",
+                        "severity": "high",
+                        "source": "ai_inferred",
+                        "line_range": [1, 2],
+                        "message": "M",
+                        "suggestion": "S",
+                    }
+                ],
+                "complexity": None,
+                "next_steps": ["N"],
+            },
+            "diagnostics.0.source",
+        ),
+        # Invalid field type (strings in line_range instead of StrictInt)
+        (
+            {
+                "summary": "SECRET_RAW_LEAK_3",
+                "sections": [{"title": "T", "content_md": "C", "source_basis": "ai_inferred"}],
+                "diagnostics": [
+                    {
+                        "category": "logic",
+                        "severity": "high",
+                        "line_range": ["1", "2"],
+                        "message": "M",
+                        "suggestion": "S",
+                    }
+                ],
+                "complexity": None,
+                "next_steps": ["N"],
+            },
+            "diagnostics.0.line_range",
+        ),
+        # Length constraint violation (summary > 600 chars)
+        (
+            {
+                "summary": "SECRET_RAW_LEAK_4_" + ("x" * 605),
+                "sections": [{"title": "T", "content_md": "C", "source_basis": "ai_inferred"}],
+                "diagnostics": [],
+                "complexity": None,
+                "next_steps": ["N"],
+            },
+            "summary",
+        ),
+        # Too many next_steps (> 4)
+        (
+            {
+                "summary": "SECRET_RAW_LEAK_5",
+                "sections": [{"title": "T", "content_md": "C", "source_basis": "ai_inferred"}],
+                "diagnostics": [],
+                "complexity": None,
+                "next_steps": ["1", "2", "3", "4", "5"],
+            },
+            "next_steps",
+        ),
+    ]
+
+    with caplog.at_level(logging.WARNING, logger="app.tutor.validator"):
+        for idx, (bad_payload, expected_loc) in enumerate(invalid_cases):
+            caplog.clear()
+            with pytest.raises(HTTPException) as exc:
+                validator.validate_and_build(
+                    json.dumps(bad_payload, ensure_ascii=False),
+                    context=dbg_ctx,
+                    request_id=f"req_bad_schema_{idx}",
+                )
+            assert exc.value.status_code == 503
+            assert exc.value.detail["code"] == "tutor_invalid_output"
+            log_text = "\n".join(r.getMessage() for r in caplog.records)
+            assert expected_loc in log_text
+            assert "SECRET_RAW_LEAK" not in log_text
+
+    # 3. Anti-spoiler L1 still blocks fenced code blocks
+    hint_ctx = TutorContextBuilder().build(
+        catalog,
+        TutorAssistRequest(
+            problem_id=sample_problem.id,
+            problem_version_id=sample_problem.version_id,
+            language=SupportedLanguage.CPP17,
+            source_code="",
+            mode=TutorMode.PROGRESSIVE_HINTS,
+            hint_level=1,
+            user_question="Cho gợi ý.",
+        ),
+    )
+    spoiler_payload = {
+        "summary": "Gợi ý",
+        "sections": [
+            {
+                "title": "Code",
+                "content_md": "```cpp\nint main() { return 0; }\n```",
+                "source_basis": "ai_inferred",
+            }
+        ],
+        "diagnostics": [],
+        "complexity": None,
+        "next_steps": ["Thử lại."],
+    }
+    with pytest.raises(HTTPException) as spoiler_exc:
+        validator.validate_and_build(json.dumps(spoiler_payload), context=hint_ctx, request_id="req_spoiler")
+    assert spoiler_exc.value.status_code == 503
+    assert spoiler_exc.value.detail["code"] == "tutor_invalid_output"
+
+

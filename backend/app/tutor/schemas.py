@@ -339,7 +339,12 @@ class LLMTutorDiagnostic(BaseModel):
 
     category: DiagnosticCategory
     severity: DiagnosticSeverity
-    line_range: list[StrictInt] | None = Field(default=None, min_length=2, max_length=2)
+    line_range: list[StrictInt] | None = Field(
+        default=None,
+        min_length=2,
+        max_length=2,
+        description="Null or exactly two 1-based integers [start_line, end_line] (use [k, k] for a single line).",
+    )
     message: str = Field(min_length=1, max_length=600)
     suggestion: str = Field(min_length=1, max_length=600)
 

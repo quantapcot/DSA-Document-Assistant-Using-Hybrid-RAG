@@ -2,9 +2,12 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 
 from pydantic import ValidationError
+
+logger = logging.getLogger(__name__)
 
 from app.auth.errors import auth_error
 
@@ -100,6 +103,20 @@ def _violates_anti_spoiler(mode: TutorMode, hint_level: int, all_text_fields: li
     return False
 
 
+def _summarize_validation_errors(exc: ValidationError, *, limit: int = 8) -> list[dict[str, str]]:
+    """Extract ONLY safe field locations and error types (never raw model input, msg, or secrets)."""
+    summary: list[dict[str, str]] = []
+    for err in exc.errors()[:limit]:
+        raw_loc = err.get("loc", ())
+        safe_loc = ".".join(
+            str(part) if isinstance(part, int) else re.sub(r"[^A-Za-z0-9_.-]", "_", str(part))[:48]
+            for part in raw_loc
+        )
+        safe_type = re.sub(r"[^A-Za-z0-9_.-]", "_", str(err.get("type", "unknown")))[:64]
+        summary.append({"loc": safe_loc or "<root>", "type": safe_type or "unknown"})
+    return summary
+
+
 class StructuredResponseValidator:
     """Validate raw LLM JSON output strictly and build server-owned TutorAssistResponse."""
 
@@ -181,7 +198,14 @@ class StructuredResponseValidator:
 
         try:
             payload = LLMTutorPayload.model_validate(parsed)
-        except ValidationError:
+        except ValidationError as exc:
+            logger.warning(
+                "Tutor output failed Pydantic validation request_id=%s mode=%s error_count=%d errors=%s",
+                request_id,
+                context.mode.value,
+                exc.error_count(),
+                _summarize_validation_errors(exc),
+            )
             raise auth_error(
                 503,
                 "tutor_invalid_output",
