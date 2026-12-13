@@ -754,3 +754,26 @@ def test_runtime_tutor_hardening_rejects_partial_stale_index_and_keeps_markdown_
             build_runtime_tutor_rag_adapter(engine, manifest_path=manifest_path, enabled=True)
     finally:
         client.close()
+
+
+def test_dsa_knowledge_query_does_not_leak_unrelated_ambient_problem_metadata():
+    """Phase D fix (TUT_12 root cause): unrelated workspace problem must not pollute dsa_knowledge query."""
+    problem = _sample_problem()  # Binary Search / Searching
+    ctx_unrelated = _make_context(
+        problem,
+        question="Phân tích chi tiết thuật toán Link-Cut Tree trong tài liệu hệ thống.",
+    )
+    q_unrelated = TutorQueryBuilder().build(ctx_unrelated)
+    assert "Link-Cut Tree" in q_unrelated
+    assert "Binary Search" not in q_unrelated
+    assert "Searching" not in q_unrelated
+
+    # Related question still keeps problem metadata & concept enrichment
+    ctx_related = _make_context(
+        problem,
+        question="Điều kiện áp dụng Binary Search là gì?",
+    )
+    q_related = TutorQueryBuilder().build(ctx_related)
+    assert "Binary Search" in q_related
+    assert "Searching" in q_related
+

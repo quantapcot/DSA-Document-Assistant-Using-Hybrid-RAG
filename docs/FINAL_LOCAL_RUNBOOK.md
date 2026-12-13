@@ -112,7 +112,15 @@ For the host with VirtualBox + `dsa-judge0-ubuntu22` VM installed:
    - `PRACTICE_API_DATABASE_URL`, `PRACTICE_EXECUTION_API_DATABASE_URL`, `PRACTICE_EXECUTION_WORKER_DATABASE_URL`, `PRACTICE_EXECUTION_WORKER_ROLE`
    - `PRACTICE_JUDGE0_URL=http://127.0.0.1:12358`, `PRACTICE_JUDGE0_AUTH_TOKEN`, `PRACTICE_JUDGE0_DELETE_TOKEN`
    - `PRACTICE_LOCAL_GUEST_ADMIN_KEY`, `PRACTICE_LOCAL_WORKER_KEY`, `PRACTICE_LOCAL_KNOWN_HOSTS`
-3. **Run unified migration + preflight:**
+3. **Automated single-command qualification & standardized package ingestion (Phase F):**
+   ```powershell
+   # Run on VM host (executes preflight + 6 live Judge0 tests + workspace-execution.real.spec.ts):
+   .\scripts\run_judge0_vm_qualification.ps1 -OutputDir artifacts\judge0_qualification
+
+   # Verify & ingest resulting package (fail-closed; rejects mock verdicts or skipped E2E):
+   & .\.venv\Scripts\python.exe scripts\ingest_judge0_qualification.py artifacts\judge0_qualification\judge0_qualification_package.json
+   ```
+4. **Manual fallback migration + preflight:**
    ```powershell
    Push-Location backend
    & ..\.venv\Scripts\python.exe -m alembic upgrade head

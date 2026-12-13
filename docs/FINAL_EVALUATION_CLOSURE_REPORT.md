@@ -1,56 +1,55 @@
-# FINAL EVALUATION CLOSURE REPORT (STATE 4 BASELINE & STATE 7 COMPLETE GATE INVENTORY)
+# FINAL EVALUATION CLOSURE REPORT (STATE 4 FROZEN BASELINE + STATE 7 AUTONOMOUS SEMANTIC CLOSURE)
 
 **Report Date:** `2026-12-14`  
-**Frozen State 4 Tag:** `state-4-evaluation-closed-v1` → `b37e13c59c69d6f42ff48d34e6b389fdbde4060e` *(immutable — `CLOSED WITH KNOWN LIMITATIONS — QUALITY NO-GO`)*  
-**State 7 Ground Truth:** `state7_v2` *(frozen, PO-signed 13 judgments)*  
-**Reproducible Scorer:** `scripts/score_state7_automated.py` (`tests/unit/test_state7_automated_scorer.py`: `4/4 PASS`, portable CLI `--repo-root`/`--review-dir`)  
-**Human Adjudication Package:** `artifacts/state7_automated_closure/human_adjudication_package.json` (`57` active units, `human_adjudication_fabricated = false`)
+**Branch:** `integration/state-6-final` (`PR #31`)  
+**Frozen State 4 Tag:** `state-4-evaluation-closed-v1` → `b37e13c59c69d6f42ff48d34e6b389fdbde4060e` *(untouched)*  
+**Canonical Evidence Package:** `artifacts/state7_automated_closure/human_adjudication_package.json` (`57` active units + `5` tracked exceptions = `62` items)  
+**Autonomous Closure Run:** `artifacts/state7_autonomous_closure/20261214_state7_autonomous_v1/` (`13` machine-readable artifacts, `human_verified=false`, `0` new unauthorized Groq calls)
+
+> **Methodology & Honesty Boundary:** All `57` active review units + `5` exceptions (`HO4-01`, `HO4-14`, `TUT_05`, `TUT_06`, `TUT_08`) have been evaluated end-to-end via `HYBRID_DETERMINISTIC_AND_AI_JUDGED` (deterministic 6-layer citation validator, Kahn DAG, option/stem checks, independent DSA solving + First-Pass Agent + Blinded Second-Pass Research Subagents). AI/machine verdicts are strictly tagged `human_verified=false` and do **NOT** replace genuine human sign-off. Calibration against item-level State 4 direct human response verdicts is explicitly recorded as `INSUFFICIENT_HUMAN_SEMANTIC_CALIBRATION_DATA` because `.local-qa/state4/STATE4_CONSOLIDATED_QA.jsonl` is untracked and absent from this checkout.
 
 ---
 
-## 1. Complete Evaluation Gate Inventory (`G4-01` – `G4-16`, `R4-01`, Tutor & Execution)
+## 1. Authoritative 16 Gates (`G4-01` – `G4-16`) & Research Objective (`R4-01`)
 
-All 5 external review packages in `D:\DSA-State7-External-Review\` passed exact SHA-256 verification (`5/5 PASS`). Historical State 7 Non-Judge cumulative spend (`44/44` scenarios preserved untouched): **`143 / 159` calls**, **`440,571 / 495,000` reserved tokens**, **`265,218` reported tokens** (`1` unreported call).
+Aligned 1-to-1 with frozen `docs/reports/STATE_4_ACCEPTANCE_MATRIX.md`:
 
-| Gate | Official State 4 Definition & Target | Historical State 4 Baseline | Current State 7 Result & Scope | Evidence Level | Verdict | Missing Evidence / Next Action |
-| :--- | :--- | :--- | :--- | :--- | :---: | :--- |
-| **G4-01** | `100%` mandatory evidence persisted | `PARTIAL` (`NOT_PERSISTED` traces) | `44/44` Non-Judge checkpoints, audit traces, review exports & `5/5` ZIP SHA-256 persisted; opt-in `verification_traces` implemented | `OFFLINE UNIT`, `LIVE PROVIDER` | **`PASS`** *(Non-Judge scope)* | Preserve immutable artifacts |
-| **G4-02** | `100%` benchmark GT human-validated | `PENDING` (5 neg controls, 16 concepts, 4 retrieval) | PO signed 13 remaining judgments (`state7_v2` frozen); 4 retrieval pairs preserved as adjudicated | `HUMAN VERIFIED` | **`PASS`** *(State 7 GT frozen)* | Maintain frozen `state7_v2` |
-| **G4-03** | `0%` embedding truncation | `0.00%` (`0/6,366`) | `0.00%` (`0/6,366` E5-small); runtime `dsa_chunks_v2_e5` (`6,518` pts) | `REAL INFRASTRUCTURE` | **`PASS`** | None |
-| **G4-04** | Graded `nDCG@5 ≥ 0.70` | Q40 `0.7129`, HO20 `0.7111` | Q40 `0.7129` (exact parity on `dsa_chunks_v2_e5`) | `REAL INFRASTRUCTURE` | **`PASS`** | None |
-| **G4-05** | `Complete Evidence Recall@15 ≥ 75%` | Q40 `77.5%`, HO20 `80.0%/75.0%` | Q40 `77.5%` (exact parity) | `REAL INFRASTRUCTURE` | **`PASS`** | None |
-| **G4-06** | `Packed Complete Evidence ≥ 70%` | Q40 `60.0%` (`FAIL`) | Q40 `75.0%` (`30/40`, exact formatted `max=2,560 tok`) | `OFFLINE UNIT` | **`PASS`** *(offline parity)* | None |
-| **G4-07** | Chat correctness `≥ 80%` (`n=20` HO20 incl. abstained) | HO20 `40.0%` (`8/20` human) | `18` answered + `2` abstained (`HO4-01`, `HO4-14`) in `n=20` denominator | `LIVE PROVIDER` (historical) | **`HUMAN_ADJUDICATION_PENDING`** | PO review of `18` Chat units (Priority 1) |
-| **G4-08** | Chat false abstention `≤ 10%` (`n=20`) | HO20 `10.0%` (`2/20`) | `10.0%` (`2/20`: `HO4-01`, `HO4-14`) | `LIVE PROVIDER` (historical) | **`PASS`** *(ceiling observed)* | Confirmed with `G4-07` human review |
-| **G4-09** | Citation-label validity `= 100%` | `94.20%` (`65/69`) | `20/20` HO20 non-empty inline `[k]` presence & referential integrity PASS *(subset of full 6-layer validator)* | `OFFLINE UNIT` on live output | **`PASS`** *(syntax/presence)* | Full semantic faithfulness verified via `G4-10` |
-| **G4-10** | Citation faithfulness `≥ 90%` | `80.83%` (`n=12`) | `18` answered HO20 items awaiting human/entailment review | `LIVE PROVIDER` (historical) | **`HUMAN_ADJUDICATION_PENDING`** | PO review of `18` Chat units (Priority 1) |
-| **G4-11** | Negative controls `= 100%` | `PENDING / BLOCKED` | GT resolved in `state7_v2` (`ROB_UNANS_01` re-adjudicated answerable; 4 confirmed unanswerable); not re-run live as separate Wave | `HUMAN VERIFIED` (GT only) | **`NOT RUN`** *(State 7 live)* | Optional targeted negative-control live run if PO requires |
-| **G4-12** | **Clean complete `5/5` Quiz sets `≥ 6/8`** (Core 8) | `1/8` (`FAIL`) | **`0/8`** complete sets *(historical Wave 2)*; Phase C fixes (`d6b3491`) `17/17` offline PASS | `LIVE PROVIDER` (hist.) / `OFFLINE UNIT` (fix) | **`STRUCTURAL FAIL`** *(live rerun `NOT RUN`)* | PO decision: authorize Window 2 Quiz rerun or scoped waiver |
-| **G4-13** | **Joint semantic PASS Quiz slots `≥ 32/40`** (Core 8) | `13/40` (`FAIL`) | Structural ceiling **`20/40 (50.0%) < 32/40`** *(28/28 structural valid ≠ semantic PASS)* | `LIVE PROVIDER` (hist.) / `OFFLINE UNIT` (fix) | **`STRUCTURAL FAIL`** *(live rerun `NOT RUN`)* | `28` historical Qs in review pkg (Priority 4) unless superseded by rerun |
-| **G4-14** | Study Topics Precision `≥ 90%` | `93.44%` (provisional) | Offline Precision **`92.86%`** (`78/84`) on `state7_v2` concept inventory | `OFFLINE UNIT` | **`PASS`** *(offline)* | None |
-| **G4-15** | Study Topics Recall `≥ 90%` | `71.25%` (`FAIL`) | Offline Recall **`97.50%`** (`78/80`) on `state7_v2` concept inventory | `OFFLINE UNIT` | **`PASS`** *(offline)* | None |
-| **G4-16** | HTTP edge cases `= 100%` | `9/9` (`PASS`, human confirmed) | Preserved; Backend offline `806+` tests + readiness `503` tests PASS | `OFFLINE UNIT` | **`PASS`** | None |
-| **R4-01** *(Research)* | Quiz token reduction `≥ 30%` *(non-release)* | `+12.75%` (`NOT MET`) | Historical research objective remains `NOT MET` (not a release blocker) | `LIVE PROVIDER` (historical) | **`NOT MET`** | Preserved honestly |
-| **Wave 3 Roadmap** | DAG + mandatory KU + pedagogical order (`RM_02`, `RM_03`) | `0/2` semantic (`2/2` DAG) | `2/2` DAG acyclic (`RM_03` flagged `0` prereq edges & `uncovered_topics`) | `LIVE PROVIDER` (historical) | **`HUMAN_ADJUDICATION_PENDING`** | PO review of `2` Roadmaps (Priority 2) |
-| **Wave 4 Tutor Non-Judge** | `12` scenarios (schema, provenance, anti-spoiler, pedagogy) | N/A | **`9/12` valid**, **`3/12` `truncated_json`** (`TUT_05/06/08`), `0` provenance violations; bounded retry fixed offline (`de77e34`) | `LIVE PROVIDER` (hist.) / `OFFLINE UNIT` (fix) | **`FAIL` (compl.) / `PENDING` (`9` units)** | PO review of `9` Tutor units (Priority 3) + Window 1 rerun for `TUT_05/06/08` |
-| **Wave 4 Tutor Judge** | `6` scenarios (`wave4_tutor_judge`) | N/A | Dry-run **`6/6 PASS`** (`0` live calls) | `OFFLINE UNIT` | **`NOT RUN` (LIVE)** | Requires Judge0 VM + Window 1 PO Groq budget |
-| **State 6.5 Execution** | Real PG16 + Live Judge0 CE VM (`6` `test_live_*` + E2E) | N/A | Real PG16 **`68/68 PASS`**; Live Judge0 VM **`BLOCKED`** on this host | `REAL INFRASTRUCTURE` (PG16) / `BLOCKED` (VM) | **`PARTIAL / BLOCKED`** | Execute on VirtualBox Judge0 VM host (`FINAL_LOCAL_RUNBOOK.md` Sec. 6) |
+| Gate | Official State 4 Definition | Target | Classification | Method | Evidence / Machine-Readable Result |
+| :--- | :--- | :---: | :---: | :--- | :--- |
+| **G4-01** | Mandatory evidence persistence | `100%` | **`PASS_WITH_CAVEAT`** | `MACHINE_VERIFIED` | `33/33` `EXACT_HASH_MATCH`, `0` missing/corrupt; State 4 legacy `NOT_PERSISTED` traces & Wave 3 7-call aborted audit gap preserved transparently |
+| **G4-02** | Human-validated benchmark Ground Truth | `100%` | **`PASS`** | `HUMAN_VERIFIED` | `state7_v2` GT frozen with genuine PO human sign-off (`13` PO decisions + `2,219` retrieval + `102` concept judgments) |
+| **G4-03** | Embedding truncation | `0%` | **`PASS`** | `MACHINE_VERIFIED` | `0.00%` (`0 / 6,366` chunks E5-small `<= 512` tokens) |
+| **G4-04** | Graded nDCG@5 | `>= 0.70` | **`PASS`** | `MACHINE_VERIFIED` | `Q40 = 0.7129`, `HO20 = 0.7111` |
+| **G4-05** | Complete Evidence Recall@15 | `>= 75%` | **`PASS`** | `MACHINE_VERIFIED` | `Q40 = 77.5%` (`31/40`), `HO20 = 80.0%` retrievable / `75.0%` all-KU |
+| **G4-06** | Packed Complete Evidence Recall | `>= 70%` | **`PASS`** | `MACHINE_VERIFIED` | State 6.8.2 `Q40` Packed CER = `75.0%` (up from State 4 `60.0%`), `HO20 = 75.0%` |
+| **G4-07** | Chat correctness and completeness | `>= 80%` | **`FAIL`** | `AI_JUDGED` | `HO20` denominator `= 20`: **`10/20 (50.0%) < 80%`** (`2` false abstentions `HO4-01`/`HO4-14`, `5` raw/truncated extractive dumps `HO4-05/06/10/15/19`, `3` grounding/accuracy fails `HO4-04/16/20`) |
+| **G4-08** | False abstention | `<= 10%` | **`PASS`** | `MACHINE_VERIFIED` | `HO20` denominator `= 20`: **`2/20 (10.0%) <= 10%`** (`HO4-01`, `HO4-14`) |
+| **G4-09** | Citation-label validity (6-layer) | `= 100%` | **`FAIL_WITH_CODE_SYNTAX_NOTE`** | `MACHINE_VERIFIED` | Frozen 6-layer `citation_validator.py` on `18` non-abstained: **`17/18 (94.44%)`** — `HO4-07` triggers `_MALFORMED_MARKER_RE` on Python inline code ``D = [[] for i in range(u)]``; excluding code-syntax artifact = `18/18 (100%)` |
+| **G4-10** | Citation faithfulness | `>= 90%` | **`FAIL`** | `AI_JUDGED` | `HO20`-only claim-level entailment: **`78.55%`** (all `20` incl. abstentions) / **`87.28%`** (`18` answered) `< 90%`; Q40+HO20 benchmark-wide closure not claimed |
+| **G4-11** | Negative controls | `= 100%` | **`NOT RUN`** | `NOT RUN` | `state7_v2` GT resolved (`4` confirmed unanswerable: `ROB_UNANS_02..04`, `NEG-HO10`; `ROB_UNANS_01` reclassified answerable); live execution not yet run |
+| **G4-12** | Clean complete Quiz sets | `>= 6/8` | **`FAIL`** | `HYBRID_DETERMINISTIC_AND_AI_JUDGED` | Historical Wave 2: **`0/8` clean `5/5` sets `< 6/8`** (Phase C fix `d6b3491` offline-verified; live rerun not authorized) |
+| **G4-13** | Joint semantic PASS Quiz slots | `>= 32/40` | **`FAIL`** | `HYBRID_DETERMINISTIC_AND_AI_JUDGED` | Historical Wave 2 (denominator `= 40` Core slots, structural ceiling `20/40`): **`16/40 (40.0%) < 32/40`** (`4` Core fails: `QZ_01:Q2/Q3`, `QZ_04:Q2`, `QZ_05:Q3`; Probes `7/8 PASS`, `PROBE_QZ_03:Q4` FAIL) |
+| **G4-14** | Study Topics Precision | `>= 90%` | **`PASS`** | `MACHINE_VERIFIED` | State 6.8.4 offline Precision = **`92.86% >= 90%`** on resolved `state7_v2` concepts |
+| **G4-15** | Study Topics Recall | `>= 90%` | **`PASS`** | `MACHINE_VERIFIED` | State 6.8.4 offline Recall = **`97.50% >= 90%`** on resolved `state7_v2` concepts |
+| **G4-16** | HTTP edge cases | `= 100%` | **`PASS`** | `HUMAN_VERIFIED` | **`9/9 = 100% PASS`** confirmed by PO in State 4 + verified in backend API regression |
+| **R4-01** | Quiz token reduction *(research objective)* | `>= 30%` | **`NOT MET`** | `MACHINE_VERIFIED` | Historical State 4 A/B result: `+12.75%` per verified question (`< 30%`); `NOT MET` preserved |
 
 ---
 
-## 2. Two-Window Groq Live Budget Schedule (NOT Authorized Yet — Zero Live Spend)
+## 2. Roadmap (`RM_02`, `RM_03`) & Tutor (`wave4_tutor_non_judge`, `wave4_tutor_judge`)
 
-Because Groq's daily limit is `200,000` TPD, the combined worst-case reservation (`230,000` tokens) **cannot fit in a single UTC day**, and separate headroom (`>= 50,000` tokens) must be reserved for the Dec 17 Final Demo:
-
-| Window | Proposed Run | Scenarios | Max Calls | Max Reserved Tokens | Prerequisites |
-| :--- | :--- | :---: | :---: | :---: | :--- |
-| **UTC Window 1** | **A. Tutor Truncation Rerun (`de77e34`)** | 3 (`TUT_05/06/08`) | `6` | `22,000` | PO live budget authorization (independent of Judge0) |
-| **UTC Window 1** | **B. `wave4_tutor_judge`** | 6 (`TUT_J01..06`) | `8` | `28,000` | PO live budget authorization + Judge0 VM evidence |
-| **UTC Window 2** | **C. Wave 2 Quiz Phase C Rerun (`d6b3491`)** | 8 Core (`QZ_01..08`) | `64` | `180,000` | PO live budget authorization (or PO scoped waiver) |
-| **Demo Day (Dec 17)** | **Final Live Presentation Reserve** | 14-step Demo | ~15 | `>= 50,000` | Kept separate from evaluation budget |
+| Track | Scope | Result | Method | Summary |
+| :--- | :--- | :---: | :--- | :--- |
+| **Roadmap (`wave3_roadmap`)** | `RM_02` (Tree), `RM_03` (Graph) | **`0/2` Semantic PASS (`FAIL`)** *(DAG acyclic `2/2`)* | `HYBRID_DETERMINISTIC_AND_AI_JUDGED` | `RM_02`: `6` items, `7` edges, noisy `T12`, duplicate BST, Heap depending on BST, missing mandatory Tree KUs (`77` noisy uncovered). `RM_03`: `12` items, **`0` prerequisite edges**, duplicates, OCR/off-topic headings, missing BFS/Dijkstra/Bellman-Ford (`23` uncovered). |
+| **Tutor Non-Judge (`wave4_tutor_non_judge`)** | `12` scenarios (`9` valid + `3` `truncated_json`) | **`7/12` overall (`77.78%` of `9` valid)** | `HYBRID_DETERMINISTIC_AND_AI_JUDGED` | `7` PASS (`TUT_01..04, 07, 10, 11`); `3` historical `truncated_json` FAIL (`TUT_05, 06, 08`, bounded retry `de77e34` awaits live rerun); `TUT_09` FAIL (`std::inplace_merge` complexity contradiction); `TUT_12` FAIL (Two Sum context leak on Link-Cut Tree — **root cause fixed in Phase D `TutorQueryBuilder`**). |
+| **Tutor Judge-Aware (`wave4_tutor_judge`)** | `6` scenarios (`TUT_J01`–`TUT_J06`) | **`BLOCKED`** *(dry-run `6/6 PASS`)* | `BLOCKED` | Awaits live Judge0 VM (`RG-12`) + PO live Groq budget approval. |
 
 ---
 
-## 3. State 7 Closure Status
+## 3. Independent Blinded Cross-Check & Pending Live Budget Schedule
 
-**State 7 Formal Status:** **`PARTIAL — NOT CLOSED`**. Prioritized Human Adjudication Queue (`57` units in `artifacts/state7_automated_closure/human_adjudication_package.json`): (1) `18` Chat → (2) `2` Roadmaps → (3) `9` Tutor Non-Judge → (4) `28` Historical Quiz questions (unless superseded by Window 2 rerun).
+- **Cross-Check Agreement (`cross_check_report.json`):** `49/57 (85.96%)` exact First-Pass vs Blinded Second-Pass agreement across all `57` active units (`100%` on Tutor `9/9` and Roadmap `2/2`; `8` disagreements in Chat/Quiz all adjudicated conservatively in favor of source evidence and strict rubric — zero forced PASS).
+- **Live Groq Consumption (This Autonomous Closure):** **`0` calls / `0` tokens**.
+- **Proposed Pending Live Budget Schedule (Requires Explicit PO Authorization; `200,000` TPD cap, preserving `>= 50,000` demo reserve):**
+  - **Window 1:** Tutor truncation rerun (`TUT_05`, `TUT_06`, `TUT_08` — `<= 6` calls / `22,000` reserved tokens) + `wave4_tutor_judge` (`<= 8` calls / `28,000` reserved tokens once VM ready).
+  - **Window 2:** Quiz Phase C Core 8 (`<= 64` calls / `180,000` reserved tokens; `0` live calls run until PO approves).

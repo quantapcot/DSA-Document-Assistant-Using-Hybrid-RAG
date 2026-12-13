@@ -213,11 +213,23 @@ class TutorQueryBuilder:
     prevent untrusted code payloads from hijacking retrieval.
     """
 
+    @staticmethod
+    def _question_overlaps_problem(
+        question: str,
+        title: str,
+        topic_labels: list[str],
+        concept_hints: list[str],
+    ) -> bool:
+        """Return True iff the user question explicitly references the problem title or topic labels."""
+        q_lower = re.sub(r"\s+", " ", question.lower()).strip()
+        if not q_lower:
+            return False
+        candidates = [c.strip().lower() for c in [title, *topic_labels] if c and len(c.strip()) >= 3]
+        return any(re.search(rf"(?<!\w){re.escape(cand)}(?!\w)", q_lower) for cand in candidates)
+
     def build(self, context: TutorPublicContext) -> str:
         parts: list[str] = []
         title = (context.problem.title or "").strip()
-        if title:
-            parts.append(title)
 
         raw_topics = context.problem.topics or []
         topic_slugs: list[str] = []
@@ -238,17 +250,29 @@ class TutorQueryBuilder:
                 elif slug:
                     topic_labels.append(slug)
 
-        if topic_labels:
-            parts.append(" ".join(topic_labels))
-            concept_hints = [
-                _TOPIC_CONCEPT_HINTS[s]
-                for s in topic_slugs
-                if s in _TOPIC_CONCEPT_HINTS
-            ]
-            if concept_hints:
-                parts.append(" ".join(concept_hints[:2]))
-
+        concept_hints = [
+            _TOPIC_CONCEPT_HINTS[s]
+            for s in topic_slugs
+            if s in _TOPIC_CONCEPT_HINTS
+        ]
         question = (context.user_question or "").strip()
+
+        # Prevent ambient workspace problem metadata from hijacking standalone DSA knowledge queries
+        # about an unrelated algorithm/data structure (fixes TUT_12 abstention leakage).
+        include_problem_context = True
+        if context.mode == TutorMode.DSA_KNOWLEDGE and question:
+            include_problem_context = self._question_overlaps_problem(
+                question, title, topic_labels, concept_hints
+            )
+
+        if include_problem_context:
+            if title:
+                parts.append(title)
+            if topic_labels:
+                parts.append(" ".join(topic_labels))
+                if concept_hints:
+                    parts.append(" ".join(concept_hints[:2]))
+
         if question:
             parts.append(question)
 

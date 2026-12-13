@@ -3,52 +3,53 @@
 **Evaluation Date:** `2026-12-14`  
 **Release Candidate Branch:** `integration/state-6-final` (`PR #31`)  
 **`origin/main` Baseline:** `df9cb3c33fca62edeb8e45db9b98bcc3403d6709` *(untouched)*  
-**Frozen State 4 Tag:** `state-4-evaluation-closed-v1` → `b37e13c59c69d6f42ff48d34e6b389fdbde4060e` *(untouched)*
+**Frozen State 4 Tag:** `state-4-evaluation-closed-v1` → `b37e13c59c69d6f42ff48d34e6b389fdbde4060e` *(untouched)*  
+**Autonomous Closure Artifacts:** `artifacts/state7_autonomous_closure/20261214_state7_autonomous_v1/` (`human_verified=false`)
 
 ---
 
 ## 1. Release Classification Decision
 
 - **Main Merge / Final Production Release:** **`NO-GO — BLOCKING DEFECTS REMAIN`**
-- **Scope Boundary:** Core Learning Stack (Real Docker Compose clean-install, Real PG16 separated roles, Real Qdrant `v1.20.3`, Real non-Judge Browser E2E `pre_integration.real.spec.ts`, Auth, Hybrid RAG, Quiz Grading, Problem Bank, Coding Workspace UI, Static Tutor, Dashboard) is **technically verified for controlled academic demonstration**. Full Final Release (`main` merge) remains **`NO-GO`** until:
-  1. **RG-12 (`BLOCKED`):** Live Ubuntu Judge0 VM (`6` `test_live_*` + `workspace-execution.real.spec.ts`) executed on VM-provisioned host.
-  2. **RG-18 (`FAIL / PENDING`):** `57` units in `human_adjudication_package.json` reviewed by Project Owner, plus PO decision on authorized live reruns (Tutor truncation `de77e34`, `wave4_tutor_judge`, Quiz Phase C `d6b3491`) vs scoped waiver for historical `G4-12`/`G4-13` `STRUCTURAL FAIL`.
-  3. **RG-01 (`PARTIAL`):** Close redundant open PRs `#30` and `#32` on GitHub Web UI (PRs `#14`, `#16`, `#17` are already closed).
+- **Academic Demo Classification:** **`GO FOR CONTROLLED NON-JUDGE CORE LEARNING STACK DEMO`** (`13/14` demo steps verified on Real Infrastructure; Step 14 Live Judge0 `BLOCKED`).
+- **Remaining Blockers Before `main` Merge:**
+  1. **RG-12 (`BLOCKED`):** Live Ubuntu Judge0 VM (`6` `test_live_*` + `workspace-execution.real.spec.ts`) — automated handover script `scripts/run_judge0_vm_qualification.ps1` + ingester `scripts/ingest_judge0_qualification.py` ready for the VM host.
+  2. **RG-18 (`FAIL`):** Automated semantic evaluation of all `57/57` active units + `5` exceptions is **COMPLETE** (zero manual PO review queue), but AI-judged quality gates `G4-07` (`50.0%`), `G4-10` (`78.55%/87.28%`), `G4-12` (`0/8`), `G4-13` (`16/40`), and Roadmap (`0/2`) remain **`FAIL`**, and formal Human QA policy is retained unless PO issues a formal scope/methodology decision or approves live reruns (`78` calls / `230k` reserved tokens).
 
 ---
 
 ## 2. 20-Gate Release Matrix (`RG-01` – `RG-20`)
 
-| Gate | Requirement | Status | Evidence Level | Evidence / Known Limitations | Remaining Blocker / Owner Action |
+| Gate | Requirement | Status | Evidence Level | Evidence / Known Limitations | Remaining Action |
 | :--- | :--- | :---: | :--- | :--- | :--- |
-| **RG-01** | Git baseline & integration consistency | **`PARTIAL`** | `STATIC REVIEW` | `31/35` branches ancestors of integration; PR `#14/#16/#17` closed; `main` & State 4 tag untouched | PO close redundant PR `#30` & `#32` on GitHub UI; keep PR `#31` |
-| **RG-02** | Clean installation (`docker compose` full-stack smoke) | **`PASS`** *(Core stack)* | `REAL INFRASTRUCTURE` | **`docker_smoke.py --full-backend` PASS (`EXIT 0`)** on isolated project `dsa-auth-smoke-de658cdf1d`: 7 containers `Healthy`, build + unified migrate + Auth/Mailpit + Nginx `/ready 200` + model warmup | Judge0 VM optional stack tracked under RG-12 |
-| **RG-03** | Database migration & persistence | **`PASS`** | `REAL INFRASTRUCTURE` | Distinct non-superuser migrator vs runtime PG16 test (`test_phase_b_migration_roles_pg16.py` PASS) + `alembic check` PASS + `78/78` PG16 (historical same-day `aeb218a`) | None |
-| **RG-04** | Auth & account isolation | **`PASS`** | `REAL FULL-STACK E2E`, `REAL INFRASTRUCTURE` | `docker_smoke.py` (register/Mailpit/CSRF/refresh/logout) + `pre_integration.real.spec.ts` (Alice vs Bob `403`) + `auth.test.tsx` (`16/16`) | None |
-| **RG-05** | Document ingestion & management | **`PASS`** | `OFFLINE UNIT`, `REAL INFRASTRUCTURE` | Cleaner, source quality guard, orphan cleanup, System KB 403 guard; PR #14 OCR `DEFERRED` | None |
-| **RG-06** | Hybrid RAG runtime (`E5-small` + `BGE` + `dsa_chunks_v2_e5`) | **`PASS`** | `REAL INFRASTRUCTURE` | Real server-mode Qdrant `v1.20.3` isolation/delete/restart PASS + local runtime `dsa_chunks_v2_e5` (`6,518` pts, dim `384`) | None |
-| **RG-07** | Chat & citations | **`PARTIAL`** | `LIVE PROVIDER` (historical) | `G4-09` syntax/presence `20/20 PASS`; `G4-08` `2/20 (10%)`; `G4-07`/`G4-10` (`18` answered) `HUMAN_ADJUDICATION_PENDING` | PO review of `18` Chat units |
-| **RG-08** | Quiz generation & backend grading | **`FAIL`** *(live hist.)* / **`PASS`** *(offline)* | `OFFLINE UNIT`, `REAL FULL-STACK E2E` | Real browser Exam Quiz anti-leakage + backend grading PASS; Phase C yield fixes (`d6b3491`) `17/17` offline PASS; historical Wave 2 `G4-12` (`0/8`) & `G4-13` (`20/40`) `STRUCTURAL FAIL` | PO decision: authorize Window 2 Phase C rerun or waiver |
-| **RG-09** | Study Topics & Roadmap | **`PARTIAL`** | `OFFLINE UNIT`, `REAL FULL-STACK E2E` | Offline Recall `97.50%`, Precision `92.86%`; real browser Roadmap save/Dashboard/reload PASS; `RM_02/03` `HUMAN_ADJUDICATION_PENDING` | PO review of `2` Roadmaps |
-| **RG-10** | DSA Problem Bank (`6a03` + 8 Golden) | **`PASS`** | `REAL INFRASTRUCTURE`, `REAL FULL-STACK E2E` | `pre_integration.real.spec.ts` with least-privilege `practice_api` PASS + `15/15` Golden PG16 (historical) | None |
-| **RG-11** | Coding Workspace (`Python 3` & `C++17`) | **`PASS`** | `MOCK INTEGRATION`, `REAL FULL-STACK E2E` | `practice.test.tsx` (`26/26`), `practice-draft.test.ts` (`3/3`), real browser `/practice/two-sum-e2e` PASS | Live execution depends on RG-12 |
-| **RG-12** | Live Judge0 CE execution (`6` live tests + real E2E) | **`BLOCKED`** | `REAL INFRASTRUCTURE` (PG16 only) | PG16 `68/68` PASS; `verify_execution_preflight.py` confirms VirtualBox & `127.0.0.1:12358` absent locally | Execute handover in `FINAL_LOCAL_RUNBOOK.md` Sec. 6 on VM host |
-| **RG-13** | Tutor-Judge integration (`6.6.2B` / `6.6.6`) | **`PARTIAL`** | `OFFLINE UNIT`, `REAL FULL-STACK E2E` | `101/101` Tutor offline + real browser `tutor_assist_ok` + `6/6` `wave4_tutor_judge` dry-run + bounded retry (`de77e34`) PASS | Live `wave4_tutor_judge` (`6` ca) + `TUT_05/06/08` rerun await VM & PO Groq budget |
-| **RG-14** | Learning History, Progress & Dashboard (`6.7.0–6.7.6`) | **`PASS`** | `REAL FULL-STACK E2E`, `REAL INFRASTRUCTURE` | Distinct-role PG16 `6c02` PASS + `pre_integration.real.spec.ts` full persistence PASS + `test_coding_practice_progress.py` | None |
-| **RG-15** | Full Backend/Frontend Regression & GitHub CI | **`PASS`** | `OFFLINE UNIT`, `MOCK INTEGRATION` | **GitHub Actions CI 100% GREEN** on `c00b223` — Push Run [`49151745834`](https://github.com/quantapcot/DSA-Document-Assistant-Using-Hybrid-RAG/actions/runs/49151745834) & PR #31 Run [`49151752685`](https://github.com/quantapcot/DSA-Document-Assistant-Using-Hybrid-RAG/actions/runs/49151752685): `Backend Offline Regression` (`success`) + `Frontend Lint, Unit Tests & Production Build` (`success`); clean clone `803/803` Backend + `81/81` Frontend + `tsc -b` + `vite build` PASS | None |
-| **RG-16** | Real browser E2E | **`PARTIAL`** | `REAL FULL-STACK E2E`, `MOCK INTEGRATION` | **Real non-Judge E2E (`pre_integration.real.spec.ts`): `1/1 PASS` (`9.8s`)** + Mock `app.spec.ts`: `18/18 PASS`; live `workspace-execution.real.spec.ts` `BLOCKED` by RG-12 | Run `workspace-execution.real.spec.ts` on Judge0 VM host |
-| **RG-17** | Security verification | **`PASS`** *(verified non-VM scope)* | `REAL INFRASTRUCTURE`, `REAL FULL-STACK E2E` | Distinct non-superuser DB roles, `practice_database_role_rejected`, CSRF `403`, cross-account `403`/`404`, hidden testcase DB guard, Tutor anti-spoiler & false-Accepted `503` verified | Live Judge0 VM sandbox isolation separate (RG-12) |
-| **RG-18** | State 7 evaluation closure | **`FAIL / PENDING`** | `OFFLINE UNIT`, `LIVE PROVIDER` (historical) | Hardened scorer (`4/4` PASS), `5/5` ZIP SHA-256 PASS, full `G4-01..16` inventory, `57`-unit neutral `human_adjudication_package.json` | PO Human Adjudication (`57` units) + live rerun / waiver decision |
-| **RG-19** | Documentation & reproducible evidence | **`PASS`** | `STATIC REVIEW`, `OFFLINE UNIT` | Single-source `docs/FINAL_*.md`, sub-state traceability appendix, verified `/ready` runbook, portable CLI scorer | None |
-| **RG-20** | Demo readiness (Dec 17, 2026) | **`PARTIAL`** | `REAL FULL-STACK E2E` (non-Judge) | Core Learning non-Judge E2E rehearsed & PASS (`pre_integration.real.spec.ts`); full live Groq + Judge0 14-step rehearsal pending VM & demo TPD reserve | Rehearse live Groq + Judge0 steps on VM host before Dec 17 |
+| **RG-01** | Git baseline & integration consistency | **`PASS`** | `MACHINE_VERIFIED` | Only `PR #31` open (`PR #14, #16, #17, #30, #32` closed); `main` & State 4 tag untouched; clean tracked tree | None |
+| **RG-02** | Clean installation (`docker compose` full-stack smoke) | **`PASS`** *(Core stack)* | `REAL INFRASTRUCTURE` | `docker_smoke.py --full-backend` PASS (`EXIT 0`, `14m49s`, `7/7` containers Healthy, Nginx `/ready 200`, model warmup) | Judge0 VM optional stack under RG-12 |
+| **RG-03** | Database migration & persistence | **`PASS`** | `REAL INFRASTRUCTURE` | Distinct non-superuser migrator vs runtime PG16 `6c02` PASS (`test_phase_b_migration_roles_pg16.py`) + `alembic check` PASS | None |
+| **RG-04** | Auth & account isolation | **`PASS`** | `REAL FULL-STACK E2E` | Mailpit/CSRF/refresh + `pre_integration.real.spec.ts` (Alice vs Bob `403`) + `auth.test.tsx` (`16/16`) | None |
+| **RG-05** | Document ingestion & management | **`PASS`** | `OFFLINE UNIT` | Cleaner, source quality guard, orphan cleanup, System KB `403` guard; PR `#14` OCR `DEFERRED` | None |
+| **RG-06** | Hybrid RAG runtime (`E5-small` + `BGE` + `dsa_chunks_v2_e5`) | **`PASS`** | `REAL INFRASTRUCTURE` | Real server-mode Qdrant `v1.20.3` isolation/delete/restart PASS + `6,518` runtime pts (`0%` truncation) | None |
+| **RG-07** | Chat & citations (`G4-07..10`) | **`FAIL`** | `AI_JUDGED` | `G4-08` `2/20 (10% PASS)`; `G4-09` `17/18` strict 6-layer (`18/18` excl. Python `[]` code); **`G4-07` `10/20 (50.0% FAIL)`**; **`G4-10` `78.55%/87.28% (FAIL)`** | Improve extractive fallback & context synthesis |
+| **RG-08** | Quiz generation & backend grading (`G4-12/13`) | **`FAIL`** *(live hist.)* / **`PASS`** *(offline)* | `HYBRID_DETERMINISTIC_AND_AI_JUDGED` | Real browser Exam Quiz anti-leakage + grading PASS; historical Wave 2 **`G4-12` `0/8` & `G4-13` `16/40` FAIL**; Phase C fix (`d6b3491`) offline PASS | PO authorize Window 2 Phase C rerun or waiver |
+| **RG-09** | Study Topics (`G4-14/15`) & Roadmap | **`FAIL`** *(Roadmap)* / **`PASS`** *(Topics)* | `AI_JUDGED` | Topics `G4-14` `92.86%` & `G4-15` `97.50%` PASS; real browser Roadmap save/Dashboard PASS; **`RM_02` & `RM_03` `0/2` semantic PASS** | Fix Roadmap heading filter & prerequisite builder |
+| **RG-10** | DSA Problem Bank (`6a03` + 8 Golden) | **`PASS`** | `REAL FULL-STACK E2E` | `pre_integration.real.spec.ts` with least-privilege `practice_api` PASS + `15/15` Golden PG16 | None |
+| **RG-11** | Coding Workspace (`Python 3` & `C++17`) | **`PASS`** | `REAL FULL-STACK E2E` | `practice.test.tsx` (`26/26`), `practice-draft.test.ts` (`3/3`), real browser `/practice/two-sum-e2e` PASS | Live execution under RG-12 |
+| **RG-12** | Live Judge0 CE execution (`6` live tests + real E2E) | **`BLOCKED`** | `REAL INFRASTRUCTURE` *(PG16 only)* | PG16 `68/68` PASS; VirtualBox VM absent locally; automated handover `scripts/run_judge0_vm_qualification.ps1` + ingester ready | Execute handover on VM host |
+| **RG-13** | Tutor-Judge integration (`6.6.2B` / `6.6.6`) | **`PARTIAL`** | `AI_JUDGED` | Offline Tutor PASS + **Phase D `TUT_12` query-leakage fixed**; historical non-Judge `7/12` (`3` `truncated_json`, `TUT_09`, `TUT_12` FAIL); `wave4_tutor_judge` (`6` ca) `BLOCKED` by RG-12 | Live rerun on VM + PO budget |
+| **RG-14** | Learning History, Progress & Dashboard (`6.7.0–6.7.6`) | **`PASS`** | `REAL FULL-STACK E2E` | Distinct-role PG16 `6c02` PASS + `pre_integration.real.spec.ts` full persistence PASS | None |
+| **RG-15** | Full Backend/Frontend Regression & GitHub CI | **`PASS`** | `MACHINE_VERIFIED` | **GitHub Actions CI 100% GREEN** on `41db090` (Push [`49152200691`](https://github.com/quantapcot/DSA-Document-Assistant-Using-Hybrid-RAG/actions/runs/49152200691), PR #31 [`49152205933`](https://github.com/quantapcot/DSA-Document-Assistant-Using-Hybrid-RAG/actions/runs/49152205933)) + `c00b223` (`842` Linux CI tests) + `81/81` Frontend | Re-verify green CI after final push |
+| **RG-16** | Real browser E2E | **`PARTIAL`** | `REAL FULL-STACK E2E` | Real non-Judge `pre_integration.real.spec.ts`: `1/1 PASS` (`9.8s`) + Mock `app.spec.ts`: `18/18 PASS`; live `workspace-execution.real.spec.ts` `BLOCKED` by RG-12 | Run live Judge0 E2E on VM host |
+| **RG-17** | Security verification | **`PASS`** *(non-VM scope)* | `REAL FULL-STACK E2E` | Non-superuser DB roles, `practice_database_role_rejected`, CSRF `403`, cross-account `403`, hidden testcase guard, Tutor anti-spoiler & false-Accepted `503` | Live VM sandbox isolation under RG-12 |
+| **RG-18** | State 7 evaluation closure | **`FAIL`** | `AI_JUDGED` | **`57/57` active units + `5` exceptions automated semantic evaluation COMPLETE** (`49/57` = `85.96%` blinded cross-check agreement; `human_verified=false`); `G4-07/10/12/13` & Roadmap FAIL | PO scope/waiver decision or live rerun budget |
+| **RG-19** | Documentation & reproducible evidence | **`PASS`** | `MACHINE_VERIFIED` | `13` machine-readable closure artifacts + `verify_final_reports_consistency.py` PASS + exact State 4 gate alignment | None |
+| **RG-20** | Demo readiness (Dec 17, 2026) | **`PARTIAL`** | `REAL FULL-STACK E2E` | `13/14` demo steps verified on Real Infra (+ Mock LLM where noted); Step 14 live Judge0 `BLOCKED` | Rehearse live Groq + Judge0 on VM host |
 
 ---
 
 ## 3. Post-Approval Merge & Final Release Tag Procedure (Execute ONLY After PO GO Sign-Off)
 
 ```powershell
-# 1. Confirm all remaining PO gates (RG-12, RG-18, PR #30/#32 cleanup) are explicitly signed off.
-# 2. On GitHub UI: Close PR #30 and PR #32 -> Merge PR #31 (integration/state-6-final -> main) via merge commit (no force-push).
+# 1. Confirm RG-12 (Judge0 VM package ingested PASS) and RG-18 (PO scope/waiver or live rerun sign-off).
+# 2. On GitHub UI: Merge PR #31 (integration/state-6-final -> main) via merge commit (no force-push).
 # 3. Tag Final Release on verified main commit:
 git fetch origin
 git checkout main

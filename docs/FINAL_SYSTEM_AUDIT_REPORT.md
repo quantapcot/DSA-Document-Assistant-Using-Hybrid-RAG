@@ -8,7 +8,7 @@
 
 ---
 
-## 1. Git Branch & Pull Request Reconciliation (35 Remote Branches, 6 Open PRs)
+## 1. Git Branch & Pull Request Reconciliation (35 Remote Branches, 1 Open PR: #31)
 
 - **Fully integrated ancestors (`31 / 35` remote branches):** Verified via `git merge-base --is-ancestor <ref> origin/integration/state-6-final`, including `origin/main` (`df9cb3c`), `origin/feat/state-6-support` (`80f2453`, PR #30), `origin/feat/state-6-coding-workspace` (`0f34b16`, PR #32), and `origin/integration/state-1-5-sync` (`c232b30`).
 - **Divergent remote branches (`4 / 35`):**
@@ -19,11 +19,11 @@
 | `origin/don-dep-ui-frontend` | `92d1893` | `f60939bd35` | **0 files** (merge commit only) | `REDUNDANT` | Zero unique changes; không merge; giữ branch. |
 | `origin/data_preprocessing` (**PR #14**) | `f4d9476` | `b84f09450f` | 13 files (`easyocr`, `ocr_engine.py`, old `chunker.py`, 6,525-chunk corpus) | **`CLOSED — DEFERRED`** | **Đã đóng trên GitHub (không merge).** OCR không thuộc phạm vi Final; xung đột corpus đóng băng 6,366 chunks & cleaner 6.8.5. |
 | `origin/docs/sync-project-docs-w4-w9` (**PR #17**) | `cc5f6ea` | `b84f09450f` | 23 files (W4–W9 MVP V2 Streamlit-era docs) | `CLOSED — SUPERSEDED` | **Đã đóng trên GitHub**; thay bằng `docs/FINAL_*.md`, giữ branch làm lưu trữ W4–W9. |
-| `origin/feat/state-6-support` (**PR #30**) | `80f2453` | Strict ancestor | **0 unique commits** | `OPEN — FULLY INTEGRATED` | **Cần PO đóng PR #30 trên GitHub UI** dẫn về PR #31. Không xóa branch. |
-| `origin/feat/state-6-coding-workspace` (**PR #32**) | `0f34b16` | Strict ancestor | **0 unique commits** (merged in `c53105b`) | `OPEN — FULLY INTEGRATED` | **Cần PO đóng PR #32 trên GitHub UI** dẫn về PR #31. Không xóa branch. |
-| `origin/integration/state-6-final` (**PR #31**) | Active HEAD | — | Single unified Release Candidate PR | **`KEEP OPEN`** | Giữ làm PR duy nhất hướng về `main`; chỉ merge sau khi PO phê duyệt GO. |
+| `origin/feat/state-6-support` (**PR #30**) | `80f2453` | Strict ancestor | **0 unique commits** | `CLOSED — FULLY INTEGRATED` | **Đã đóng trên GitHub**; lịch sử đã hợp nhất đầy đủ trong PR #31. Giữ branch làm lưu trữ. |
+| `origin/feat/state-6-coding-workspace` (**PR #32**) | `0f34b16` | Strict ancestor | **0 unique commits** (merged in `c53105b`) | `CLOSED — FULLY INTEGRATED` | **Đã đóng trên GitHub**; lịch sử đã hợp nhất đầy đủ trong PR #31. Giữ branch làm lưu trữ. |
+| `origin/integration/state-6-final` (**PR #31**) | Active HEAD | — | Single unified Release Candidate PR | **`KEEP OPEN`** | PR duy nhất còn mở hướng về `main`; chỉ merge sau khi PO phê duyệt GO. |
 
-> **GitHub CLI note:** `gh` CLI không được cài cục bộ. PR `#14`, `#16`, `#17` đã được đóng; chỉ còn PR `#30` (<https://github.com/quantapcot/DSA-Document-Assistant-Using-Hybrid-RAG/pull/30>) và PR `#32` (<https://github.com/quantapcot/DSA-Document-Assistant-Using-Hybrid-RAG/pull/32>) cần Project Owner đóng trên GitHub Web UI.
+> **GitHub PR state verified:** PR `#14`, `#16`, `#17`, `#30`, `#32` đều **ĐÃ ĐÓNG** trên GitHub; chỉ còn duy nhất **PR #31** (`integration/state-6-final -> main`) mở. Không cần PO đóng thêm PR nào.
 
 ---
 
