@@ -40,7 +40,7 @@ services:
 
   auth-migrate:
     <<: *backend-image
-    command: ["alembic", "upgrade", "head"]
+    command: ["sh", "-ec", "alembic upgrade head && python -m app.learning.schema upgrade"]
     env_file: *backend-env-files
     depends_on:
       postgres:
@@ -54,6 +54,19 @@ services:
       ENV: ${DSA_BACKEND_ENV:-docker-local}
     restart: unless-stopped
     stop_grace_period: 60s
+    depends_on:
+      auth-migrate:
+        condition: service_completed_successfully
+
+  execution-worker:
+    <<: *backend-image
+    profiles: [execution]
+    command: ["python", "-m", "app.practice.execution_worker"]
+    env_file: *backend-env-files
+    environment:
+      ENV: ${DSA_BACKEND_ENV:-docker-local}
+    restart: unless-stopped
+    stop_grace_period: 45s
     depends_on:
       auth-migrate:
         condition: service_completed_successfully

@@ -24,6 +24,7 @@ import { useTheme } from "@/session/ThemeContext";
 
 const NAV_ITEMS = [
   { to: "/", label: "Tổng quan", end: true },
+  { to: "/dashboard", label: "Bảng điều khiển", end: false },
   { to: "/documents", label: "Tài liệu", end: false },
   { to: "/chat", label: "Hỏi đáp AI", end: false },
   { to: "/quiz", label: "Trắc nghiệm", end: false },
@@ -35,7 +36,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   const normalizedPath = useLocation().pathname.replace(/\/+$/, "").toLowerCase();
   const isAccountPage = ACCOUNT_PATHS.has(normalizedPath);
   const isPracticePage = normalizedPath === "/practice" || normalizedPath.startsWith("/practice/");
-  const bypassStudySessionOverlay = isAccountPage || isPracticePage;
+  const isPracticeDetail = /^\/practice\/[^/]+$/.test(normalizedPath);
+  const isDashboardPage = normalizedPath === "/dashboard";
+  const bypassStudySessionOverlay = isAccountPage || isPracticePage || isDashboardPage;
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const { theme, toggleTheme } = useTheme();
   const { session, status, notice, clearNotice, errorMessage, startNewSession, isBusy } = useSession();
@@ -184,7 +187,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         )}
 
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6">
+        <main className={cn("mx-auto w-full min-w-0 flex-1 px-4 py-6 sm:px-6", isPracticeDetail ? "max-w-[100rem]" : "max-w-6xl")}>
           {!bypassStudySessionOverlay && notice && (
             <div
               role="status"

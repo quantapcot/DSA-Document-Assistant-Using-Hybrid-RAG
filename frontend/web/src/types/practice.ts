@@ -1,15 +1,10 @@
 export type Difficulty = "easy" | "medium" | "hard";
 
-export type SupportedLanguage = "python3" | "cpp17" | "cpp20" | "cpp23";
+export type SupportedLanguage = (typeof SUPPORTED_LANGUAGES)[number];
 
 export const DIFFICULTIES: readonly Difficulty[] = ["easy", "medium", "hard"];
 
-export const SUPPORTED_LANGUAGES: readonly SupportedLanguage[] = [
-  "python3",
-  "cpp17",
-  "cpp20",
-  "cpp23",
-];
+export const SUPPORTED_LANGUAGES = ["python3", "cpp17"] as const;
 
 export interface ProblemTopic {
   slug: string;

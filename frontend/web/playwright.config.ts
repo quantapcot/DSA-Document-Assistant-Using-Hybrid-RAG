@@ -6,7 +6,11 @@ const baseURL = externalWebUrl ?? "http://127.0.0.1:4173";
 
 export default defineConfig({
   testDir: "./e2e",
-  testMatch: realStack ? "**/auth.real.spec.ts" : "**/app.spec.ts",
+  testMatch: process.env.E2E_EXECUTION_FIXTURE === "1"
+    ? "**/workspace-execution.real.spec.ts"
+    : realStack
+      ? ["**/auth.real.spec.ts", "**/pre_integration.real.spec.ts"]
+      : "**/app.spec.ts",
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
@@ -18,15 +22,7 @@ export default defineConfig({
       ? { channel: process.env.PLAYWRIGHT_CHANNEL as "msedge" | "chrome" }
       : {}),
   },
-  webServer: externalWebUrl ? undefined : {
-    command: process.platform === "win32" ? "npm.cmd run dev -- --port 4173" : "npm run dev -- --port 4173",
-    url: baseURL,
-    reuseExistingServer: !process.env.CI,
-    env: {
-      VITE_USE_MOCK_API: realStack ? "false" : "true",
-      ...(realStack ? { VITE_API_BASE_URL: "/" } : {}),
-    },
-  },
+  globalSetup: externalWebUrl ? undefined : "./e2e/vite.setup.ts",
   projects: realStack ? [{ name: "real-chromium", use: { ...devices["Desktop Chrome"] } }] : [
     {
       name: "desktop",

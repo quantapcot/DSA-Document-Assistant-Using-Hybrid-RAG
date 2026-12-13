@@ -1,67 +1,74 @@
 # DSA Document Assistant Using Hybrid RAG
 
-Intelligent Document Workspace là trợ lý học DSA dùng tài liệu của từng phiên. React quản lý tài khoản và phiên học ẩn danh qua FastAPI. Hybrid Retrieval tìm nguồn trong Qdrant. Chat, Quiz và Study Roadmap dùng Groq.
+**Intelligent Document Workspace** là nền tảng hỗ trợ học tập và luyện lập trình môn **Cấu trúc Dữ liệu & Giải thuật (DSA)** kết hợp **Hybrid RAG** (BM25 + Dense `intfloat/multilingual-e5-small` + RRF + `BAAI/bge-reranker-v2-m3` trên Qdrant `v1.20.3`), **React + Vite + TypeScript**, **FastAPI**, **PostgreSQL 16**, **AI Code Tutor (9 chế độ)**, **Learning History & Dashboard**, và **Coding Workspace + Judge0 CE** (chạy trong Ubuntu VM cô lập).
 
-## Chạy bằng Docker Compose
+---
 
-Thành viên mới bắt đầu với [Member Quick Start](docs/STATE_6_MEMBER_QUICKSTART.md) để cài môi trường, chạy local và kiểm tra Coding Practice. Khi cần chạy toàn bộ stack, xem [Docker Handoff](docs/STATE_6_LOCAL_DOCKER_GUIDE.md) và mở React tại <http://localhost:8080>.
+## Tài liệu chính thức (Single Source of Truth — Final)
 
-## Chạy trên máy local
+- **Lộ trình & kiểm kê toàn dự án (State 1–7):** [FINAL_MASTER_ROADMAP.md](docs/FINAL_MASTER_ROADMAP.md)
+- **Kiểm toán Git, PR, Workspace & Kiến trúc:** [FINAL_SYSTEM_AUDIT_REPORT.md](docs/FINAL_SYSTEM_AUDIT_REPORT.md)
+- **Báo cáo kiểm chứng hệ thống & bảo mật:** [FINAL_INTEGRATION_VERIFICATION_REPORT.md](docs/FINAL_INTEGRATION_VERIFICATION_REPORT.md)
+- **Báo cáo đánh giá State 4 & State 7:** [FINAL_EVALUATION_CLOSURE_REPORT.md](docs/FINAL_EVALUATION_CLOSURE_REPORT.md)
+- **Checklist 20 cổng phát hành (RG-01 – RG-20):** [FINAL_RELEASE_READINESS_CHECKLIST.md](docs/FINAL_RELEASE_READINESS_CHECKLIST.md)
+- **Hướng dẫn vận hành local & kịch bản Demo Final:** [FINAL_LOCAL_RUNBOOK.md](docs/FINAL_LOCAL_RUNBOOK.md)
 
-Dùng Python 3.11. Từ thư mục gốc trong PowerShell:
+---
 
-```powershell
-py -3.11 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-if (-not (Test-Path backend/.env)) {
-    Copy-Item backend/.env.example backend/.env
-}
-```
+## Chức năng chính
 
-Điền `GROQ_API_KEY` trong `backend/.env`. Mặc định dùng `https://api.groq.com/openai/v1` và `openai/gpt-oss-120b`. Xem [cấu hình Groq](backend/app/generation/README.md).
+1. **Quản lý tài liệu & Hybrid RAG Chat:** Upload PDF/DOCX (làm sạch nhiễu học thuật, chunking 512/100; *lưu ý: OCR cho PDF scan không thuộc phạm vi Final*), hỏi đáp có trích dẫn `[1]`, `[2]` theo nguồn và kiểm soát từ chối trả lời khi thiếu bằng chứng.
+2. **Sinh Quiz & Chấm điểm Server-side:** Sinh bộ câu hỏi trắc nghiệm từ tài liệu (chế độ `exam` ẩn đáp án trước khi nộp, chấm điểm tất định phía backend, lưu lịch sử trên PostgreSQL 16).
+3. **Chủ đề học tập (Study Topics) & Lộ trình ôn tập (Learning Roadmap):** Trích xuất khái niệm DSA song ngữ Việt–Anh, tạo và lưu lộ trình học tập theo phiên bản kèm theo dõi tiến độ.
+4. **Ngân hàng bài tập (DSA Problem Bank) & Coding Workspace:** Danh mục bài tập có lọc theo chủ đề/độ khó, trình soạn thảo Monaco hỗ trợ **Python 3** và **C++17**, lưu bản nháp tự động, và thực thi qua **PostgreSQL Execution Queue + Execution Worker + Judge0 CE VM** (tắt mặc định an toàn).
+5. **AI Code Tutor (9 chế độ):** Giải thích code, hỏi đáp ngữ cảnh, debug tĩnh & gắn kết quả Judge xác thực phía server (`ExecutionStoreJudgeAdapter`), review code, gợi ý từng cấp 1–3 chống lộ lời giải, phân tích độ phức tạp, tối ưu hóa và tra cứu System DSA Knowledge Base v1.1.0.
+6. **Xác thực & Personal Learning Dashboard:** Đăng ký/xác minh email (Mailpit local), đăng nhập JWT/refresh token, chuyển đổi không gian học tài khoản (`acct-...`) vs khách, bảng điều khiển tổng hợp tiến độ học & luyện code.
 
-Chạy hai terminal riêng:
+---
 
-```powershell
-.\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
-```
+## Khởi chạy nhanh bằng Docker Compose
 
-```powershell
-Set-Location frontend
-..\.venv\Scripts\python.exe -m streamlit run app.py
-```
-
-Hai lệnh trên chạy Streamlit tại [localhost:8501](http://localhost:8501) và tài liệu FastAPI tại [localhost:8000/docs](http://localhost:8000/docs). Thư mục `data/runtime` giữ registry phiên và file tạm qua restart backend.
-
-Để chạy React/Vite trực tiếp với FastAPI, xem [Member Quick Start](docs/STATE_6_MEMBER_QUICKSTART.md#local-development-mode). [Hướng dẫn vận hành Authentication](docs/STATE_6_1_AUTH_SETUP.md) mô tả thêm các tác vụ quản trị Auth.
-
-## Demo
-
-1. Mở React. Giao diện tạo một phiên học khách khi cần.
-2. Tải PDF hoặc DOCX, tối đa 10 file/lượt và 15 MB/file.
-3. Hỏi ở Chat và mở nguồn tham khảo. Với câu hỏi nhiều chủ đề, Chat tìm bằng chứng cho từng chủ đề và báo phần chưa đủ căn cứ. Trong Quiz, chọn một chủ đề và 1–5 câu. Trích đoạn và đáp án hiện sau khi chấm.
-4. Mở **Chủ đề học tập** để xem các chủ đề trích từ tài liệu trong phiên. Dùng tab **Lộ trình ôn tập** trên cùng trang để tạo Study Roadmap.
-5. Tạo phiên mới để bắt đầu với tài liệu và lịch sử trống. Dùng **Xóa phiên học hiện tại** để thu hồi token và xóa file, embeddings của phiên đó.
-
-Phiên mặc định hết hạn sau 8 giờ. Backend dọn dữ liệu hết hạn lúc khởi động và mỗi 5 phút. Xem [hợp đồng API](docs/data_contracts.md) và [kiến trúc Docker State 6](docs/STATE_6_REACT_DOCKER_ARCHITECTURE.md).
-
-## Kiểm tra chất lượng chunking
-
-Để bật xuất debug, đặt `EXPORT_DEBUG_CHUNKS=true` trong `backend/.env` và khởi động lại backend. Sau khi upload và lập chỉ mục thành công, mở `data/runtime/debug_chunks/<workspace_id>/<document_id>_chunks.jsonl` trong VS Code. File UTF-8 chứa văn bản chunk và thông tin nguồn. Backend cập nhật file khi upload lại và dọn file khi xóa tài liệu, xóa phiên hoặc phiên hết hạn. Git bỏ qua các file xuất trong thư mục runtime.
-
-## Kiểm thử
+Xem hướng dẫn chi tiết tại [FINAL_LOCAL_RUNBOOK.md](docs/FINAL_LOCAL_RUNBOOK.md).
 
 ```powershell
-.\.venv\Scripts\python.exe -m pip install pytest -r evaluation/requirements.txt
-.\.venv\Scripts\python.exe -m pytest -q
+Copy-Item .env.example .env
+# Điền AUTH_POSTGRES_PASSWORD, AUTH_DATABASE_URL, AUTH_SECRET_KEY, AUTH_EMAIL_OUTBOX_KEY, GROQ_API_KEY
+docker compose up -d --build
 ```
 
-Các test tự động dùng provider giả lập. Nếu có `GROQ_API_KEY`, chạy
-`python tests/smoke_groq.py` để kiểm tra Chat, Quiz và Roadmap với một đoạn
-tài liệu mẫu. Lệnh trả mã 77 khi thiếu key. Hướng dẫn benchmark nằm trong
-[Evaluation README](evaluation/README.md).
+- **React Web UI:** <http://127.0.0.1:8080>
+- **Readiness Check (kiểm tra Qdrant + Auth + Learning `6c02`, trả `503` nếu thiếu):** <http://127.0.0.1:8080/ready>
+- **Liveness Check:** <http://127.0.0.1:8080/health> và <http://127.0.0.1:8080/nginx-health>
+- **Mailpit UI (email xác minh local):** <http://127.0.0.1:8025>
+- **Legacy Streamlit UI (tùy chọn):** `docker compose --profile legacy up -d` → <http://127.0.0.1:8501>
+- **Full Coding Execution với Judge0 CE VM:** xem mục 3 trong [FINAL_LOCAL_RUNBOOK.md](docs/FINAL_LOCAL_RUNBOOK.md) và kiểm tra preflight bằng:
+  ```powershell
+  & .\.venv\Scripts\python.exe scripts\verify_execution_preflight.py --json
+  ```
 
-## Phân công ở mốc Tuần 4
+---
+
+## Kiểm thử & Đánh giá
+
+```powershell
+# Cài đặt đầy đủ phụ thuộc kiểm thử (không đưa eval bloat vào Docker image Backend)
+& .\.venv\Scripts\python.exe -m pip install -r requirements-test.txt
+
+# Backend offline regression (0 live LLM calls — khớp GitHub Actions CI)
+& .\.venv\Scripts\python.exe -m pytest tests/ --ignore=tests/auth/test_practice_migrations.py --ignore=tests/auth/test_execution_queue.py --ignore=tests/auth/test_execution_worker.py --ignore=tests/auth/test_judging_engine.py --ignore=tests/auth/test_execution_api.py --ignore=tests/auth/test_migrations.py --ignore=tests/auth/test_outbox.py --ignore=tests/auth/test_practice_seed.py --ignore=tests/auth/test_practice_catalog.py --ignore=tests/auth/test_api.py --ignore=tests/auth/test_core.py --ignore=tests/auth/test_study_compatibility.py --ignore=tests/auth/test_workspace_browser.py --ignore=tests/auth/test_local_launcher.py --ignore=tests/learning/test_state67_postgres.py --ignore=tests/tutor/test_tutor_postgres.py -q
+
+# Frontend typecheck, unit tests & production build
+Push-Location frontend\web
+npm run lint; npm test; npm run build
+Pop-Location
+
+# Tái lập chấm điểm tự động State 7 (0 live LLM calls)
+& .\.venv\Scripts\python.exe scripts\score_state7_automated.py
+```
+
+---
+
+## Phân công ban đầu (Mốc Tuần 4)
 
 | Mã | Thành viên | Vai trò chính | Phần bàn giao cụ thể Tuần 4 |
 |---|---|---|---|

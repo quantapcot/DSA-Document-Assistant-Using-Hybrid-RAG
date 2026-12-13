@@ -23,7 +23,7 @@ ValidationMode = Literal["historical_snapshot", "downstream_checkout"]
 
 # Supported text extensions eligible for in-memory CRLF -> LF hash normalization
 # in downstream_checkout mode (Windows Git autocrlf). Binary files NEVER use this.
-CRLF_NORMALIZABLE_TEXT_SUFFIXES: frozenset[str] = frozenset({".jsonl", ".json", ".csv", ".md"})
+CRLF_NORMALIZABLE_TEXT_SUFFIXES: frozenset[str] = frozenset({".jsonl", ".json", ".csv", ".md", ".svg", ".txt"})
 
 # Versioned, explicitly approved downstream exceptions (B-03, approved by Evaluation Owner & QA Lead
 # on 2026-12-03T03:36:45+00:00). These 7 large Stage 04 artifacts were never committed to Git history.
@@ -160,6 +160,10 @@ def verify_file_sha256(
             lf_sha = hashlib.sha256(raw_bytes.replace(b"\r\n", b"\n")).hexdigest()
             if lf_sha == expected_sha256:
                 return {"matches": True, "actual_sha256": lf_sha, "raw_sha256": raw_sha, "eol_normalized": True}
+        elif b"\n" in raw_bytes:
+            crlf_sha = hashlib.sha256(raw_bytes.replace(b"\n", b"\r\n")).hexdigest()
+            if crlf_sha == expected_sha256:
+                return {"matches": True, "actual_sha256": crlf_sha, "raw_sha256": raw_sha, "eol_normalized": True}
     return {"matches": False, "actual_sha256": raw_sha, "eol_normalized": False}
 
 

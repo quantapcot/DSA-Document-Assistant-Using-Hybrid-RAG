@@ -1,16 +1,18 @@
 # State 6 — Member Quick Start
 
-Hướng dẫn này dành cho nhánh `feat/state-6-coding-practice` trên Windows PowerShell. Dùng **Local Development Mode** để phát triển hàng ngày. Chế độ này chạy PostgreSQL và Mailpit trong Docker, còn FastAPI, email worker và React/Vite chạy trực tiếp trên Windows. Dùng **Full Docker Mode** khi cần kiểm tra React/Nginx và các service trong cùng mạng Compose.
+Hướng dẫn này dành cho nhánh `feat/state-6-coding-workspace` trên Windows PowerShell. Dùng **Local Development Mode** để phát triển hàng ngày với Auth, Hybrid RAG và Coding Catalog/Workspace (execution tắt mặc định). Dùng **Local Execution Demo** (`start-local.ps1` + Ubuntu VM riêng) để chạy Run/Submit Python 3 và C++17 trên Judge0 CE. Dùng **Full Docker Mode** khi cần kiểm tra React/Nginx, Auth, Hybrid RAG và migration `6a04` trong cùng mạng Compose (chưa gồm Execution Worker và Judge0 VM).
 
 ## A. Công cụ cần cài
 
 | Công cụ | Kiểm tra |
 | --- | --- |
 | Git | `git --version` |
-| Python 3.11 và Python Launcher | `py -3.11 --version` |
+| Python 3.11+ (venv hoặc Conda như `dsa-rag`) | `python --version` hoặc `py -3.11 --version` |
 | Node.js 22 và npm | `node --version`, `npm.cmd --version` |
 | Docker Desktop ở chế độ Linux containers, Compose v2.24 trở lên | `docker version`, `docker compose version` |
-| GNU C++ có hỗ trợ C++17/20/23, chỉ cần nếu seed Golden | `g++ --version` hoặc `& 'C:/msys64/ucrt64/bin/g++.exe' --version` |
+| GNU C++ có hỗ trợ C++17, chỉ cần nếu seed Golden | `g++ --version` hoặc `& 'C:/msys64/ucrt64/bin/g++.exe' --version` |
+
+Nếu `docker` chưa nằm trong `PATH` mặc định trên Windows, thêm tạm trong phiên PowerShell hiện tại: `$env:Path = "$env:LOCALAPPDATA\Programs\DockerDesktop\resources\bin;$env:Path"`.
 
 Mở Docker Desktop trước khi chạy Compose. Lần đầu cần mạng để tải packages, Docker images và các model Hugging Face.
 
@@ -19,11 +21,13 @@ Mở Docker Desktop trước khi chạy Compose. Lần đầu cần mạng để
 ```powershell
 git clone https://github.com/quantapcot/DSA-Document-Assistant-Using-Hybrid-RAG.git
 Set-Location DSA-Document-Assistant-Using-Hybrid-RAG
-git switch feat/state-6-coding-practice
+git switch feat/state-6-coding-workspace
 git branch --show-current
 
+# Chọn 1 trong 2: venv Python 3.11+ hoặc Conda environment (ví dụ dsa-rag)
 py -3.11 -m venv .venv
 . ./.venv/Scripts/Activate.ps1
+# Hoặc: conda activate dsa-rag
 python --version
 python -m pip install -r backend/requirements.txt
 
@@ -32,7 +36,7 @@ npm.cmd ci
 Pop-Location
 ```
 
-Nếu PowerShell chặn script kích hoạt, trong từng lệnh Python dùng `& ./.venv/Scripts/python.exe` từ gốc repository. Không cần Conda hay tên environment cố định. Mỗi terminal Python mới cần kích hoạt lại môi trường hoặc gọi trực tiếp executable này.
+Nếu PowerShell chặn script kích hoạt venv, dùng `& ./.venv/Scripts/python.exe` hoặc executable Python của môi trường Conda (ví dụ `C:\Users\<user>\miniconda3\envs\dsa-rag\python.exe`). Cần cài thêm `pytest` khi chạy test backend (`python -m pip install pytest`). Mỗi terminal Python mới cần kích hoạt lại môi trường hoặc gọi trực tiếp executable đó.
 
 ## C. Cấu hình môi trường
 
@@ -61,6 +65,7 @@ notepad.exe .env
 - Giữ `ENV=development` cho Windows, `DSA_BACKEND_ENV=docker-local` cho full Docker, `AUTH_COOKIE_SECURE=false`, `AUTH_COOKIE_SAMESITE=lax`, `AUTH_SMTP_MODE=plain` và `AUTH_SMTP_FROM=no-reply@example.com` cho cả hai chế độ local.
 - Dùng `.env` gốc cho các lệnh bên dưới. Nếu đã có `backend/.env` hoặc biến môi trường PowerShell, kiểm tra giá trị ghi đè khi chuyển chế độ. Settings ưu tiên biến môi trường tiến trình. Khi chạy từ gốc repo, dotenv `.env` theo thư mục hiện hành có ưu tiên cao nhất trong các tệp mà Settings đọc. Compose truyền `.env` rồi `backend/.env` vào container, và khối `environment` của Compose có thể ghi đè chúng.
 - Giữ secret ngoài mọi biến `VITE_*`. Khi seed, chỉ cấp `AUTH_MIGRATION_DATABASE_URL` tạm thời cho CLI.
+- Mặc định `PRACTICE_EXECUTION_ENABLED=false` (Run/Submit ở trạng thái chưa khả dụng). Khi bật execution local với Judge0 VM, cấp thêm các biến Execution API/Worker/SSH/Judge0 theo [Local Runbook](STATE_6_5_LOCAL_RUNBOOK.md).
 
 ```powershell
 python -c "import secrets; print(secrets.token_hex(32))"
@@ -83,17 +88,18 @@ python -m alembic -c backend/alembic.ini current
 python -m alembic -c backend/alembic.ini heads
 ```
 
-Chờ PostgreSQL báo healthy và `TcpTestSucceeded : True`. `current` phải khớp `heads` của checkout. Nhánh này dùng `6a03 (head)`. Mặc định, lệnh migration lấy kết nối từ `AUTH_DATABASE_URL` trừ khi tiến trình nhận `AUTH_MIGRATION_DATABASE_URL`. Dùng login quản trị local ở lần bootstrap, trước khi đặt kết nối Content cho seed.
+Chờ PostgreSQL báo healthy và `TcpTestSucceeded : True`. `current` phải khớp `heads` của checkout. Nhánh này dùng `6a04 (head)` (bổ sung schema `practice_execution`; Auth và Catalog vẫn chấp nhận database ở `6a03` khi cần rollback). Mặc định, lệnh migration lấy kết nối từ `AUTH_DATABASE_URL` trừ khi tiến trình nhận `AUTH_MIGRATION_DATABASE_URL`. Dùng login quản trị local ở lần bootstrap, trước khi đặt kết nối Content cho seed.
 
 ### Thiết lập database Practice
 
-Chỉ làm trên database local của mình hoặc database phát triển đã được cấp quyền. Với database dùng chung, nhờ quản trị viên tạo login, xác nhận owner và chạy grant script. Ba login độc lập gồm:
+Chỉ làm trên database local của mình hoặc database phát triển đã được cấp quyền. Với database dùng chung, nhờ quản trị viên tạo login, xác nhận owner và chạy grant script. Các login độc lập gồm:
 
 | Login | Mục đích |
 | --- | --- |
 | `dsa_practice_api` | Đọc catalog, starter code và testcase công khai qua view |
-| `dsa_practice_worker` | Đọc testcase và execution limits theo grant script, dành cho worker ở giai đoạn sau |
-| `dsa_practice_content` | Sở hữu schema và các đối tượng Practice, dùng để quản lý catalog và chạy seed |
+| `dsa_practice_worker` | Đọc testcase/profile cần chấm và thao tác queue `practice_execution` theo grant script |
+| `dsa_practice_execution_api` | Gọi hàm `enqueue`, `read_execution`, `history` của Execution API trên `6a04` (chỉ cần khi bật execution) |
+| `dsa_practice_content` | Sở hữu schema `practice` (và `practice_execution` trên `6a04`), dùng để quản lý catalog, áp dụng grants và chạy seed |
 
 Mở `psql` bằng admin mặc định của database local. Với full Docker, dùng lệnh tương ứng [bên dưới](#full-docker-mode).
 
@@ -107,24 +113,26 @@ Xác nhận đang ở database dự kiến và migration đã hoàn tất:
 SELECT current_database(), current_user,
        (SELECT rolsuper FROM pg_roles WHERE rolname = current_user) AS is_superuser;
 SELECT version_num FROM public.alembic_version;
-SELECT pg_get_userbyid(nspowner) AS practice_owner
-FROM pg_namespace WHERE nspname = 'practice';
+SELECT pg_get_userbyid(nspowner) AS schema_owner, nspname
+FROM pg_namespace WHERE nspname IN ('practice', 'practice_execution');
 SELECT rolname FROM pg_roles
-WHERE rolname IN ('dsa_practice_api', 'dsa_practice_worker', 'dsa_practice_content');
+WHERE rolname IN ('dsa_practice_api', 'dsa_practice_worker', 'dsa_practice_execution_api', 'dsa_practice_content');
 ```
 
-Trên database local mới, truy vấn cuối chưa có dòng nào. Nếu một role đã tồn tại, kiểm tra quyền và owner trước khi tiếp tục. Chỉ chạy các câu `CREATE ROLE` cho role còn thiếu. Khối chuyển ownership bên dưới dùng admin PostgreSQL local và liệt kê đúng các đối tượng của `6a03`.
+Trên database local mới, truy vấn cuối chưa có dòng nào. Nếu một role đã tồn tại, kiểm tra quyền và owner trước khi tiếp tục. Chỉ chạy các câu `CREATE ROLE` cho role còn thiếu. Khối chuyển ownership bên dưới dùng admin PostgreSQL local cho các đối tượng của `6a03` và `6a04` (nếu database mới chạy `alembic upgrade head` bằng `dsa_auth`).
 
 ```sql
 BEGIN;
 
 CREATE ROLE dsa_practice_api LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;
 CREATE ROLE dsa_practice_worker LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;
+CREATE ROLE dsa_practice_execution_api LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;
 CREATE ROLE dsa_practice_content LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;
 
-GRANT CONNECT ON DATABASE dsa_auth TO dsa_practice_api, dsa_practice_worker, dsa_practice_content;
+GRANT CONNECT ON DATABASE dsa_auth TO dsa_practice_api, dsa_practice_worker, dsa_practice_execution_api, dsa_practice_content;
 GRANT USAGE ON SCHEMA public TO dsa_practice_content;
 GRANT SELECT ON TABLE public.alembic_version TO dsa_practice_content;
+GRANT REFERENCES (id) ON TABLE public.auth_users TO dsa_practice_content;
 
 ALTER SCHEMA practice OWNER TO dsa_practice_content;
 ALTER TABLE practice.practice_problems OWNER TO dsa_practice_content;
@@ -138,6 +146,28 @@ ALTER FUNCTION practice.guard_problem_version() OWNER TO dsa_practice_content;
 ALTER FUNCTION practice.guard_version_child() OWNER TO dsa_practice_content;
 ALTER FUNCTION practice.guard_published_pointer() OWNER TO dsa_practice_content;
 
+ALTER SCHEMA practice_execution OWNER TO dsa_practice_content;
+ALTER TABLE practice_execution.execution_jobs OWNER TO dsa_practice_content;
+ALTER TABLE practice_execution.submissions OWNER TO dsa_practice_content;
+ALTER TABLE practice_execution.execution_results OWNER TO dsa_practice_content;
+ALTER TABLE practice_execution.public_testcase_results OWNER TO dsa_practice_content;
+ALTER TABLE practice_execution.dispatches OWNER TO dsa_practice_content;
+ALTER TABLE practice_execution.slots OWNER TO dsa_practice_content;
+ALTER TABLE practice_execution.case_progress OWNER TO dsa_practice_content;
+
+DO $$
+DECLARE
+    fn regprocedure;
+BEGIN
+    FOR fn IN
+        SELECT p.oid::regprocedure
+        FROM pg_proc p
+        WHERE p.pronamespace = 'practice_execution'::regnamespace
+    LOOP
+        EXECUTE format('ALTER FUNCTION %s OWNER TO dsa_practice_content', fn);
+    END LOOP;
+END $$;
+
 COMMIT;
 ```
 
@@ -146,19 +176,24 @@ Trong cùng phiên `psql`, đặt mật khẩu riêng cho các login mới bằn
 ```text
 \password dsa_practice_api
 \password dsa_practice_worker
+\password dsa_practice_execution_api
 \password dsa_practice_content
 \q
 ```
 
-Từ PowerShell ở gốc repo, chuyển sang Content role trong chính phiên chạy grant script. `--single-transaction` giữ tham số cấu hình và các grant trong cùng transaction. Kiểm tra exit code trước khi tiếp tục.
+Từ PowerShell ở gốc repo, chuyển sang Content role trong chính phiên chạy grant script. `--single-transaction` giữ tham số cấu hình và các grant trong cùng transaction. Kiểm tra exit code trước khi tiếp tục. Chạy `practice_grants.sql` trước, rồi chạy `execution_grants.sql` khi dùng Execution API/Worker trên `6a04`:
 
 ```powershell
 Get-Content -Raw -LiteralPath 'backend/alembic/practice_grants.sql' |
     docker compose -p dsa-auth-dev -f docker-compose.auth-dev.yml exec -T postgres psql -X -v ON_ERROR_STOP=1 --single-transaction -U dsa_auth -d dsa_auth -v practice_api_role=dsa_practice_api -v practice_worker_role=dsa_practice_worker -c 'SET ROLE dsa_practice_content' -f -
 if ($LASTEXITCODE -ne 0) { throw 'Practice grants failed' }
+
+Get-Content -Raw -LiteralPath 'backend/alembic/execution_grants.sql' |
+    docker compose -p dsa-auth-dev -f docker-compose.auth-dev.yml exec -T postgres psql -X -v ON_ERROR_STOP=1 --single-transaction -U dsa_auth -d dsa_auth -v practice_api_role=dsa_practice_api -v practice_worker_role=dsa_practice_worker -v execution_api_role=dsa_practice_execution_api -c 'SET ROLE dsa_practice_content' -f -
+if ($LASTEXITCODE -ne 0) { throw 'Execution grants failed' }
 ```
 
-Điền `PRACTICE_API_DATABASE_URL` theo bảng cấu hình, với password của `dsa_practice_api` đã URL-encode. Backend sẽ từ chối login superuser `dsa_auth`, login Content và login Worker cho kết nối này. Giữ API và Worker tách khỏi mọi membership có thể kế thừa hoặc chuyển sang Content. [Thiết kế schema và role](STATE_6_3_1_PRACTICE_SCHEMA.md#database-roles) · [Grant script](../backend/alembic/practice_grants.sql)
+Điền `PRACTICE_API_DATABASE_URL` theo bảng cấu hình, với password của `dsa_practice_api` đã URL-encode. Backend sẽ từ chối login superuser `dsa_auth`, login Content và login Worker cho kết nối này. Giữ các login runtime tách khỏi mọi membership có thể kế thừa hoặc chuyển sang Content. [Thiết kế schema và role](STATE_6_3_1_PRACTICE_SCHEMA.md#database-roles) · [Practice grants](../backend/alembic/practice_grants.sql) · [Execution grants](../backend/alembic/execution_grants.sql)
 
 ### Seed 8 bài Golden
 
@@ -199,7 +234,7 @@ try {
 }
 ```
 
-Dry-run đầu phải báo `problems=8 languages=32 public=24 hidden=64`. Trên database rỗng, kết quả dự kiến là 8 dòng `create`. Dữ liệu đã có và khớp bundle được báo `skip`. Nếu có `conflict`, dừng và kiểm tra môi trường cùng dữ liệu đang tồn tại. Sau apply, dry-run cuối phải báo 8 dòng `skip`. Bước apply biên dịch và chạy kiểm tra reference nên thời gian thực hiện phụ thuộc máy. Giữ mật khẩu Content ngoài các file cấu hình dùng chung.
+Dry-run đầu phải báo `problems=8 languages=16 public=24 hidden=64` (2 profile MVP cho mỗi bài: `python3` và `cpp17`; các bản ghi `cpp20`/`cpp23` đã publish trước đây vẫn được giữ nguyên trong database). Trên database rỗng, kết quả dự kiến là 8 dòng `create`. Dữ liệu đã có và khớp hai profile hoạt động của bundle được báo `skip`. Nếu có `conflict`, dừng và kiểm tra môi trường cùng dữ liệu đang tồn tại. Sau apply, dry-run cuối phải báo 8 dòng `skip`. Bước apply biên dịch C++17 và chạy kiểm tra reference nên thời gian thực hiện phụ thuộc máy. Giữ mật khẩu Content ngoài các file cấu hình dùng chung.
 
 ### Terminal 2 — Backend FastAPI
 
@@ -235,7 +270,7 @@ Mở <http://127.0.0.1:5173>. Vite mặc định gọi <http://127.0.0.1:8000>. 
 ## Checklist nghiệm thu
 
 1. PostgreSQL báo healthy và cổng 55432 thông.
-2. Alembic `current` khớp `heads`, hiện là `6a03`.
+2. Alembic `current` khớp `heads`, hiện là `6a04` (hoặc `6a03` nếu cố ý giữ bản rollback không dùng execution).
 3. Backend đã lắng nghe trên port 8000, Swagger mở được.
 4. Email worker đang chạy.
 5. Frontend mở được từ URL của chế độ đang dùng.
@@ -247,9 +282,25 @@ Mở <http://127.0.0.1:5173>. Vite mặc định gọi <http://127.0.0.1:8000>. 
 11. Tìm `binary`, sau đó thử lọc theo chủ đề và độ khó, kể cả kết hợp bộ lọc.
 12. Mở trang chi tiết một bài.
 13. Kiểm tra đề bài, input/output, constraints, ví dụ công khai và starter code.
-14. Chuyển giữa Python 3, C++17, C++20 và C++23.
+14. Chuyển giữa Python 3 và C++17. Workspace chỉ hiển thị hai profile MVP.
 
-State 6.3 gồm catalog, seed, API đọc, đăng nhập và giao diện tìm bài/xem chi tiết. Monaco và workspace soạn code thuộc State 6.4. Run, Submit, Judge0 và execution worker thuộc State 6.5. Email worker trong hướng dẫn là worker Auth.
+State 6.3 cung cấp catalog, seed, API đọc và giao diện tìm bài. State 6.4 mở trình soạn thảo Monaco ngay ở trang chi tiết. State 6.5 bổ sung Run, Submit, lịch sử nộp, Execution Worker và Judge0 CE 1.13.1 cho Python 3 và C++17; tính năng này tắt mặc định (`PRACTICE_EXECUTION_ENABLED=false`) và chỉ bật khi Worker đã kết nối và phát heartbeat hợp lệ. Email worker trong hướng dẫn phục vụ Authentication.
+
+### Kiểm tra Coding Workspace (chưa bật Execution)
+
+Chạy lại `npm.cmd ci` trong `frontend/web` sau khi checkout nhánh `feat/state-6-coding-workspace`. Editor, grammar Python/C++ và Web Worker được bundle cùng frontend. Với database local đã có migration `6a04` (hoặc `6a03`) và đủ 8 bài Golden, dùng lại các container Auth dev và bỏ qua phần thiết lập role, migration và seed.
+
+1. Mở một bài Golden. Chọn C++17, sửa vài dòng, đổi sang Python 3 rồi quay lại. Mỗi ngôn ngữ phải giữ đúng draft của nó.
+2. Refresh, chọn lại ngôn ngữ vừa viết và kiểm tra draft. Mở bài khác hoặc đăng nhập tài khoản khác để kiểm tra cách ly draft. Draft chỉ lưu trên trình duyệt hiện tại, theo tài khoản, bài tập, version và ngôn ngữ.
+3. Mở **Khôi phục mã**, thử hủy trước và xác nhận sau. Lần xác nhận phải khôi phục starter code của ngôn ngữ đang mở.
+4. Thử đổi theme, cỡ chữ, kéo hai thanh chia trên desktop và dùng phím mũi tên khi focus thanh chia. Kiểm tra giao diện xếp dọc trên màn hình hẹp. Phóng to editor rồi nhấn Escape để thu lại.
+5. Kiểm tra **Testcase mẫu** hiển thị dữ liệu công khai, **Kết quả** báo chưa có lần thực thi. Khi `PRACTICE_EXECUTION_ENABLED=false` hoặc chưa có Execution Worker sẵn sàng, `GET /api/practice/execution-capabilities` trả `ready: false` và nút **Run** / **Submit** ở trạng thái không khả dụng.
+
+## State 6.5 Coding Workspace với Judge0
+
+Dùng [Local Runbook](STATE_6_5_LOCAL_RUNBOOK.md) để cài runner trên Ubuntu VM riêng, cấp quyền execution `6a04` (`execution_grants.sql`), khởi động Worker + Backend + Frontend bằng `.\start-local.ps1` và demo Run/Submit cùng **Lịch sử nộp** cho Python 3 và C++17. Khi Worker phát heartbeat hợp lệ, `GET /api/practice/execution-capabilities` trả `ready: true` và nút **Run** / **Submit** tự động mở khóa. Sau khi demo, chạy `.\stop-local.ps1` để dừng an toàn dịch vụ, đóng tunnel và tắt VM.
+
+> **Giới hạn của Full Docker Mode:** `docker-compose.yml` hiện tại chỉ chạy các service ứng dụng (PostgreSQL, Alembic `6a04`, Auth email worker, Mailpit, Qdrant, FastAPI backend, React/Nginx frontend và Streamlit legacy) với `PRACTICE_EXECUTION_ENABLED=false` mặc định. Compose **không** bao gồm Execution Worker hay Judge0 VM; luồng chạy code đầy đủ trên máy local thực hiện qua `start-local.ps1` và Ubuntu VM riêng.
 
 ## Full Docker Mode
 
@@ -268,13 +319,13 @@ docker compose -f docker-compose.yml -f docker-compose.qdrant-v1203.yml exec bac
 | --- | --- |
 | `postgres` | PostgreSQL Auth và Practice trên mạng nội bộ |
 | `qdrant` | Vector DB server, lưu trên volume `qdrant_data_v1203` |
-| `auth-migrate` | Chạy Alembic upgrade head, dự kiến `Exited (0)` |
-| `backend` | FastAPI, Auth, Practice và Hybrid RAG |
+| `auth-migrate` | Chạy Alembic upgrade head (`6a04`), dự kiến `Exited (0)` |
+| `backend` | FastAPI, Auth, Practice Catalog và Hybrid RAG (execution tắt mặc định trong Compose) |
 | `frontend` | React production qua Nginx, proxy API cùng origin |
 | `auth-email-worker` | Gửi email từ Auth outbox |
 | `mailpit` | SMTP nội bộ và UI inbox tại <http://127.0.0.1:8025> |
 
-Mở <http://localhost:8080>. Backend trong Docker không publish cổng 8000 ra Windows. Full Docker tự chạy migration. Practice role, grants và Golden seed vẫn cần thực hiện riêng trên database của full stack.
+Mở <http://localhost:8080>. Backend trong Docker không publish cổng 8000 ra Windows. Full Docker tự chạy migration đến `6a04`, nhưng không tự khởi động Execution Worker hay Judge0 VM. Practice role, grants (`practice_grants.sql`, và `execution_grants.sql` nếu cần kiểm tra quyền queue) cùng Golden seed vẫn cần thực hiện riêng trên database của full stack.
 
 Để tạo role và chuyển ownership, dùng khối SQL ở phần local qua `psql` của Compose này. Sau đó chạy grant script, thêm DSN Practice với host `postgres:5432` vào cấu hình, rồi chạy lại lệnh `up -d --wait --wait-timeout 360` với cùng hai tệp để backend nhận biến mới.
 

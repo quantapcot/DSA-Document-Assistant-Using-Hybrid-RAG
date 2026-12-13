@@ -1,8 +1,11 @@
 """Grounded chat generation and common study-response helpers."""
+from functools import lru_cache
 import json
+import re
 from itertools import product
 from statistics import mean
 
+from app.document_processing.source_quality import assess_passages_source_quality
 from app.schemas.contracts import RAGResponse
 from app.core.config import settings
 from .provider_budget import estimate_tokens
@@ -76,10 +79,100 @@ _CHAT_REFUSALS = {
 }
 
 
-def _coverage_note(coverage):
+_BOILERPLATE_LINE_RE = re.compile(
+    r"(?:lOMoARcPSD\|\d+|TRƯỜNG ĐẠI HỌC CÔNG NGHỆ THÔNG TIN|BAN HỌC TẬP CÔNG NGHỆ PHẦN MỀM|"
+    r"Scan to open on Studeersnel|Downloaded by|Massachusetts Institute of Technology|"
+    r"Introduction to Algorithms:\s*6\.006|Instructors:\s*Erik Demaine)",
+    re.IGNORECASE,
+)
+_GARBLED_MATH_LINE_RE = re.compile(r"^(?:[nXi0-9\s−\-+=√⇥/!().,]{1,18}|⇥\(.*?\))$")
+
+
+def _clean_extractive_passage(raw_text: str, query: str) -> str:
+    """Clean raw PDF/slide chunk for structured extractive fallback without fabricating content."""
+    text = raw_text.replace("ﬁ", "fi").replace("ﬂ", "fl").replace("\u00ad", "")
+    # Drop unbalanced fenced code blocks or trailing incomplete code definitions
+    if text.count("```") % 2 == 1:
+        text = text.rsplit("```", 1)[0]
+    lines = []
+    seen_norm: set[str] = set()
+    for raw_line in text.splitlines():
+        line = re.sub(r"\s+", " ", raw_line).strip()
+        if not line:
+            continue
+        if _BOILERPLATE_LINE_RE.search(line):
+            continue
+        if _GARBLED_MATH_LINE_RE.match(line):
+            continue
+        # Skip trailing incomplete Python/C++ function header with no body
+        if re.match(r"^(?:def|class|void|int)\s+\w+\([^)]*\)\s*:?\s*$", line):
+            continue
+        norm = line.lower()
+        if norm in seen_norm:
+            continue
+        seen_norm.add(norm)
+        lines.append(line)
+
+    # Drop leading mid-word truncated line (starts with lowercase letter, not bullet/math/symbol)
+    while lines and lines[0][0].islower() and not lines[0].startswith(("e.g.", "i.e.", "def ", "for ", "if ", "while ")):
+        if len(lines) == 1:
+            break
+        lines.pop(0)
+
+    if not lines:
+        return ""
+
+    # Score lines by query relevance when passage is long so relevant statements lead
+    q_tokens = {t for t in re.findall(r"[a-zA-Z0-9_À-ỹ]{3,}", query.lower())}
+    if len(lines) > 6 and q_tokens:
+        scored = [
+            (sum(1 for t in q_tokens if t in ln.lower()), idx, ln)
+            for idx, ln in enumerate(lines)
+        ]
+        # Keep top relevant lines in original document order
+        top_idxs = {idx for _, idx, _ in sorted(scored, key=lambda x: (-x[0], x[1]))[:6]}
+        lines = [ln for idx, ln in enumerate(lines) if idx in top_idxs]
+
+    cleaned = " ".join(lines).strip()
+    # Guard against unusable tiny/garbled remnants
+    alnum_chars = sum(1 for ch in cleaned if ch.isalnum())
+    if alnum_chars < 15:
+        return ""
+    return cleaned
+
+
+def _build_structured_extractive_fallback(query: str, evidence: list[dict], labels: list[int]) -> tuple[str, list[int]]:
+    """Synthesize a clean, cited extractive response preserving **[label]** contract, or empty if insufficient."""
+    blocks: list[str] = []
+    used_labels: list[int] = []
+    seen_snippets: set[str] = set()
+    for label in labels:
+        if not (1 <= label <= len(evidence)):
+            continue
+        cleaned = _clean_extractive_passage(str(evidence[label - 1].get("text") or ""), query)
+        if not cleaned:
+            continue
+        norm_key = cleaned[:120].lower()
+        if norm_key in seen_snippets:
+            continue
+        seen_snippets.add(norm_key)
+        blocks.append(f"**[{label}]** {cleaned}")
+        used_labels.append(label)
+    if not blocks:
+        return "", []
+    return "\n\n".join(blocks), used_labels
+
+
+def _coverage_note(coverage, answer: str = ""):
     notes = []
+    ans_lower = (answer or "").lower()
     if coverage.missing:
-        notes.append("Chưa tìm được đủ bằng chứng trong lượt truy xuất này cho " + ", ".join(coverage.missing) + ".")
+        truly_missing = [
+            m for m in coverage.missing
+            if not (ans_lower and m.lower() in ans_lower)
+        ]
+        if truly_missing:
+            notes.append("Chưa tìm được đủ bằng chứng trong lượt truy xuất này cho " + ", ".join(truly_missing) + ".")
     if coverage.unsearched:
         notes.append("Đã đạt giới hạn truy xuất của lượt này. Các mục chưa được tìm gồm "
                      + ", ".join(coverage.unsearched) + ".")
@@ -106,8 +199,50 @@ def build_chat_response(query, evidences, intent="qa", *, method_used="hybrid_re
         note = _coverage_note(coverage) if intent == "comparison" and not coverage.workspace_empty else ""
         return RAGResponse(query=query, answer="\n\n".join(filter(None, (reason, note))),
                            confidence_score=0.0, generation_mode="abstained")
-    evidence = evidences[:max(MAX_EVIDENCES, 10)] if coverage is not None else evidences[:MAX_EVIDENCES]
-    context = format_evidence_for_prompt(evidence)
+    raw_evidence = evidences[:15] if coverage is not None else evidences[:MAX_EVIDENCES]
+    sq = assess_passages_source_quality(raw_evidence)
+    source_conflict_note = ""
+    if sq.defective_chunk_ids:
+        safe_id_set = {id(p) for p in sq.safe_passages}
+        old_to_new: dict[int, int] = {}
+        evidence = []
+        for old_idx, item in enumerate(raw_evidence, start=1):
+            if id(item) in safe_id_set:
+                evidence.append(item)
+                old_to_new[old_idx] = len(evidence)
+        if not evidence:
+            return RAGResponse(
+                query=query,
+                answer=(
+                    "Không thể đưa ra câu trả lời khẳng định vì các đoạn tài liệu truy xuất được "
+                    "chứa lỗi học thuật nguồn đã được xác nhận. Vui lòng kiểm tra hoặc bổ sung tài liệu chuẩn."
+                ),
+                confidence_score=0.0,
+                generation_mode="abstained",
+            )
+        if coverage is not None:
+            remapped = {}
+            for subj, lbls in coverage.covered.items():
+                new_lbls = tuple(old_to_new[l] for l in lbls if l in old_to_new)
+                if new_lbls:
+                    remapped[subj] = new_lbls
+            coverage = type(coverage)(
+                passages=evidence,
+                covered=remapped,
+                missing=coverage.missing,
+                unsearched=coverage.unsearched,
+                reason=coverage.reason,
+                calls=coverage.calls,
+                workspace_empty=coverage.workspace_empty,
+                missing_facets=coverage.missing_facets,
+            )
+        source_conflict_note = (
+            "Lưu ý chất lượng nguồn: Một số đoạn tài liệu chứa lỗi học thuật đã biết "
+            "đã được loại khỏi bằng chứng khẳng định."
+        )
+    else:
+        evidence = raw_evidence
+    context = format_evidence_for_prompt(evidence, max_chunks=len(evidence))
     instructions = get_system_prompt(intent) + f" Nếu ngữ cảnh hoàn toàn thiếu, chỉ trả lời: {NO_EVIDENCE_MESSAGE}"
     instructions += " " + _CHAT_GUIDANCE.get(intent, "")
     # Noise-aware critical grounding instruction inspired by RAGChecker Fig. 9 (Ru et al., NeurIPS 2024)
@@ -122,8 +257,10 @@ def build_chat_response(query, evidences, intent="qa", *, method_used="hybrid_re
     if coverage:
         context += "\n\nNhãn nguồn theo đối tượng đã xác định: " + json.dumps(coverage.covered, ensure_ascii=False)
         instructions += (
-            " Chỉ nêu điều được đoạn trích trực tiếp hỗ trợ. Nếu chỉ có bằng chứng cho một phần câu hỏi, "
-            "hãy trả lời phần đó. Không suy ra nội dung của toàn bộ tài liệu từ các đoạn truy xuất."
+            " Chỉ nêu điều được đoạn trích trực tiếp hỗ trợ và gắn nhãn [k] tương ứng cho từng ý. "
+            "Nếu câu hỏi có nhiều ý hoặc điều kiện, hãy kiểm tra và trả lời đầy đủ từng ý có bằng chứng; "
+            "nếu chỉ có bằng chứng cho một phần câu hỏi, hãy trả lời phần đó và KHÔNG từ chối toàn bộ. "
+            "Không suy ra nội dung của toàn bộ tài liệu từ các đoạn truy xuất."
         )
     error_code = None
     try:
@@ -152,13 +289,25 @@ def build_chat_response(query, evidences, intent="qa", *, method_used="hybrid_re
     if not answer or not labels or model_abstained or not citations_cover_targets or invalid_citations:
         if invalid_citations and error_code is None:
             error_code = "invalid_output"
+        candidate_labels = extractive_labels or list(range(1, min(3, len(evidence)) + 1))
+        fallback_answer, used_labels = _build_structured_extractive_fallback(query, evidence, candidate_labels)
+        if not fallback_answer:
+            return RAGResponse(
+                query=query,
+                answer=ABSTENTION_RESPONSE,
+                confidence_score=0.0,
+                generation_mode="abstained",
+                generation_error=error_code,
+            )
         mode = "extractive"
-        labels = extractive_labels or list(range(1, min(3, len(evidence)) + 1))
-        answer = "\n\n".join(
-            f"**[{label}]** {evidence[label - 1]['text'].strip()}" for label in labels
-        )
+        labels = used_labels
+        answer = fallback_answer
     if partial:
-        answer += "\n\n" + _coverage_note(coverage)
+        note = _coverage_note(coverage, answer=answer)
+        if note:
+            answer += "\n\n" + note
+    if source_conflict_note:
+        answer += "\n\n" + source_conflict_note
     return RAGResponse(**grounded_fields(query, answer, evidence, method_used, mode, labels),
                        generation_error=error_code)
 
@@ -169,8 +318,9 @@ def build_answer(query, evidences, intent="qa", *, method_used="hybrid_rerank"):
     return result.answer, result.citations, result.confidence_score
 
 
-def structured_rows(model, array_key):
-    """Build the simple JSON Schema subset for Groq; Pydantic checks value constraints."""
+@lru_cache(maxsize=32)
+def _structured_rows_cached(model, array_key):
+    """Build and cache the simple JSON Schema subset for Groq; Pydantic checks value constraints."""
     definition = model.model_json_schema()
 
     def shape(node):
@@ -192,6 +342,11 @@ def structured_rows(model, array_key):
             "required": [array_key], "additionalProperties": False,
         },
     }}
+
+
+def structured_rows(model, array_key):
+    """Return Groq strict JSON Schema for `model` (cached per model/array_key)."""
+    return _structured_rows_cached(model, array_key)
 
 
 def generate_study_json(query, evidence, instructions, *, max_tokens=STUDY_OUTPUT_LIMIT,

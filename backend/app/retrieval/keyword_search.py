@@ -41,7 +41,8 @@ def normalize_chunk(chunk):
     if not isinstance(chunk, dict):
         raise ValueError("chunk must be a DocumentChunk or dictionary")
     required = ("chunk_id", "document_id", "filename", "page", "text")
-    if any(k not in chunk for k in required) or any(not isinstance(chunk[k], str) or not chunk[k].strip() for k in ("chunk_id", "document_id", "filename", "text")) or not isinstance(chunk["page"], int):
+    page_ok = chunk.get("page") is None or (isinstance(chunk.get("page"), int) and not isinstance(chunk.get("page"), bool))
+    if any(k not in chunk for k in required) or any(not isinstance(chunk[k], str) or not chunk[k].strip() for k in ("chunk_id", "document_id", "filename", "text")) or not page_ok:
         raise ValueError("invalid chunk: required identity, page and nonempty text")
     result = dict(chunk)
     result.setdefault("section", None)

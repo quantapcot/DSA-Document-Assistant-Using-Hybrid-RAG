@@ -10,10 +10,12 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/api/client";
 import { ApiClientError } from "@/api/errors";
+import { useAuth } from "@/auth/context";
 import { useToast } from "@/session/ToastContext";
 import type { SessionResponse } from "@/types/api";
 
 export type SessionStatus = "initializing" | "active" | "deleted" | "error";
+export type WorkspaceMode = "guest" | "account";
 
 export interface SessionNotice {
   variant: "info" | "success" | "warning" | "error";
@@ -23,6 +25,7 @@ export interface SessionNotice {
 interface SessionContextValue {
   session: SessionResponse | null;
   status: SessionStatus;
+  workspaceMode: WorkspaceMode;
   sessionEpoch: number;
   notice: SessionNotice | null;
   errorMessage: string | null;
@@ -32,6 +35,8 @@ interface SessionContextValue {
   startNewSession: (reason?: "manual" | "expired" | "retry") => Promise<SessionResponse | null>;
   deleteCurrentSession: () => Promise<boolean>;
   markSessionExpiredAndRecover: () => Promise<void>;
+  switchToAccountWorkspace: () => Promise<boolean>;
+  switchToGuestWorkspace: () => Promise<void>;
 }
 
 const SessionContext = createContext<SessionContextValue | null>(null);
@@ -160,9 +165,11 @@ async function runSingleFlightBootstrap(): Promise<BootstrapOutcome> {
 export function SessionProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const { pushToast } = useToast();
+  const { status: authStatus, user, auth } = useAuth();
 
   const [session, setSession] = useState<SessionResponse | null>(null);
   const [status, setStatus] = useState<SessionStatus>("initializing");
+  const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>("guest");
   const [sessionEpoch, setSessionEpoch] = useState(0);
   const [notice, setNotice] = useState<SessionNotice | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -170,6 +177,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const epochRef = useRef(0);
   const workspaceRef = useRef<string | null>(null);
+  const workspaceModeRef = useRef<WorkspaceMode>("guest");
+  const prevAuthUserIdRef = useRef<string | null>(null);
   const recoveringRef = useRef<Promise<void> | null>(null);
   const bootstrappingRef = useRef(false);
 
@@ -177,18 +186,29 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     queryClient.removeQueries({ queryKey: ["documents"] });
     queryClient.removeQueries({ queryKey: ["study-topics"] });
     queryClient.removeQueries({ queryKey: ["roadmap"] });
+    queryClient.removeQueries({ queryKey: ["learning"] });
   }, [queryClient]);
 
   const applySession = useCallback(
-    (next: SessionResponse | null, nextStatus: SessionStatus, nextNotice: SessionNotice | null) => {
+    (
+      next: SessionResponse | null,
+      nextStatus: SessionStatus,
+      nextNotice: SessionNotice | null,
+      mode: WorkspaceMode = "guest",
+    ) => {
       epochRef.current += 1;
       workspaceRef.current = next?.workspace_id ?? null;
+      workspaceModeRef.current = mode;
+      apiClient.setWorkspaceScope(mode);
+      setWorkspaceMode(mode);
       setSessionEpoch(epochRef.current);
       setSession(next);
       setStatus(nextStatus);
       setNotice(nextNotice);
       setErrorMessage(null);
-      saveStoredSession(next);
+      if (mode === "guest") {
+        saveStoredSession(next);
+      }
       clearSessionCaches();
     },
     [clearSessionCaches],
@@ -256,6 +276,58 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [applySession, pushToast, session],
   );
 
+  const switchToAccountWorkspace = useCallback(async (): Promise<boolean> => {
+    if (authStatus !== "authenticated" || !user) return false;
+    setIsBusy(true);
+    setErrorMessage(null);
+    try {
+      const result = await auth.requestWithAccess(async (accessToken) => {
+        const ws = await apiClient.getAccountWorkspace(accessToken);
+        return { accessToken, ws };
+      });
+      const acctSession: SessionResponse = {
+        token: result.accessToken,
+        workspace_id: result.ws.workspace_id,
+        corpus_id: result.ws.corpus_id,
+        expires_at: Date.now() / 1000 + 3600,
+      };
+      applySession(
+        acctSession,
+        "active",
+        {
+          variant: "success",
+          text: `Đang học trong không gian tài khoản (${user.email}). Dữ liệu được lưu bền vững sau khi đăng xuất.`,
+        },
+        "account",
+      );
+      return true;
+    } catch (err) {
+      const msg =
+        err instanceof ApiClientError
+          ? err.message
+          : "Không thể kích hoạt không gian học tập tài khoản.";
+      setErrorMessage(msg);
+      pushToast({ variant: "error", title: "Không gian tài khoản chưa sẵn sàng", description: msg });
+      return false;
+    } finally {
+      setIsBusy(false);
+    }
+  }, [applySession, auth, authStatus, pushToast, user]);
+
+  const switchToGuestWorkspace = useCallback(async (): Promise<void> => {
+    const stored = loadStoredSession();
+    if (stored && !isSessionExpired(stored)) {
+      applySession(
+        stored,
+        "active",
+        { variant: "info", text: "Đã chuyển sang phiên học ẩn danh tạm thời (dữ liệu tài khoản vẫn được bảo toàn)." },
+        "guest",
+      );
+      return;
+    }
+    await startNewSession("manual");
+  }, [applySession, startNewSession]);
+
   const markSessionExpiredAndRecover = useCallback(async () => {
     if (bootstrappingRef.current) {
       return;
@@ -264,13 +336,20 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       return recoveringRef.current;
     }
     recoveringRef.current = (async () => {
+      if (workspaceModeRef.current === "account") {
+        const refreshedOk = await switchToAccountWorkspace();
+        if (!refreshedOk) {
+          await switchToGuestWorkspace();
+        }
+        return;
+      }
       saveStoredSession(null);
       await startNewSession("expired");
     })().finally(() => {
       recoveringRef.current = null;
     });
     return recoveringRef.current;
-  }, [startNewSession]);
+  }, [startNewSession, switchToAccountWorkspace, switchToGuestWorkspace]);
 
   const deleteCurrentSession = useCallback(async () => {
     if (!session) return false;
@@ -343,22 +422,35 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Periodic expiration watch every 15 seconds
+  // C63: Reset caches and drop account scope immediately on logout or account switch.
   useEffect(() => {
-    if (!session || status !== "active") return;
+    const nextUserId = user?.id ?? null;
+    if (prevAuthUserIdRef.current !== null && prevAuthUserIdRef.current !== nextUserId) {
+      clearSessionCaches();
+      if (workspaceModeRef.current === "account") {
+        void switchToGuestWorkspace();
+      }
+    }
+    prevAuthUserIdRef.current = nextUserId;
+  }, [clearSessionCaches, switchToGuestWorkspace, user?.id]);
+
+  // Periodic expiration watch every 15 seconds (guest sessions only)
+  useEffect(() => {
+    if (!session || status !== "active" || workspaceMode === "account") return;
     const timer = window.setInterval(() => {
       if (isSessionExpired(session)) {
         void markSessionExpiredAndRecover();
       }
     }, 15_000);
     return () => window.clearInterval(timer);
-  }, [markSessionExpiredAndRecover, session, status]);
+  }, [markSessionExpiredAndRecover, session, status, workspaceMode]);
 
   return (
     <SessionContext.Provider
       value={{
         session,
         status,
+        workspaceMode,
         sessionEpoch,
         notice,
         errorMessage,
@@ -368,6 +460,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         startNewSession,
         deleteCurrentSession,
         markSessionExpiredAndRecover,
+        switchToAccountWorkspace,
+        switchToGuestWorkspace,
       }}
     >
       {children}

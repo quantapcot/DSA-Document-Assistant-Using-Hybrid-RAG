@@ -198,6 +198,13 @@ test.describe("DSA Study Workspace — Mock Mode Browser E2E", () => {
   });
 
   test("Coding Practice bank & problem detail responsive layout without horizontal overflow", async ({ page }) => {
+    const draft = "// workspace e2e draft";
+    const outboundDrafts: string[] = [];
+    const cdnRequests: string[] = [];
+    page.on("request", (request) => {
+      if (request.postData()?.includes(draft)) outboundDrafts.push(new URL(request.url()).pathname);
+      if (/cdn\.jsdelivr\.net|unpkg\.com/.test(request.url())) cdnRequests.push(new URL(request.url()).hostname);
+    });
     const account = {
       id: "11c23af9-00d1-4b95-8b61-a66128754ced",
       email: "student@example.com",
@@ -287,6 +294,8 @@ test.describe("DSA Study Workspace — Mock Mode Browser E2E", () => {
               language: "python3",
               source_code: "def solve(values, target):\n    return (-1, -1)\n",
             },
+            { language: "cpp20", source_code: "// C++20 starter\n" },
+            { language: "cpp23", source_code: "// C++23 starter\n" },
           ],
           examples: [
             {
@@ -299,6 +308,24 @@ test.describe("DSA Study Workspace — Mock Mode Browser E2E", () => {
         }),
       });
     });
+
+    let executionReady = false;
+    const executionId = "98969aa4-c60d-47cb-bb06-bd70dd0912af";
+    await page.context().route(/\/api\/practice\/execution-capabilities$/, (route) =>
+      route.fulfill({ json: { ready: executionReady, languages: ["cpp17", "python3"] } }));
+    let sent: Record<string, string> | undefined;
+    await page.context().route(/\/api\/practice\/run$/, (route) => {
+      sent = route.request().postDataJSON() as Record<string, string>;
+      expect(route.request().headers()["idempotency-key"]).toMatch(/^[\da-f-]{36}$/);
+      return route.fulfill({ status: 202, json: { id: executionId, status: "queued" } });
+    });
+    await page.context().route(/\/api\/practice\/executions\//, (route) => route.fulfill({ json: {
+      id: executionId, problemId: sent?.problemId, problemVersionId: sent?.problemVersionId,
+      language: sent?.language, kind: "run", acceptedAt: "2026-12-13T12:00:00Z",
+      status: "completed", verdict: "accepted", runtimeMs: 12, memoryKiB: 1024,
+      publicTestcases: [{ position: 1, verdict: "accepted", stdout: "synthetic result",
+        runtimeMs: 12, memoryKiB: 1024 }],
+    } }));
 
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Tổng quan phiên học" })).toBeVisible();
@@ -326,7 +353,70 @@ test.describe("DSA Study Workspace — Mock Mode Browser E2E", () => {
     );
     expect(detailOverflow).toBe(false);
 
-    await page.getByRole("tab", { name: "Python 3" }).click();
-    await expect(page.getByTestId("starter-code-pre")).toContainText("def solve");
+    const workspace = page.getByRole("region", { name: "Không gian soạn mã" });
+    const lines = workspace.locator(".view-lines");
+    const editor = workspace.getByRole("textbox", { name: "Mã nguồn bài tập" });
+    await expect(lines).toContainText("solve_with_very_long_signature");
+    await expect(lines.locator("[class^=mtk]").first()).toBeVisible();
+    await expect(workspace.getByRole("tab")).toHaveCount(2);
+    await expect(workspace.getByRole("tab", { name: "C++20" })).toHaveCount(0);
+    await expect(workspace.getByRole("tab", { name: "C++23" })).toHaveCount(0);
+    await workspace.getByRole("tab", { name: "Python 3", exact: true }).click();
+    await expect(lines).toContainText("def solve");
+    await editor.focus();
+    await page.keyboard.press("Control+Home");
+    await page.keyboard.insertText(draft + "\n");
+    await expect(lines).toContainText(draft);
+    await expect(workspace.getByRole("status")).toContainText("Đã lưu nháp");
+    await workspace.getByRole("tab", { name: "C++17" }).click();
+    await expect(lines).toContainText("solve_with_very_long_signature");
+    await expect(lines).not.toContainText(draft);
+    await workspace.getByRole("tab", { name: "Python 3" }).click();
+    await expect(lines).toContainText(draft);
+
+    await workspace.getByLabel("Cỡ chữ").selectOption("18");
+    await expect.poll(() => lines.evaluate((element) => getComputedStyle(element).fontSize)).toBe("18px");
+    if (await menuBtn.isVisible()) await menuBtn.click();
+    await page.getByRole("button", { name: "Chuyển sang giao diện tối" }).click();
+    const closeMenu = page.getByRole("button", { name: "Đóng menu điều hướng" });
+    if (await closeMenu.isVisible()) await closeMenu.click();
+    await expect(workspace.locator(".monaco-editor")).toHaveClass(/\bvs-dark\b/);
+    await workspace.getByRole("button", { name: "Phóng to trình soạn thảo" }).click();
+    await expect(workspace).toHaveAttribute("data-maximized", "true");
+    await expect(lines).toContainText(draft);
+    await page.keyboard.press("Escape");
+    await expect(workspace).toHaveAttribute("data-maximized", "false");
+    if (page.viewportSize()!.width >= 1024) {
+      const statement = page.getByTestId("workspace-statement-pane");
+      const oldWidth = (await statement.boundingBox())!.width;
+      await page.getByRole("separator", { name: "Điều chỉnh độ rộng đề bài và trình soạn thảo" }).press("ArrowRight");
+      await expect.poll(async () => (await statement.boundingBox())!.width).toBeGreaterThan(oldWidth);
+    }
+    await page.reload();
+    await expect(lines).toContainText("solve_with_very_long_signature");
+    await workspace.getByRole("tab", { name: "Python 3" }).click();
+    await expect(workspace.getByRole("tab", { name: "Python 3" })).toHaveAttribute("aria-selected", "true");
+    await expect(lines).toContainText(draft);
+    await workspace.getByRole("button", { name: "Khôi phục mã", exact: true }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Khôi phục mã" }).click();
+    await expect(lines).toContainText("def solve");
+    await expect(lines).not.toContainText(draft);
+    await expect(workspace.getByRole("button", { name: "Run", exact: true })).toBeDisabled();
+    await expect(workspace.getByRole("button", { name: "Submit", exact: true })).toBeDisabled();
+    expect(outboundDrafts).toEqual([]);
+    executionReady = true;
+    await page.reload();
+    await expect(lines).toContainText("solve_with_very_long_signature");
+    await workspace.getByRole("tab", { name: "Python 3" }).click();
+    await expect(lines).toContainText("def solve");
+    await editor.focus();
+    await page.keyboard.press("Control+Home");
+    await page.keyboard.insertText(draft + "\n");
+    await workspace.getByRole("button", { name: "Run", exact: true }).click();
+    await expect(page.getByText("synthetic result")).toBeVisible();
+    expect(sent?.language).toBe("python3");
+    expect(sent?.sourceCode).toContain(draft);
+    expect(outboundDrafts).toEqual(["/api/practice/run"]);
+    expect(cdnRequests).toEqual([]);
   });
 });

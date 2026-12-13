@@ -243,10 +243,13 @@ export function DocumentsPage() {
       const res = await apiClient.deleteDocument(session.token, target.document_id);
       if (!isEpochCurrent(capturedEpoch, capturedWorkspace)) return;
       await invalidateAfterMutation();
+      const hasPendingCleanup = Boolean(res.pending_file_cleanup && res.pending_file_cleanup.length > 0);
       pushToast({
-        variant: "success",
-        title: "Đã xóa tài liệu",
-        description: `Đã xóa "${res.filename}" khỏi phiên học.`,
+        variant: hasPendingCleanup ? "warning" : "success",
+        title: hasPendingCleanup ? "Đã xóa chỉ mục (đang chờ dọn tệp)" : "Đã xóa tài liệu",
+        description: hasPendingCleanup
+          ? `Đã xóa "${res.filename}" khỏi chỉ mục tìm kiếm; tệp tạm sẽ được dọn tự động.`
+          : `Đã xóa "${res.filename}" khỏi phiên học.`,
       });
       setDocToDelete(null);
     } catch (err) {
@@ -491,7 +494,25 @@ export function DocumentsPage() {
                     </span>
                     <span>
                       {res.status === "success" && res.response
-                        ? `Thành công${res.response.replaced ? " · Đã cập nhật bản mới" : ""}`
+                        ? [
+                            "Thành công",
+                            res.response.duplicate_content
+                              ? "Trùng nội dung (đã đồng bộ)"
+                              : res.response.replaced
+                                ? "Đã cập nhật bản mới"
+                                : null,
+                            res.response.cleaning_audit &&
+                            ((res.response.cleaning_audit.boilerplate_lines_removed ?? 0) +
+                              (res.response.cleaning_audit.repeated_headers_footers_removed ?? 0) >
+                              0)
+                              ? `Đã lọc ${(res.response.cleaning_audit.boilerplate_lines_removed ?? 0) + (res.response.cleaning_audit.repeated_headers_footers_removed ?? 0)} dòng nhiễu`
+                              : null,
+                            (res.response.source_quality_warning_count ?? 0) > 0
+                              ? `${res.response.source_quality_warning_count} cảnh báo chất lượng nguồn`
+                              : null,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")
                         : res.status === "skipped"
                           ? `Bỏ qua · ${res.error}`
                           : `Thất bại · ${res.error}`}
@@ -573,6 +594,12 @@ export function DocumentsPage() {
                           <FileText className="h-4 w-4 shrink-0 text-[var(--primary)]" aria-hidden="true" />
                           <span className="truncate font-semibold text-sm">{doc.filename}</span>
                           <Badge variant="outline">{doc.file_type.toUpperCase()}</Badge>
+                          {(doc.source_quality_warning_count ?? 0) > 0 && (
+                            <Badge variant="warning">
+                              <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                              <span>{doc.source_quality_warning_count} cảnh báo nguồn</span>
+                            </Badge>
+                          )}
                         </div>
                         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--text-muted)]">
                           <span>{doc.page_count} trang</span>
@@ -580,23 +607,34 @@ export function DocumentsPage() {
                           <span>{doc.size_kb !== null ? `${doc.size_kb} KB` : "—"}</span>
                           <span>·</span>
                           <span>Tải lúc: {formatDate(doc.uploaded_at)}</span>
+                          {doc.document_sha256 && (
+                            <>
+                              <span>·</span>
+                              <span className="font-mono" title="Mã băm SHA-256 nội dung tài liệu">
+                                SHA-256: {doc.document_sha256.slice(0, 8)}
+                              </span>
+                            </>
+                          )}
                         </div>
                         <p className="truncate font-mono text-[11px] text-[var(--text-muted)]">
                           ID: {doc.document_id}
                         </p>
                       </div>
 
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() => setDocToDelete(doc)}
-                        aria-label={`Xóa tài liệu ${doc.filename}`}
-                        className="shrink-0 text-red-600 hover:border-red-300 hover:bg-red-50 hover:text-red-700 dark:text-red-400 dark:hover:bg-red-950/50"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Xóa</span>
-                      </Button>
+                      {docsQuery.data?.corpus_id !== "system_dsa_v1" &&
+                        docsQuery.data?.workspace_id !== "system_dsa_knowledge" && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setDocToDelete(doc)}
+                            aria-label={`Xóa tài liệu ${doc.filename}`}
+                            className="shrink-0 text-red-600 hover:border-red-300 hover:bg-red-50 hover:text-red-700 dark:text-red-400 dark:hover:bg-red-950/50"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Xóa</span>
+                          </Button>
+                        )}
                     </div>
                   ))}
                 </div>

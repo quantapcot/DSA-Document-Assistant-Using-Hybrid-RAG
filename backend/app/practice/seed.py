@@ -18,6 +18,7 @@ from app.auth.database import auth_engine, check_schema
 from app.core.config import Settings
 
 from .models import Problem, ProblemVersion, TestCase, Topic, VersionLanguage, VersionTopic
+from .schemas import SupportedLanguage
 from .seed_manifest import GoldenBank, ProblemSeed, SeedError, load_golden_bank
 from .seed_validation import ToolchainBlocked, validate_golden_programs
 
@@ -68,7 +69,8 @@ def _matches_version(db: Session, version: ProblemVersion, seed: ProblemSeed, ba
     ).tuples())
     languages = set(db.execute(
         select(VersionLanguage.language, VersionLanguage.starter_source, VersionLanguage.reference_source)
-        .where(VersionLanguage.version_id == version.id),
+        # Published versions may retain their historical inactive profiles.
+        .where(VersionLanguage.version_id == version.id, VersionLanguage.language.in_(tuple(SupportedLanguage))),
     ).tuples())
     cases = set(db.execute(
         select(TestCase.visibility, TestCase.position, TestCase.stdin, TestCase.expected_stdout, TestCase.explanation_md)

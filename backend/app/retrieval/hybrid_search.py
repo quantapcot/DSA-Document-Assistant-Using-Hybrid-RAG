@@ -344,12 +344,19 @@ class RetrievalEngine:
         if top_k <= 0 or not query.strip():
             return []
         candidate_k = max(top_k, self.config.candidate_top_k)
-        lexical = (self._bm25(query, corpus_id, workspace_id, candidate_k)
+        # C41: Explicit pre_rrf_top_k decouples pre-RRF branch depth (60 in frozen E5 profile)
+        # from rrf_k smoothing constant while keeping post-RRF rerank pool strictly at candidate_k (20).
+        pre_rrf_k = (
+            max(candidate_k, self.config.pre_rrf_top_k)
+            if (method in {"hybrid_rrf", "hybrid_rerank"} and self.config.pre_rrf_top_k is not None)
+            else candidate_k
+        )
+        lexical = (self._bm25(query, corpus_id, workspace_id, pre_rrf_k)
                    if method != "dense" else [])
         dense = (search_dense(
             self.client, query,
             corpus_id=corpus_id, workspace_id=workspace_id,
-            config=self.config, top_k=candidate_k,
+            config=self.config, top_k=pre_rrf_k,
             query_embedder=self.query_embedder)
             if method != "bm25" else [])
         if method == "bm25":

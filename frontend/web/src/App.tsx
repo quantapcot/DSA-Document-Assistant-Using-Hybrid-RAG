@@ -3,9 +3,11 @@ import { useEffect, useRef } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AuthProvider, useAuth } from "@/auth/context";
 import type { AuthStore } from "@/auth/store";
+import { clearDraftFallback } from "@/components/practice/workspace/practiceDraft";
 import { AccountPage, ForgotPasswordPage, LoginPage, RegisterPage, ResetPasswordPage, VerifyEmailPage } from "@/auth/pages";
 import { AppShell } from "@/components/shared/AppShell";
 import { ChatPage } from "@/pages/ChatPage";
+import { DashboardPage } from "@/pages/DashboardPage";
 import { DocumentsPage } from "@/pages/DocumentsPage";
 import { OverviewPage } from "@/pages/OverviewPage";
 import { PracticeBankPage } from "@/pages/PracticeBankPage";
@@ -31,7 +33,7 @@ function makeQueryClient() {
 
 function PracticeAuthCacheSync() {
   const queryClient = useQueryClient();
-  const { user } = useAuth();
+  const { auth, user } = useAuth();
   const prevUserIdRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -42,6 +44,15 @@ function PracticeAuthCacheSync() {
     prevUserIdRef.current = nextUserId;
   }, [queryClient, user?.id]);
 
+  useEffect(() => {
+    let previousAccount = auth.getSnapshot().user?.id;
+    return auth.subscribe(() => {
+      const account = auth.getSnapshot().user?.id;
+      if (previousAccount && previousAccount !== account) clearDraftFallback(previousAccount);
+      previousAccount = account;
+    });
+  }, [auth]);
+
   return null;
 }
 
@@ -49,6 +60,7 @@ export function AppRoutes() {
   return (
     <Routes>
       <Route path="/" element={<OverviewPage />} />
+      <Route path="/dashboard" element={<DashboardPage />} />
       <Route path="/documents" element={<DocumentsPage />} />
       <Route path="/chat" element={<ChatPage />} />
       <Route path="/quiz" element={<QuizPage />} />

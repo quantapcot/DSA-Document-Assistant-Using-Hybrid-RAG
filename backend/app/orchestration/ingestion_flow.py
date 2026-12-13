@@ -11,7 +11,8 @@ from app.core.config import settings
 from app.document_processing.chunker import chunk_text, chunk_text_token_aware
 from app.document_processing.document_parser import parse_document
 from app.document_processing.metadata import build_chunk
-from app.document_processing.text_cleaner import clean_text, is_valid_chunk_text
+from app.document_processing.source_quality import inspect_passage_source_quality
+from app.document_processing.text_cleaner import clean_pages_with_audit, is_valid_chunk_text
 from app.retrieval.config import RetrievalConfig
 from app.retrieval.indexing import build_index
 from .debug_chunks import export_debug_chunks, remove_debug_document
@@ -65,8 +66,14 @@ def process_and_index_document(
 
     filename = original_filename or path.name
     document_id = upload_document_id(filename)
-    if path.suffix.lower() == ".docx" and not is_zipfile(path):
+    suffix = path.suffix.lower()
+    if suffix == ".docx" and not is_zipfile(path):
         raise InvalidDocumentError(f"Cannot read '{filename}' as DOCX.")
+    if suffix == ".pdf":
+        with path.open("rb") as head_stream:
+            head = head_stream.read(1024)
+        if b"%PDF-" not in head:
+            raise InvalidDocumentError(f"Cannot read '{filename}' as PDF.")
     logger.info("Bắt đầu trích xuất văn bản từ tài liệu: %s", filename)
     try:
         pages = parse_document(path)
@@ -81,9 +88,11 @@ def process_and_index_document(
     use_token_aware = settings.CHUNKING_STRATEGY == "token_aware"
     token_counter = _embedding_token_counter(cfg) if use_token_aware else None
 
-    # 1. Pipeline xử lý và làm sạch văn bản B1
-    for page in pages:
-        cleaned = clean_text(page.raw_text)
+    # 1. Pipeline xử lý và làm sạch văn bản B1 (cross-page header/footer + audit stats; giữ nguyên Recursive 512/100)
+    cleaned_pages, cleaning_stats = clean_pages_with_audit(pages)
+    source_warning_count = 0
+    for page in cleaned_pages:
+        cleaned = page.raw_text
         if not cleaned:
             continue
 
@@ -103,19 +112,30 @@ def process_and_index_document(
             if not is_valid_chunk_text(text, min_words=15):
                 continue
 
+            extra_meta = {"file_type": page.file_type, **(upload_metadata or {})}
             doc_chunk = build_chunk(
                 filename=filename,
                 page=page.page,
                 text=text,
                 chunk_index=chunk_idx,
                 section=ch.get("section"),
-                extra_metadata={"file_type": page.file_type, **(upload_metadata or {})},
+                extra_metadata=extra_meta,
             )
             # The B1 stem slug alone can collide across distinct filenames.
             doc_chunk.document_id = document_id
             doc_chunk.chunk_id = sha256(
                 f"{document_id}:{doc_chunk.chunk_id}".encode("ascii")
             ).hexdigest()
+            # Non-destructive source-quality inspection (never alters original text)
+            sq_warnings = inspect_passage_source_quality({
+                "chunk_id": doc_chunk.chunk_id,
+                "filename": filename,
+                "page": page.page,
+                "text": text,
+            })
+            if sq_warnings:
+                source_warning_count += len(sq_warnings)
+                doc_chunk.metadata["source_quality_warnings"] = [w.to_dict() for w in sq_warnings]
             all_chunks.append(doc_chunk)
             chunk_idx += 1
 
@@ -158,4 +178,6 @@ def process_and_index_document(
         "scope_count": index_result["scope_count"],
         "corpus_id": corpus_id,
         "workspace_id": workspace_id,
+        "cleaning_audit": cleaning_stats.to_dict(),
+        "source_quality_warning_count": source_warning_count,
     }

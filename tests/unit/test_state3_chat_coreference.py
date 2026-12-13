@@ -461,7 +461,8 @@ def test_hybrid_deterministic_quiz_templates_and_compact_groq_schema():
     assert m.deterministic_verified == 2
     assert seen_draft_slots == [3, 4, 5]   # Only 3 LLM slots drafted!
     assert seen_check_slots == [3, 4, 5]   # Only 3 LLM slots checked!
-    assert seen_expl_slots == [1, 2, 3, 4, 5]  # ALL 5 slots independently explanation-reviewed!
+    # Phase C: deterministic template slots [1, 2] are pre-committed before LLM draft so only LLM slots [3, 4, 5] run explanation review.
+    assert seen_expl_slots == [3, 4, 5]
 
     # Strict edges array-of-pairs format works directly with bfs_order solver
     res = verify_deterministic_problem({

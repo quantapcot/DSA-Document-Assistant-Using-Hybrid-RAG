@@ -1,0 +1,2 @@
+# Preserve exact LF bytes for State 7 Ground Truth V2 SHA-256 manifest verification across OSes
+evaluation/state7/ground_truth/** text eol=lf

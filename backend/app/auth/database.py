@@ -20,5 +20,8 @@ def check_schema(engine: Engine) -> None:
     expected = set(ScriptDirectory.from_config(Config(str(ALEMBIC_INI))).get_heads())
     with engine.connect() as connection:
         actual = set(MigrationContext.configure(connection).get_current_heads())
+    # The execution schema is additive. Auth and catalog can roll back independently.
+    if expected == {"6a04"} and actual == {"6a03"}:
+        return
     if not expected or actual != expected:
         raise RuntimeError("Authentication database migration required")
