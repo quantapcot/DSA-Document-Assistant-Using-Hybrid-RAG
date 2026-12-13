@@ -30,8 +30,6 @@ function makeTopics(slugs: string[]): ProblemTopic[] {
 function makeCppStarters(cppSource: string, pythonSource: string): ProblemDetail["languages"] {
   return [
     { language: "cpp17", source_code: cppSource },
-    { language: "cpp20", source_code: `// C++20 profile\n${cppSource}` },
-    { language: "cpp23", source_code: `// C++23 profile\n${cppSource}` },
     { language: "python3", source_code: pythonSource },
   ];
 }
@@ -306,6 +304,11 @@ const TOPIC_SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
 export function createPracticeHandlers(problems: ProblemDetail[] = PRACTICE_MOCK_PROBLEMS) {
   return [
+    http.get(/\/api\/practice\/execution-capabilities$/, ({ request }) =>
+      isJwtBearer(request.headers.get("Authorization"))
+        ? HttpResponse.json({ ready: false, languages: ["python3", "cpp17"] })
+        : practiceFailure(401, "invalid_access_token", "Invalid access token."),
+    ),
     http.get(/\/api\/practice\/topics$/, ({ request }) => {
       if (!isJwtBearer(request.headers.get("Authorization"))) {
         return practiceFailure(401, "invalid_access_token", "Invalid access token.");

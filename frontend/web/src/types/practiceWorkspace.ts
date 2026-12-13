@@ -7,13 +7,18 @@ interface SourceSnapshot {
   sourceCode: string;
 }
 
-/** Proposed State 6.5 request. Omission selects all published public examples. */
-export interface RunCodeInput extends SourceSnapshot {
-  publicExamplePositions?: readonly number[];
+export type ExecutionInput = SourceSnapshot;
+export type ExecutionKind = "run" | "submit";
+
+export interface ExecutionCapabilities {
+  ready: boolean;
+  languages: readonly SupportedLanguage[];
 }
 
-/** Proposed State 6.5 request. The judge uses the version's testcase suite and fails fast. */
-export type SubmitCodeInput = SourceSnapshot;
+export interface ExecutionAccepted {
+  id: string;
+  status: ExecutionStatus;
+}
 
 export type ExecutionStatus = "queued" | "running" | "completed" | "failed";
 export type Verdict =
@@ -23,33 +28,36 @@ export type Verdict =
   | "runtime_error"
   | "time_limit_exceeded"
   | "memory_limit_exceeded"
-  | "output_limit_exceeded";
+  | "output_limit_exceeded"
+  | "resource_limit_exceeded"
+  | "internal_error";
 
 export interface PublicTestcaseResult {
   position: number;
   verdict: Verdict;
-  stdout?: string;
-  stderr?: string;
-  runtimeMs?: number;
-  memoryKiB?: number;
+  stdout: string | null;
+  runtimeMs: number | null;
+  memoryKiB: number | null;
 }
 
-/**
- * Proposed public result. Submit may expose an overall verdict, but case-level
- * output and metadata belong only to published public examples.
- */
-export interface ExecutionResult {
-  id: string;
+export interface ExecutionSummary extends ExecutionAccepted {
+  language: SupportedLanguage;
+  acceptedAt: string;
+  verdict: Verdict | null;
+  runtimeMs: number | null;
+  memoryKiB: number | null;
+}
+
+export interface ExecutionResult extends ExecutionSummary {
   problemId: string;
   problemVersionId: string;
-  language: SupportedLanguage;
-  kind: "run" | "submit";
-  status: ExecutionStatus;
-  verdict?: Verdict;
-  compilationError?: string;
-  runtimeMs?: number;
-  memoryKiB?: number;
-  publicTestcases?: readonly PublicTestcaseResult[];
+  kind: ExecutionKind;
+  publicTestcases: readonly PublicTestcaseResult[];
+}
+
+export interface SubmissionHistory {
+  items: readonly ExecutionSummary[];
+  nextCursor: string | null;
 }
 
 export type TutorProblemContext = Pick<ProblemDetail,

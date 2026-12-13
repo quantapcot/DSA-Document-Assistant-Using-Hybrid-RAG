@@ -5,6 +5,7 @@ from pydantic_settings import BaseSettings
 from app.auth.database import auth_engine
 from app.auth.models import Base
 from app.core.config import Settings
+from app.practice.execution_schema_v1 import define_tables
 from app.practice import models as practice_models  # noqa: F401 — register catalog metadata
 
 
@@ -15,8 +16,12 @@ class MigrationSettings(BaseSettings):
     AUTH_MIGRATION_DATABASE_URL: SecretStr | None = None
 
 
+if "practice_execution.execution_jobs" not in Base.metadata.tables:
+    define_tables(Base.metadata)
+
+
 def include_name(name, type_, parent_names):
-    return type_ != "schema" or name in (None, "practice")
+    return type_ != "schema" or name in (None, "practice", "practice_execution")
 
 
 def run_migrations() -> None:

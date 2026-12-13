@@ -65,7 +65,7 @@ def test_upgrade_from_auth_head_preserves_auth_records(postgres_database, migrat
                 assert db.scalar(text("SELECT value FROM legacy.saved_data")) == 42
             if revision == "6a03":
                 check_schema(engine)
-                migrate(engine, "check", revision=None)
+                # Metadata comparison runs at head in test_migrations.
                 with Session(engine) as db, db.begin():
                     add_draft(db, "round-trip")
     finally:
@@ -187,7 +187,7 @@ def practice_roles():
     admin_url = os.getenv("AUTH_TEST_POSTGRES_URL")
     if not admin_url:
         pytest.skip("AUTH_TEST_POSTGRES_URL is required for role tests")
-    names = {key: f"p63_{key}_{uuid4().hex}" for key in ("api", "worker", "content", "group")}
+    names = {key: f"p63_{key}_{uuid4().hex}" for key in ("api", "worker", "content", "group", "execution")}
     password = uuid4().hex
     admin = auth_engine(admin_url)
 
@@ -246,6 +246,7 @@ def practice_role_connections(practice_roles, postgres_database, migrate):
         with admin.begin() as db:
             db.exec_driver_sql(f"""GRANT CREATE ON DATABASE "{database.database}" TO "{roles['content']}" """)
             db.exec_driver_sql(f"""GRANT SELECT, UPDATE ON alembic_version TO "{roles['content']}" """)
+            db.exec_driver_sql(f'GRANT REFERENCES (id) ON auth_users TO "{roles["content"]}"')
         migrate(engines["content"])
         result = apply_practice_grants(engines["content"], roles)
         if result is not None:

@@ -7,11 +7,12 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { useTheme } from "@/session/ThemeContext";
 import { useToast } from "@/session/ToastContext";
 import type { ProblemDetail, StarterCode, SupportedLanguage } from "@/types/practice";
-import type { TutorWorkspaceContext, WorkspaceHandle } from "@/types/practiceWorkspace";
+import type { ExecutionKind, ExecutionResult, TutorWorkspaceContext, WorkspaceHandle } from "@/types/practiceWorkspace";
 import { draftKey, readPracticeDraft, storePracticeDraft, type DraftScope, type DraftStatus } from "./practiceDraft";
 import { ProblemStatement } from "./ProblemStatement";
 import { WorkspaceResults } from "./WorkspaceResults";
 import { WorkspaceToolbar } from "./WorkspaceToolbar";
+import { useWorkspaceExecution } from "./useWorkspaceExecution";
 
 const WorkspaceEditor = lazy(() => import("./WorkspaceEditor"));
 const desktopQuery = "(min-width: 1024px)";
@@ -65,8 +66,10 @@ export function CodingWorkspace({ accountId, problem, ref }: {
   const starter = problem.languages.find((item) => item.language === selectedLanguage) ?? problem.languages[0];
   const scope = starter && { accountId, problemId: problem.id, versionId: problem.version_id, language: starter.language };
 
+  const execution = useWorkspaceExecution(problem, scope);
   const statement = <ProblemStatement problem={problem} />;
-  const results = <WorkspaceResults examples={problem.examples} />;
+  const results = <WorkspaceResults key={scope && draftKey(scope)} examples={problem.examples} scope={scope}
+    execution={execution.view} canRetry={execution.canRetryNow} onRetry={execution.retry} />;
   const editor = starter && scope ? (
     <DraftPane
       key={draftKey(scope)}
@@ -76,6 +79,13 @@ export function CodingWorkspace({ accountId, problem, ref }: {
       starter={starter}
       fontSize={fontSize}
       maximized={maximized}
+      executionEnabled={execution.ready && !execution.view?.busy && !execution.view?.canRetry}
+      executionNote={execution.view?.busy ? "Đang theo dõi bài chạy hoặc bài nộp…" :
+        execution.view?.canRetry ? "Xem mục Kết quả để thử lại yêu cầu đang theo dõi." :
+        execution.checking ? "Đang kiểm tra dịch vụ chấm…" :
+        execution.ready ? undefined : "Chạy thử và nộp bài hiện chưa khả dụng."}
+      onExecute={execution.start}
+      executionResultFor={execution.resultFor}
       onFontSize={setFontSize}
       onLanguage={(value) => {
         const next = problem.languages.find((item) => item.language === value);
@@ -118,13 +128,18 @@ export function CodingWorkspace({ accountId, problem, ref }: {
 }
 
 function DraftPane({
-  problem, scope, starter, fontSize, maximized, onFontSize, onLanguage, onMaximize, onRestore, ref,
+  problem, scope, starter, fontSize, maximized, executionEnabled, executionNote,
+  onExecute, executionResultFor, onFontSize, onLanguage, onMaximize, onRestore, ref,
 }: {
   problem: ProblemDetail;
   scope: DraftScope;
   starter: StarterCode;
   fontSize: number;
   maximized: boolean;
+  executionEnabled: boolean;
+  executionNote?: string;
+  onExecute: (kind: ExecutionKind, source: string) => void;
+  executionResultFor: (source: string) => ExecutionResult | undefined;
   onFontSize: (size: number) => void;
   onLanguage: (value: string) => void;
   onMaximize: () => void;
@@ -171,11 +186,13 @@ function DraftPane({
       if (!canWrite()) return null;
       const { title, slug, description_md, input_md, output_md, constraints_md,
         examples, difficulty, topics, cpu_limit_ms, memory_limit_kib } = problem;
+      const executionResult = executionResultFor(latestCode.current);
       return {
         problemId: scope.problemId,
         problemVersionId: scope.versionId,
         language: scope.language,
         sourceCode: latestCode.current,
+        ...(executionResult ? { executionResult } : {}),
         problem: { title, slug, description_md, input_md, output_md, constraints_md,
           examples, difficulty, topics, cpu_limit_ms, memory_limit_kib },
       };
@@ -221,6 +238,9 @@ function DraftPane({
         onMaximize={onMaximize}
         onCopy={() => void copyStarter()}
         onReset={() => setResetOpen(true)}
+        executionEnabled={executionEnabled}
+        executionNote={executionNote}
+        onExecute={(kind) => { if (canWrite()) onExecute(kind, latestCode.current); }}
       />
       <div className="min-h-0 min-w-0 flex-1">
         <EditorErrorBoundary>

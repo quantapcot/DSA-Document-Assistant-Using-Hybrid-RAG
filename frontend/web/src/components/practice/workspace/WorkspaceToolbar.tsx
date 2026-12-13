@@ -1,11 +1,14 @@
+import { useId } from "react";
 import { Copy, Maximize2, Minimize2, RotateCcw } from "lucide-react";
 import { LANGUAGE_META } from "@/components/practice/practiceDisplay";
 import { Button } from "@/components/ui/Button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/Tabs";
 import type { StarterCode, SupportedLanguage } from "@/types/practice";
+import type { ExecutionKind } from "@/types/practiceWorkspace";
 
 export function WorkspaceToolbar({
   languages, language, fontSize, maximized, onLanguage, onFontSize, onReset, onMaximize, onCopy,
+  executionEnabled, executionNote, onExecute,
 }: {
   languages: StarterCode[];
   language: SupportedLanguage;
@@ -16,7 +19,11 @@ export function WorkspaceToolbar({
   onReset: () => void;
   onMaximize: () => void;
   onCopy: () => void;
+  executionEnabled: boolean;
+  executionNote?: string;
+  onExecute: (kind: ExecutionKind) => void;
 }) {
+  const noteId = useId();
   return (
     <div className="space-y-2 border-b border-[var(--border)] p-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -53,11 +60,11 @@ export function WorkspaceToolbar({
         </Button>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" size="sm" variant="secondary" disabled aria-describedby="practice-execution-note">Run</Button>
-        <Button type="button" size="sm" disabled aria-describedby="practice-execution-note">Submit</Button>
-        <p id="practice-execution-note" role="note" className="text-xs text-[var(--text-muted)]">
-          Chạy thử và nộp bài hiện chưa khả dụng.
-        </p>
+        <Button type="button" size="sm" variant="secondary" disabled={!executionEnabled}
+          aria-describedby={executionNote ? noteId : undefined} onClick={() => onExecute("run")}>Run</Button>
+        <Button type="button" size="sm" disabled={!executionEnabled}
+          aria-describedby={executionNote ? noteId : undefined} onClick={() => onExecute("submit")}>Submit</Button>
+        {executionNote && <p id={noteId} role="note" className="text-xs text-[var(--text-muted)]">{executionNote}</p>}
       </div>
     </div>
   );

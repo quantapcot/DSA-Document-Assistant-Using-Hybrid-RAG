@@ -6,7 +6,8 @@ from sqlalchemy.orm import Session
 
 from .models import Problem, ProblemVersion, Topic, VersionLanguage, VersionTopic
 from .schemas import (
-    ProblemDetail, ProblemListItem, ProblemListQuery, ProblemPage, ProblemTopic, PublicTestcase, StarterCode, TopicSummary,
+    ProblemDetail, ProblemListItem, ProblemListQuery, ProblemPage, ProblemTopic, PublicTestcase, StarterCode,
+    SupportedLanguage, TopicSummary,
 )
 
 
@@ -100,7 +101,7 @@ class CatalogService:
         version_id = row["version_id"]
         languages = self.session.execute(
             select(VersionLanguage.language, VersionLanguage.starter_source.label("source_code"))
-            .where(VersionLanguage.version_id == version_id)
+            .where(VersionLanguage.version_id == version_id, VersionLanguage.language.in_(tuple(SupportedLanguage)))
             .order_by(VersionLanguage.language)
             .execution_options(autoflush=False),
         ).mappings().all()

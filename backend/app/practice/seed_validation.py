@@ -7,6 +7,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
+from .output_checker import matches_output
 from .schemas import SupportedLanguage
 from .seed_manifest import GoldenBank, SeedError
 
@@ -42,7 +43,7 @@ def validate_golden_programs(bank: GoldenBank, *, cxx: str = "g++", starters: bo
     """Check every reference case, or run one public input against each trusted starter."""
     compiler = shutil.which(cxx)
     if compiler is None or not sys.executable:
-        raise ToolchainBlocked("Python 3 and a C++17/20/23 compiler are required.")
+        raise ToolchainBlocked("Python 3 and a C++17 compiler are required.")
     compiler = str(Path(compiler).resolve())
     python = str(Path(sys.executable).resolve())
     runs = 0
@@ -50,13 +51,11 @@ def validate_golden_programs(bank: GoldenBank, *, cxx: str = "g++", starters: bo
         directory = Path(temp_dir)
         probe = directory / "probe.cpp"
         probe.write_text("int main() {}\n", encoding="utf-8")
-        for standard in ("c++17", "c++20", "c++23"):
-            label = f"{standard} toolchain probe"
-            try:
-                _run([compiler, f"-std={standard}", "-pedantic-errors", "-fsyntax-only", str(probe)],
-                     directory, label=label, timeout=10)
-            except SeedError:
-                raise ToolchainBlocked(f"{label} failed.") from None
+        try:
+            _run([compiler, "-std=c++17", "-pedantic-errors", "-fsyntax-only", str(probe)],
+                 directory, label="C++17 toolchain probe", timeout=10)
+        except SeedError:
+            raise ToolchainBlocked("C++17 toolchain probe failed.") from None
         kind = "starter" if starters else "reference"
         for problem in bank.problems:
             for solution in problem.languages:
@@ -71,16 +70,15 @@ def validate_golden_programs(bank: GoldenBank, *, cxx: str = "g++", starters: bo
                     path = directory / "solution.cpp"
                     path.write_text(source, encoding="utf-8", newline="\n")
                     executable = directory / f"{problem.public.slug}-{language}{'.exe' if os.name == 'nt' else ''}"
-                    standard = f"c++{language[3:]}"
                     _run(
-                        [compiler, f"-std={standard}", "-pedantic-errors", "-O2", str(path), "-o", str(executable)],
+                        [compiler, "-std=c++17", "-pedantic-errors", "-O2", str(path), "-o", str(executable)],
                         directory, label=f"{label} compilation", timeout=60,
                     )
                     command = [str(executable)]
                 for case in problem.cases[:1] if starters else problem.cases:
                     case_label = f"{label} {case.visibility} #{case.position}"
                     stdout = _run(command, directory, label=case_label, timeout=5, stdin=case.stdin.encode("utf-8"))
-                    if not starters and stdout.split() != case.expected_stdout.encode("utf-8").split():
+                    if not starters and not matches_output("tokens", stdout, case.expected_stdout):
                         raise SeedError(f"{case_label}: output differs under the tokens checker.")
                     runs += 1
     return runs

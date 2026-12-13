@@ -10,7 +10,7 @@ describe("Practice draft storage", () => {
     expect(readPracticeDraft(scope, "starter")).toEqual({ code: "", status: "saved" });
     const otherScopes: DraftScope[] = [
       { ...scope, accountId: "b" }, { ...scope, problemId: "q" },
-      { ...scope, versionId: "v2" }, { ...scope, language: "cpp20" },
+      { ...scope, versionId: "v2" }, { ...scope, language: "python3" },
     ];
     expect(new Set([scope, ...otherScopes].map(draftKey)).size).toBe(5);
     for (const other of otherScopes) expect(readPracticeDraft(other, "starter").status).toBe("starter");
@@ -45,6 +45,18 @@ describe("Practice draft storage", () => {
     } finally {
       Object.defineProperty(window, "localStorage", descriptor);
       clearDraftFallback(scope.accountId);
+    }
+  });
+
+  it("keeps older language drafts intact when saving and resetting an active profile", () => {
+    const retiredKeys = ["cpp20", "cpp23"].map((language) => `dsa:practice:draft:v1:a:p:v:${language}`);
+    for (const key of retiredKeys) localStorage.setItem(key, "retired draft");
+    try {
+      storePracticeDraft(scope, "active draft");
+      storePracticeDraft(scope, null);
+      for (const key of retiredKeys) expect(localStorage.getItem(key)).toBe("retired draft");
+    } finally {
+      for (const key of retiredKeys) localStorage.removeItem(key);
     }
   });
 });
