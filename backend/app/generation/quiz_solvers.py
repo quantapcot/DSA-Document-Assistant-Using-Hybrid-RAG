@@ -558,7 +558,12 @@ def build_deterministic_questions(
             )
 
     # 3c. Binary Search trace & Insertion Sort pass templates
-    if any(k in topic_and_concepts for k in ("binary search", "tìm kiếm nhị phân")):
+    # Guard against substring collision: "binary search" must NOT match "binary search tree".
+    _binary_search_only_re = re.compile(
+        r"\bbinary\s+search\b(?!\s+tree)|\btìm\s+kiếm\s+nhị\s+phân\b(?!\s+tìm\s+kiếm)",
+        re.I,
+    )
+    if _binary_search_only_re.search(topic_and_concepts):
         bs_hit = _find_evidence_for_template(
             evidence,
             [re.compile(r"\b(?:binary search|tìm kiếm nhị phân)\b", re.I), re.compile(r"\b(?:mid|index|chỉ số|chia đôi|giữa)\b", re.I)],
@@ -733,7 +738,11 @@ def build_deterministic_questions(
     for triggers, alg_key, facet, alg_re, val_re, stem, corr, dists, expl in complexity_templates:
         if len(results) >= max_count:
             break
-        if any(t in topic_and_concepts for t in triggers):
+        if alg_key == "binary_search":
+            matched_topic = bool(_binary_search_only_re.search(topic_and_concepts))
+        else:
+            matched_topic = any(t in topic_and_concepts for t in triggers)
+        if matched_topic:
             hit = _find_evidence_for_template(evidence, [alg_re, val_re])
             if hit:
                 lbl, quote = hit

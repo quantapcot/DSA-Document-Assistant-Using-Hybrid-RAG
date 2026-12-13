@@ -205,7 +205,7 @@ def _cited_passages(evidence, candidates, *, max_chars: int | None = None, requi
     return result
 
 
-def _check_answers(topic, candidates, evidence, calls):
+def _check_answers(topic, candidates, evidence, calls, *, slot_reasons=None):
     stage = "quiz.checker"
     # Only the stem, choices and source labels go to the independent solver.
     fields = {"slot", "question", "options", "sources"}
@@ -247,16 +247,23 @@ def _check_answers(topic, candidates, evidence, calls):
             reason = "uncited_source"
         elif not supports_quote(report.quote, evidence[report.source - 1]["text"]):
             reject("quiz.quote", "unsupported_excerpt", slot=question.slot, source=report.source)
+            record_verification_trace("quiz.quote", slot=question.slot, status="rejected", reason="unsupported_excerpt")
+            if slot_reasons is not None:
+                slot_reasons.setdefault(question.slot, []).append("unsupported_excerpt")
             continue
         else:
             solved.append((question, report))
+            record_verification_trace(stage, slot=question.slot, status="accepted")
             continue
         reject(stage, reason, slot=question.slot)
+        record_verification_trace(stage, slot=question.slot, status="rejected", reason=reason)
+        if slot_reasons is not None:
+            slot_reasons.setdefault(question.slot, []).append(reason)
     logger.info("quiz stage=quote accepted=%d elapsed_ms=%.1f", len(solved), (monotonic() - started) * 1000)
     return solved
 
 
-def _review_explanations(solved, evidence, approved, calls):
+def _review_explanations(solved, evidence, approved, calls, *, slot_reasons=None):
     if not solved:
         return []
     stage = "quiz.explanation"
@@ -299,8 +306,12 @@ def _review_explanations(solved, evidence, approved, calls):
             reason = "repeated_question"
         else:
             kept.append((question, verification))
+            record_verification_trace(stage, slot=question.slot, status="accepted")
             continue
         reject(stage, reason, slot=question.slot)
+        record_verification_trace(stage, slot=question.slot, status="rejected", reason=reason)
+        if slot_reasons is not None:
+            slot_reasons.setdefault(question.slot, []).append(reason)
     return kept
 
 
@@ -348,9 +359,45 @@ def _verify_deterministic_candidates(candidates, evidence):
     return det_solved, remaining
 
 
-def _draft_batch(topic, evidence, pending, approved, calls, attempt, *, concept_names=None):
-    blueprints = build_question_blueprints(topic, evidence, pending, concept_names=concept_names)
-    compact_evidence = build_compact_evidence_digest(evidence, blueprints)
+def _is_structurally_valid_question(question: QuizQuestion) -> bool:
+    """Fail-closed final structural guard: never allow a malformed question into the output set."""
+    if not normalized_text(question.question) or not normalized_text(question.explanation):
+        return False
+    if len(question.options) != 4 or not (0 <= question.correct_index <= 3):
+        return False
+    norm_opts = [normalized_text(opt) for opt in question.options]
+    if any(not o for o in norm_opts) or len(set(norm_opts)) != 4:
+        return False
+    if _options_semantically_overlapping(question.options):
+        return False
+    if any(_HIDDEN_REFERENCE.search(normalized_text(text)) for text in (question.question, *question.options)):
+        return False
+    if not question.sources or not question.evidence:
+        return False
+    return True
+
+
+def _draft_batch(
+    topic,
+    evidence,
+    pending,
+    approved,
+    calls,
+    attempt,
+    *,
+    concept_names=None,
+    failed_attributes=None,
+    slot_feedback=None,
+):
+    blueprints = build_question_blueprints(
+        topic,
+        evidence,
+        pending,
+        concept_names=concept_names,
+        attempt=attempt,
+        failed_attributes=failed_attributes,
+    )
+    compact_evidence = build_compact_evidence_digest(evidence, blueprints, attempt=attempt)
     plan_summary = [
         {
             "slot": bp.slot,
@@ -378,17 +425,60 @@ def _draft_batch(topic, evidence, pending, approved, calls, attempt, *, concept_
         f"{json.dumps([question.question for question in approved.values()], ensure_ascii=False)}."
     )
     if attempt:
+        feedback_items = {
+            slot: reasons[-2:]
+            for slot, reasons in (slot_feedback or {}).items()
+            if slot in pending and reasons
+        }
+        feedback_clause = (
+            f" Fix previous rejection reasons per slot: {json.dumps(feedback_items, ensure_ascii=False)}."
+            if feedback_items
+            else ""
+        )
         # New draft prompts avoid replaying a cached answer on an identical refill.
-        instructions += f" Refill {attempt} ({uuid4().hex[:8]}). Use other facts and questions for these slots."
+        instructions += (
+            f" Refill {attempt} ({uuid4().hex[:8]}). Use other facts and clearly grounded questions "
+            f"for these slots.{feedback_clause}"
+        )
     payload = _ask(calls, "quiz.candidate", topic, compact_evidence, instructions, task="quiz_generation",
                    max_tokens=700 + 300 * len(pending), temperature=0.7 if attempt else 0.0,
                    row_model=Candidate, array_key="questions")
-    return _candidates(payload, pending, len(evidence))
+    return _candidates(payload, pending, len(evidence)), blueprints
+
+
+def _commit_verified_question(
+    approved: dict[int, QuizQuestion],
+    fingerprints: list[str],
+    topic: str,
+    evidence: list[dict],
+    question: Candidate,
+    report: Verification,
+) -> bool:
+    fingerprint = normalized_text(question.question)
+    if any(SequenceMatcher(None, fingerprint, prior).ratio() >= .90 for prior in fingerprints):
+        reject("quiz.final", "duplicate_question", slot=question.slot)
+        record_verification_trace("quiz.final", slot=question.slot, status="rejected", reason="duplicate_question")
+        return False
+    sources = citations_for_labels(evidence, question.sources)
+    sources = [source.model_copy(update={"snippet": report.quote}) if source.label == report.source
+               else source for source in sources]
+    built = QuizQuestion(
+        **question.model_dump(exclude={"slot", "problem_spec"}), topic=topic, evidence=sources,
+    )
+    if not _is_structurally_valid_question(built):
+        reject("quiz.final", "structural_guard_failed", slot=question.slot)
+        record_verification_trace("quiz.final", slot=question.slot, status="rejected", reason="structural_guard_failed")
+        return False
+    fingerprints.append(fingerprint)
+    approved[question.slot] = built
+    return True
 
 
 def _verified_questions(topic, evidence, count, calls, *, concept_names=None):
     approved, fingerprints = {}, []
     failure = None
+    failed_attributes: dict[int, set[str]] = {}
+    slot_reasons: dict[int, list[str]] = {}
     for attempt in range(MAX_PASSES):
         pending = [slot for slot in range(1, count + 1) if slot not in approved]
         if not pending:
@@ -400,7 +490,6 @@ def _verified_questions(topic, evidence, count, calls, *, concept_names=None):
             metrics.content_retries += 1
         logger.info("quiz pass=%d pending=%d", attempt + 1, len(pending))
         try:
-            det_template_solved = []
             llm_pending = pending
             if attempt == 0 and len(pending) >= 2:
                 det_items = build_deterministic_questions(
@@ -427,29 +516,46 @@ def _verified_questions(topic, evidence, count, calls, *, concept_names=None):
                         source=item["sources"][0],
                         quote=item["quote"],
                     )
-                    det_template_solved.append((cand, ver))
-                    det_slots.add(item["slot"])
-                    if metrics := study_metrics.get():
-                        metrics.deterministic_verified += 1
-                    record_verification_trace(
-                        "quiz.deterministic_template",
-                        slot=item["slot"],
-                        status="verified",
-                        solver_kind=(item.get("problem_spec") or {}).get("solver_kind"),
-                        problem_spec=item.get("problem_spec"),
-                        repair_attempt=attempt,
-                    )
+                    # Commit pure-Python deterministic templates directly into `approved` before
+                    # drafting LLM slots so the LLM never duplicates them and never wastes tokens
+                    # re-checking solver arithmetic in `_review_explanations`.
+                    if _commit_verified_question(approved, fingerprints, topic, evidence, cand, ver):
+                        det_slots.add(item["slot"])
+                        if metrics := study_metrics.get():
+                            metrics.deterministic_verified += 1
+                        record_verification_trace(
+                            "quiz.deterministic_template",
+                            slot=item["slot"],
+                            status="verified",
+                            solver_kind=(item.get("problem_spec") or {}).get("solver_kind"),
+                            problem_spec=item.get("problem_spec"),
+                            repair_attempt=attempt,
+                        )
                 if det_slots:
                     llm_pending = [s for s in pending if s not in det_slots]
 
-            candidates = (
-                _draft_batch(topic, evidence, llm_pending, approved, calls, attempt, concept_names=concept_names)
-                if llm_pending else []
+            candidates, blueprints = (
+                _draft_batch(
+                    topic,
+                    evidence,
+                    llm_pending,
+                    approved,
+                    calls,
+                    attempt,
+                    concept_names=concept_names,
+                    failed_attributes=failed_attributes,
+                    slot_feedback=slot_reasons,
+                )
+                if llm_pending else ([], [])
             )
+            bp_by_slot = {bp.slot: bp.dsa_attribute for bp in blueprints}
             det_solved, remaining = _verify_deterministic_candidates(candidates, evidence) if candidates else ([], [])
-            llm_solved = _check_answers(topic, remaining, evidence, calls) if remaining else []
-            solved = sorted(det_template_solved + det_solved + llm_solved, key=lambda pair: pair[0].slot)
-            checked = _review_explanations(solved, evidence, approved, calls)
+            llm_solved = (
+                _check_answers(topic, remaining, evidence, calls, slot_reasons=slot_reasons)
+                if remaining else []
+            )
+            solved = sorted(det_solved + llm_solved, key=lambda pair: pair[0].slot)
+            checked = _review_explanations(solved, evidence, approved, calls, slot_reasons=slot_reasons)
         except LLMError as error:
             failure = error.code
             reject("quiz.pass", error.code)
@@ -458,17 +564,11 @@ def _verified_questions(topic, evidence, count, calls, *, concept_names=None):
             break
         failure = None
         for question, report in checked:
-            fingerprint = normalized_text(question.question)
-            if any(SequenceMatcher(None, fingerprint, prior).ratio() >= .90 for prior in fingerprints):
-                reject("quiz.final", "duplicate_question", slot=question.slot)
-                continue
-            fingerprints.append(fingerprint)
-            sources = citations_for_labels(evidence, question.sources)
-            sources = [source.model_copy(update={"snippet": report.quote}) if source.label == report.source
-                       else source for source in sources]
-            approved[question.slot] = QuizQuestion(
-                **question.model_dump(exclude={"slot", "problem_spec"}), topic=topic, evidence=sources,
-            )
+            _commit_verified_question(approved, fingerprints, topic, evidence, question, report)
+        # Track failed blueprint attributes so the next refill rotates away from stuck angles.
+        for slot in llm_pending:
+            if slot not in approved and slot in bp_by_slot:
+                failed_attributes.setdefault(slot, set()).add(bp_by_slot[slot])
     return [approved[slot] for slot in sorted(approved)], failure
 
 
