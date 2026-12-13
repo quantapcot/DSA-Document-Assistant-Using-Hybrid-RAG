@@ -106,9 +106,28 @@
 
 ## 6. Explicit Release Decision: **`NO-GO FOR MAIN MERGE`**
 
-Code integration on `integration/state-6-final` is **technically clean and offline-verified (`782/782` Backend + `81/81` Frontend + `6/6` Playwright)**, however merging into `main` is **`NO-GO`** until the following mandatory gates are closed:
-1. **Quality Gate FAIL (`G4-12` & `G4-13`):** Quiz generation currently yields `20/40` (`0/8` complete 5/5 sets), failing `G4-12 >= 6/8` and `G4-13 >= 32/40`.
-2. **Human Adjudication Pending:** Independent human verdicts are still `PENDING` across all 4 State 7 review packages (`44` Non-Judge scenarios).
-3. **Real PostgreSQL 16 (`6a04`) & Full Docker Compose + Judge0 VM E2E (`State 6.9`):** Blocked locally by stopped Docker Desktop service (`com.docker.service`) and offline Ubuntu Judge0 VM; must be executed on a Docker/VM-enabled host before `main` merge.
-4. **Live Wave 4 Judge Tutor (`wave4_tutor_judge`, 6 scenarios):** Offline-verified via dry-run; live Groq run awaits next UTC TPD quota reset + explicit PO budget authorization (proposed cap: `8` calls / `28,000` reserved tokens).
+Code integration on `integration/state-6-final` is **technically clean and verified across offline + real PostgreSQL 16 (`78/78` PG16 PASS)**, however merging into `main` remains **`NO-GO`** until the remaining mandatory gates are closed:
+1. **Quality Gate FAIL (`G4-12` & `G4-13`):** Historical Wave 2 Quiz yielded `20/40` (`0/8` complete 5/5 sets). Technical root causes have been fixed in **Phase C** (`d6b3491`), awaiting authorized live rerun after Groq TPD reset or formal PO scoping/waiver.
+2. **Human Adjudication Pending:** Subjective verdicts remain `PENDING` across the minimal exception queue (`docs/STATE_7_AUTOMATED_SCORING_REPORT.md`: 18 Wave 1 answers, 2 Wave 3 roadmaps, 9 valid Wave 4 Non-Judge responses).
+3. **Ubuntu Judge0 VM + Live E2E (`State 6.5 / 6.9`):** Real PostgreSQL 16 (`6a04` + `6c02` + Tutor) is now **`PASS` (`78/78`)**, while live Judge0 VM execution (`6` live tests + `workspace-execution.real.spec.ts`) remains `BLOCKED` by missing Ubuntu Judge0 VM, SSH tunnel (`127.0.0.1:2358`), and Judge0 auth/delete secrets.
+4. **Live Wave 4 Judge Tutor (`wave4_tutor_judge`, 6 scenarios):** Offline-verified via dry-run (`6/6 PASS`); live Groq run awaits next UTC TPD quota reset + explicit PO budget authorization (proposed cap: `8` calls / `28,000` reserved tokens).
 5. **PR Consolidation (GitHub UI):** Close PR #30 (strict subset of PR #31) and mark PR #32 merged into PR #31 (`integration/state-6-final`), keeping `PR #31` as the single release candidate PR against `main`.
+
+---
+
+## 7. Continuation Execution Update (Phases A–E, 2026-12-14)
+
+- **Phase A — Real PostgreSQL 16 (`postgres:16-alpine`) & Migration `6a04` (`PASS`):**
+  - Verified live Docker Engine (`v29.8.1`) and ran all 5 State 6.5 PostgreSQL 16 suites (`-k "not live"`): **`68 / 68 PASS`** (`63.31s`) covering `6a04` upgrade/downgrade/upgrade + `alembic check`, least-privilege roles/grants, queue races/idempotency, worker lease recovery, judging engine verdicts/hidden-case isolation, and execution HTTP API.
+  - Verified `6a04` + Learning `6c02` + Tutor coexistence on real PostgreSQL 16: **`10 / 10 PASS`** (`15.31s`). Total real PostgreSQL 16 evidence: **`78 / 78 PASS`**.
+- **Phase B — Judge0 & State 6.9 Preflight (`PARTIAL — COMPOSE VALID, LIVE JUDGE0 VM BLOCKED`, Commit `c34d1e9`):**
+  - Added automated preflight verifier `scripts/verify_execution_preflight.py`: `docker_engine = PASS`, `compose_execution_profile = PASS` (`8` services incl. `execution-worker`), `judge0_tunnel_and_secrets = BLOCKED` (missing `PRACTICE_JUDGE0_*` / `PRACTICE_EXECUTION_WORKER_*` env vars and `127.0.0.1:2358` closed).
+- **Phase C — Quiz Structural Failure Root-Cause Fix (`OFFLINE PASS`, Commit `d6b3491`):**
+  - Root causes proven from Wave 2 artifacts: (1) rigid slot-attribute lock & identical truncated evidence on refill (`quiz_blueprint.py`), (2) `"binary search"` substring collision matching `"binary search tree"` (`quiz_solvers.py`), (3) deterministic templates hidden from Pass 1 drafter and unnecessarily sent to LLM explanation review (`quiz_generator.py`), (4) zero downstream trace observability & zero rejection-feedback repair, (5) missing final fail-closed structural guard.
+  - Implemented all 5 fixes + `tests/unit/test_phase_c_quiz_yield_repair.py`: **`17 / 17` Quiz unit/regression tests PASS** (`0` live calls; historical Wave 2 artifacts preserved untouched).
+- **Phase D — State 6.6.6 Tutor-Judge Hardening (`OFFLINE PASS`, Commit `583fb32`):**
+  - Hardened `_EXECUTION_CLAIM_RE` and `_FALSE_ACCEPTED_CLAIM_RE` in `backend/app/tutor/validator.py` after catching `"đã đạt Accepted"` / `"All test cases passed"` in unverified mode; added HTTP-level regression tests for client-forged verdicts (`422`), queued submissions (`409`), and unverified false-Accepted rejection (`503`).
+  - Verified **`100 / 100` Backend Tutor offline tests PASS** and **`5 / 5` Frontend `tutor.test.tsx` PASS**.
+- **Phase E — Automated State 7 Machine-Verifiable Closure (`PASS`, Commit `0b070f0`):**
+  - Created `scripts/score_state7_automated.py`, `tests/unit/test_state7_automated_scorer.py` (`3/3 PASS`), and `docs/STATE_7_AUTOMATED_SCORING_REPORT.md`.
+  - Verified **`5 / 5` preserved review ZIPs SHA-256 PASS**, **`20 / 20` Wave 1 citation integrity PASS**, **`28 / 28` Wave 2 question structural validity PASS** (while preserving historical `G4-12`/`G4-13 = STRUCTURAL_FAIL`), **`2 / 2` Wave 3 DAG acyclicity PASS**, and **Wave 4 provenance integrity PASS** (`9/12` valid, `3/12` `truncated_json`). Zero human verdicts fabricated; zero live LLM calls.
