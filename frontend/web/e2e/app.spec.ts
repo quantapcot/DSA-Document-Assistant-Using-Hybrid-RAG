@@ -309,6 +309,24 @@ test.describe("DSA Study Workspace — Mock Mode Browser E2E", () => {
       });
     });
 
+    let executionReady = false;
+    const executionId = "98969aa4-c60d-47cb-bb06-bd70dd0912af";
+    await page.context().route(/\/api\/practice\/execution-capabilities$/, (route) =>
+      route.fulfill({ json: { ready: executionReady, languages: ["cpp17", "python3"] } }));
+    let sent: Record<string, string> | undefined;
+    await page.context().route(/\/api\/practice\/run$/, (route) => {
+      sent = route.request().postDataJSON() as Record<string, string>;
+      expect(route.request().headers()["idempotency-key"]).toMatch(/^[\da-f-]{36}$/);
+      return route.fulfill({ status: 202, json: { id: executionId, status: "queued" } });
+    });
+    await page.context().route(/\/api\/practice\/executions\//, (route) => route.fulfill({ json: {
+      id: executionId, problemId: sent?.problemId, problemVersionId: sent?.problemVersionId,
+      language: sent?.language, kind: "run", acceptedAt: "2026-12-13T12:00:00Z",
+      status: "completed", verdict: "accepted", runtimeMs: 12, memoryKiB: 1024,
+      publicTestcases: [{ position: 1, verdict: "accepted", stdout: "synthetic result",
+        runtimeMs: 12, memoryKiB: 1024 }],
+    } }));
+
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Tổng quan phiên học" })).toBeVisible();
     const menuBtn = page.getByRole("button", { name: "Mở menu điều hướng" });
@@ -340,10 +358,11 @@ test.describe("DSA Study Workspace — Mock Mode Browser E2E", () => {
     const editor = workspace.getByRole("textbox", { name: "Mã nguồn bài tập" });
     await expect(lines).toContainText("solve_with_very_long_signature");
     await expect(lines.locator("[class^=mtk]").first()).toBeVisible();
-    for (const [name, starter] of [["C++20", "C++20 starter"], ["C++23", "C++23 starter"], ["Python 3", "def solve"]]) {
-      await workspace.getByRole("tab", { name, exact: true }).click();
-      await expect(lines).toContainText(starter);
-    }
+    await expect(workspace.getByRole("tab")).toHaveCount(2);
+    await expect(workspace.getByRole("tab", { name: "C++20" })).toHaveCount(0);
+    await expect(workspace.getByRole("tab", { name: "C++23" })).toHaveCount(0);
+    await workspace.getByRole("tab", { name: "Python 3", exact: true }).click();
+    await expect(lines).toContainText("def solve");
     await editor.focus();
     await page.keyboard.press("Control+Home");
     await page.keyboard.insertText(draft + "\n");
@@ -374,7 +393,9 @@ test.describe("DSA Study Workspace — Mock Mode Browser E2E", () => {
       await expect.poll(async () => (await statement.boundingBox())!.width).toBeGreaterThan(oldWidth);
     }
     await page.reload();
+    await expect(lines).toContainText("solve_with_very_long_signature");
     await workspace.getByRole("tab", { name: "Python 3" }).click();
+    await expect(workspace.getByRole("tab", { name: "Python 3" })).toHaveAttribute("aria-selected", "true");
     await expect(lines).toContainText(draft);
     await workspace.getByRole("button", { name: "Khôi phục mã", exact: true }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Khôi phục mã" }).click();
@@ -383,6 +404,19 @@ test.describe("DSA Study Workspace — Mock Mode Browser E2E", () => {
     await expect(workspace.getByRole("button", { name: "Run", exact: true })).toBeDisabled();
     await expect(workspace.getByRole("button", { name: "Submit", exact: true })).toBeDisabled();
     expect(outboundDrafts).toEqual([]);
+    executionReady = true;
+    await page.reload();
+    await expect(lines).toContainText("solve_with_very_long_signature");
+    await workspace.getByRole("tab", { name: "Python 3" }).click();
+    await expect(lines).toContainText("def solve");
+    await editor.focus();
+    await page.keyboard.press("Control+Home");
+    await page.keyboard.insertText(draft + "\n");
+    await workspace.getByRole("button", { name: "Run", exact: true }).click();
+    await expect(page.getByText("synthetic result")).toBeVisible();
+    expect(sent?.language).toBe("python3");
+    expect(sent?.sourceCode).toContain(draft);
+    expect(outboundDrafts).toEqual(["/api/practice/run"]);
     expect(cdnRequests).toEqual([]);
   });
 });

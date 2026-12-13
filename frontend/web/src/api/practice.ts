@@ -1,6 +1,8 @@
 import { API_BASE_URL } from "@/api/config";
 import type { AuthStore } from "@/auth/store";
 import { asRecord } from "@/auth/types";
+import { parseAccepted, parseCapabilities, parseExecution, parseHistory } from "./practiceExecutionParsing";
+import type { ExecutionInput, ExecutionKind } from "@/types/practiceWorkspace";
 import {
   DIFFICULTIES,
   SUPPORTED_LANGUAGES,
@@ -26,9 +28,25 @@ export type PracticeErrorCode =
   | "network_error"
   | "timeout"
   | "aborted"
-  | "invalid_response";
+  | "invalid_response"
+  | "execution_unavailable"
+  | "execution_not_found"
+  | "version_unavailable"
+  | "idempotency_conflict"
+  | "account_busy"
+  | "queue_full"
+  | "rate_limited"
+  | "request_too_large";
 
 const PRACTICE_ERROR_COPY: Record<PracticeErrorCode, string> = {
+  execution_unavailable: "Dịch vụ chấm bài hiện chưa khả dụng.",
+  execution_not_found: "Kết quả này không còn khả dụng.",
+  version_unavailable: "Phiên bản bài tập đã thay đổi. Hãy tải lại trang.",
+  idempotency_conflict: "Yêu cầu này xung đột với lần gửi trước.",
+  account_busy: "Tài khoản đang có một bài chạy hoặc chấm.",
+  queue_full: "Hàng đợi đã đầy. Hãy thử lại sau.",
+  rate_limited: "Bạn đã gửi quá nhiều yêu cầu. Hãy thử lại sau.",
+  request_too_large: "Yêu cầu vượt quá dung lượng cho phép.",
   invalid_access_token: "Phiên đăng nhập đã hết hạn hoặc không hợp lệ. Vui lòng đăng nhập lại.",
   forbidden: "Tài khoản của bạn không có quyền truy cập mục Luyện Code.",
   problem_not_found: "Không tìm thấy bài tập yêu cầu hoặc bài tập không còn khả dụng.",
@@ -205,6 +223,9 @@ function parseProblemDetail(value: unknown): ProblemDetail | null {
 
   const parsedLanguages: StarterCode[] = [];
   for (const item of languages) {
+    // Older catalog deployments may still return these inactive profiles.
+    const { language } = asRecord(item);
+    if (language === "cpp20" || language === "cpp23") continue;
     const parsed = parseStarterCode(item);
     if (!parsed) return null;
     parsedLanguages.push(parsed);
@@ -265,7 +286,8 @@ function buildProblemsQuery(params?: ProblemListParams): string {
 export function createPracticeApi(auth: AuthStore, base = API_BASE_URL) {
   const normalizedBase = base.replace(/\/+$/, "");
 
-  async function requestJson(path: string, externalSignal?: AbortSignal): Promise<unknown> {
+  async function requestJson(path: string, externalSignal?: AbortSignal,
+    submission?: { input: ExecutionInput; key: string }): Promise<unknown> {
     return auth.requestWithAccess(async (accessToken) => {
       const controller = new AbortController();
       let timedOut = false;
@@ -286,12 +308,14 @@ export function createPracticeApi(auth: AuthStore, base = API_BASE_URL) {
 
       try {
         const response = await fetch(`${normalizedBase}/api/practice${path}`, {
-          method: "GET",
+          method: submission ? "POST" : "GET",
+          body: submission ? JSON.stringify(submission.input) : undefined,
           credentials: "omit",
           cache: "no-store",
           headers: {
             Accept: "application/json",
             Authorization: `Bearer ${accessToken}`,
+            ...(submission ? { "Content-Type": "application/json", "Idempotency-Key": submission.key } : {}),
           },
           signal: controller.signal,
         });
@@ -300,7 +324,7 @@ export function createPracticeApi(auth: AuthStore, base = API_BASE_URL) {
         if (!response.ok) {
           throw new PracticeApiError(response.status, mapErrorCode(response.status, data));
         }
-        if (response.status !== 200 || data === undefined) {
+        if (response.status !== (submission ? 202 : 200) || data === undefined) {
           throw new PracticeApiError(0, "invalid_response");
         }
         return data;
@@ -322,7 +346,27 @@ export function createPracticeApi(auth: AuthStore, base = API_BASE_URL) {
     }, isPracticeUnauthorized);
   }
 
+  function validate<T>(value: unknown, parse: (value: unknown) => T | null): T {
+    const parsed = parse(value);
+    if (!parsed) throw new PracticeApiError(0, "invalid_response");
+    return parsed;
+  }
+
   return {
+    async getExecutionCapabilities(signal?: AbortSignal) {
+      return validate(await requestJson("/execution-capabilities", signal), parseCapabilities);
+    },
+    async createExecution(kind: ExecutionKind, input: ExecutionInput, key: string, signal?: AbortSignal) {
+      return validate(await requestJson(`/${kind}`, signal, { input, key }), parseAccepted);
+    },
+    async getExecution(id: string, signal?: AbortSignal) {
+      return validate(await requestJson(`/executions/${encodeURIComponent(id)}`, signal), parseExecution);
+    },
+    async getSubmissionHistory(problemId: string, cursor: string | null, signal?: AbortSignal) {
+      const params = new URLSearchParams({ problemId });
+      if (cursor) params.set("cursor", cursor);
+      return validate(await requestJson(`/submissions?${params}`, signal), parseHistory);
+    },
     async listProblems(params?: ProblemListParams, signal?: AbortSignal): Promise<ProblemPage> {
       const data = await requestJson(`/problems${buildProblemsQuery(params)}`, signal);
       const parsed = parseProblemPage(data);

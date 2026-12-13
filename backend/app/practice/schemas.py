@@ -14,8 +14,6 @@ class Difficulty(StrEnum):
 class SupportedLanguage(StrEnum):
     PYTHON3 = "python3"
     CPP17 = "cpp17"
-    CPP20 = "cpp20"
-    CPP23 = "cpp23"
 
 
 PageSize = Annotated[int, Field(ge=1, le=50)]

@@ -209,8 +209,8 @@ test("real Practice catalog, account boundary and unavailable database", async (
     const [input, output] = await exampleCard.locator("pre code").allTextContents();
     expect(input === example.stdin && output === example.expected_stdout, "Rendered example matches public I/O").toBe(true);
   }
-  const languages = [["cpp17", "C++17"], ["cpp20", "C++20"], ["cpp23", "C++23"], ["python3", "Python 3"]];
-  expect(problem.languages).toHaveLength(4);
+  const languages = [["cpp17", "C++17"], ["python3", "Python 3"]];
+  expect(problem.languages).toHaveLength(2);
   await expect(page.getByRole("tab", { name: "C++17" })).toHaveAttribute("aria-selected", "true");
   await page.evaluate(() => {
     Object.defineProperty(navigator.clipboard, "writeText", {

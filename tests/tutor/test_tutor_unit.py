@@ -131,10 +131,13 @@ def test_context_builder_verifies_problem_version_and_language(sample_problem):
     assert exc.value.status_code == 404
     assert exc.value.detail["code"] == "problem_not_found"
 
-    # Unsupported language for this problem (cpp23 not in sample_problem.languages) -> 422
-    bad_lang = req.model_copy(update={"language": SupportedLanguage.CPP23})
+    # Unsupported language for this problem (cpp17 omitted from python-only problem) -> 422
+    python_only = sample_problem.model_copy(
+        update={"languages": [lang for lang in sample_problem.languages if lang.language == SupportedLanguage.PYTHON3]}
+    )
+    bad_lang = req.model_copy(update={"language": SupportedLanguage.CPP17})
     with pytest.raises(HTTPException) as exc2:
-        builder.build(catalog, bad_lang)
+        builder.build(FakeCatalogService(python_only), bad_lang)
     assert exc2.value.status_code == 422
     assert exc2.value.detail["code"] == "unsupported_language"
 

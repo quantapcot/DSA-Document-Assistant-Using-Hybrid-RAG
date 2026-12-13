@@ -1,4 +1,4 @@
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
@@ -147,7 +147,7 @@ describe("Practice API Client", () => {
 
     const detail = await api.getProblem("two-sum");
     expect(detail.title).toBe("Two Sum");
-    expect(detail.languages).toHaveLength(4);
+    expect(detail.languages.map(({ language }) => language).sort()).toEqual(["cpp17", "python3"]);
   });
 
   it("refreshes Account JWT on 401 and retries once cleanly", async () => {
@@ -506,6 +506,127 @@ describe("Problem Detail Page (/practice/:slug)", () => {
     server.use(http.post(authEndpoint("refresh"), () => HttpResponse.json(accessPayload())));
   });
 
+  const executionId = "891b06dc-cd6f-44bb-ba26-ce5bf661791e";
+  const executionProblem = PRACTICE_MOCK_PROBLEMS.find((item) => item.slug === "two-sum")!;
+  const executionResult = {
+    id: executionId, status: "completed", verdict: "accepted", language: "cpp17",
+    acceptedAt: "2026-12-13T12:00:00Z", runtimeMs: 5, memoryKiB: 2048,
+    problemId: executionProblem.id, problemVersionId: executionProblem.version_id, kind: "run",
+    publicTestcases: [
+      { position: executionProblem.examples[0].position, verdict: "accepted",
+        stdout: "<img src=x onerror=alert(1)>", runtimeMs: 5, memoryKiB: 2048 },
+      { position: 999, verdict: "accepted", stdout: "hidden-output", runtimeMs: 989, memoryKiB: 9999 },
+    ],
+    providerToken: "internal-token",
+  };
+
+  function readyExecutions() {
+    server.use(http.get(/\/api\/practice\/execution-capabilities$/, () =>
+      HttpResponse.json({ ready: true, languages: ["cpp17", "python3"] })));
+  }
+
+  it("takes a snapshot only on Run, blocks repeats and projects public output as text", async () => {
+    const user = userEvent.setup();
+    const sent: unknown[] = [];
+    let polled = 0;
+    readyExecutions();
+    server.use(
+      http.post(/\/api\/practice\/run$/, async ({ request }) => {
+        expect(request.headers.get("authorization")).toBe("Bearer alice.access.jwt");
+        expect(request.headers.get("idempotency-key")).toMatch(/^[\da-f-]{36}$/);
+        sent.push(await request.json());
+        return HttpResponse.json({ id: executionId, status: "queued" }, { status: 202 });
+      }),
+      http.get(/\/api\/practice\/executions\//, () =>
+        HttpResponse.json(++polled === 1 ? { ...executionResult, status: "running", verdict: null, publicTestcases: [] } :
+          executionResult)),
+    );
+    renderPractice("/practice/two-sum");
+    const editor = await main().findByRole("textbox", { name: "Mã nguồn bài tập" });
+    const run = main().getByRole("button", { name: /^Run$/ });
+    await waitFor(() => expect(run).toBeEnabled());
+    fireEvent.change(editor, { target: { value: "// at click" } });
+    expect(sent).toEqual([]);
+    await user.click(run);
+    expect(run).toBeDisabled();
+    fireEvent.change(editor, { target: { value: "// edited after click" } });
+    expect(await main().findByText(/Run · Đang chấm/)).toBeVisible();
+    expect(await main().findByText("<img src=x onerror=alert(1)>")).toBeVisible();
+    expect(main().queryByText("hidden-output")).not.toBeInTheDocument();
+    expect(main().queryByText("internal-token")).not.toBeInTheDocument();
+    expect(sent).toEqual([{ problemId: executionProblem.id, problemVersionId: executionProblem.version_id,
+      language: "cpp17", sourceCode: "// at click" }]);
+  });
+
+  it("reuses the original key and snapshot when a Submit response is lost", async () => {
+    const user = userEvent.setup();
+    const requests: { key: string | null; body: unknown }[] = [];
+    readyExecutions();
+    server.use(
+      http.post(/\/api\/practice\/submit$/, async ({ request }) => {
+        requests.push({ key: request.headers.get("idempotency-key"), body: await request.json() });
+        return requests.length === 1 ? HttpResponse.error() :
+          HttpResponse.json({ id: executionId, status: "queued" }, { status: 202 });
+      }),
+      http.get(/\/api\/practice\/executions\//, () => HttpResponse.json({ ...executionResult, kind: "submit" })),
+    );
+    renderPractice("/practice/two-sum");
+    const editor = await main().findByRole("textbox", { name: "Mã nguồn bài tập" });
+    const submit = main().getByRole("button", { name: "Submit" });
+    await waitFor(() => expect(submit).toBeEnabled());
+    fireEvent.change(editor, { target: { value: "// original submit" } });
+    await user.click(submit);
+    const retry = await main().findByRole("button", { name: "Thử lại yêu cầu" });
+    fireEvent.change(editor, { target: { value: "// newer draft" } });
+    expect(submit).toBeDisabled();
+    await user.click(retry);
+    expect(await main().findByText(/Submit · Đã chấm xong/)).toBeVisible();
+    expect(requests).toHaveLength(2);
+    expect(requests[0]).toEqual(requests[1]);
+  });
+
+  it("discards an earlier language's pending result and pages through current account history", async () => {
+    const user = userEvent.setup();
+    let polling = false;
+    let unblock: () => void = () => undefined;
+    const barrier = new Promise<void>((resolve) => { unblock = resolve; });
+    readyExecutions();
+    server.use(
+      http.post(/\/api\/practice\/run$/, () => HttpResponse.json({ id: executionId, status: "queued" }, { status: 202 })),
+      http.get(/\/api\/practice\/executions\//, async () => {
+        polling = true;
+        await barrier;
+        return HttpResponse.json(executionResult);
+      }),
+      http.get(/\/api\/practice\/submissions$/, ({ request }) => {
+        const params = new URL(request.url).searchParams;
+        expect(params.get("problemId")).toBe(executionProblem.id);
+        const cursor = params.get("cursor");
+        return HttpResponse.json({
+          items: [{ ...executionResult, language: cursor ? "python3" : "cpp17" }],
+          nextCursor: cursor ? null : "a".repeat(32),
+        });
+      }),
+    );
+    renderPractice("/practice/two-sum");
+    const run = await main().findByRole("button", { name: /^Run$/ });
+    await waitFor(() => expect(run).toBeEnabled());
+    await user.click(run);
+    await waitFor(() => expect(polling).toBe(true));
+    await user.click(main().getByRole("tab", { name: "Python 3" }));
+    await user.click(main().getByRole("tab", { name: "C++17" }));
+    await act(async () => unblock());
+    await user.click(main().getByRole("tab", { name: "Kết quả" }));
+    expect(main().getByText("Chưa có kết quả thực thi.")).toBeVisible();
+    await user.click(main().getByRole("tab", { name: "Lịch sử nộp" }));
+    const panel = main().getByRole("tabpanel", { name: "Lịch sử nộp" });
+    expect(await within(panel).findByText("C++17")).toBeVisible();
+    await user.click(within(panel).getByRole("button", { name: "Trang sau" }));
+    expect(await within(panel).findByText("Python 3")).toBeVisible();
+    await user.click(within(panel).getByRole("button", { name: "Trang trước" }));
+    expect(await within(panel).findByText("C++17")).toBeVisible();
+  });
+
   it("renders metadata, Markdown statement, ordered examples, defaults to C++17, switches languages, and copies starter code", async () => {
     const user = userEvent.setup();
     const problem = PRACTICE_MOCK_PROBLEMS.find((item) => item.slug === "two-sum")!;
@@ -556,11 +677,8 @@ describe("Problem Detail Page (/practice/:slug)", () => {
     );
     expect(await screen.findByText("Đã chép mã khởi tạo")).toBeVisible();
 
-    // Switch to C++20 and C++23
-    await user.click(main().getByRole("tab", { name: "C++20" }));
-    expect(await main().findByRole("textbox", { name: "Mã nguồn bài tập" })).toHaveValue(starters.get("cpp20"));
-    await user.click(main().getByRole("tab", { name: "C++23" }));
-    expect(await main().findByRole("textbox", { name: "Mã nguồn bài tập" })).toHaveValue(starters.get("cpp23"));
+    expect(main().queryByRole("tab", { name: "C++20" })).not.toBeInTheDocument();
+    expect(main().queryByRole("tab", { name: "C++23" })).not.toBeInTheDocument();
   });
 
   it("restores drafts across language changes and reload, resets only after confirmation, and ignores stale editor events", async () => {
@@ -644,22 +762,27 @@ describe("Problem Detail Page (/practice/:slug)", () => {
   });
 
   it("exposes the current source and public problem context only when the Tutor snapshot is requested", async () => {
+    readyExecutions();
     server.use(
       http.post(authEndpoint("login"), () => HttpResponse.json(accessPayload())),
       http.post(authEndpoint("logout"), () => new HttpResponse(null, { status: 204 })),
+      http.post(/\/api\/practice\/run$/, () => HttpResponse.json({ id: executionId, status: "queued" }, { status: 202 })),
+      http.get(/\/api\/practice\/executions\//, () => HttpResponse.json(executionResult)),
     );
     const authStore = new AuthStore(createAuthApi());
     await authStore.login(USER_A.email, "a sufficiently long test password");
     const ref = createRef<WorkspaceHandle>();
     const problem = PRACTICE_MOCK_PROBLEMS.find((item) => item.slug === "two-sum")!;
     render(
-      <AuthProvider store={authStore}>
-        <ThemeProvider>
-          <ToastProvider>
-            <CodingWorkspace ref={ref} accountId={USER_A.id} problem={problem} />
-          </ToastProvider>
-        </ThemeProvider>
-      </AuthProvider>,
+      <QueryClientProvider client={new QueryClient()}>
+        <AuthProvider store={authStore}>
+          <ThemeProvider>
+            <ToastProvider>
+              <CodingWorkspace ref={ref} accountId={USER_A.id} problem={problem} />
+            </ToastProvider>
+          </ThemeProvider>
+        </AuthProvider>
+      </QueryClientProvider>,
     );
     fireEvent.change(await screen.findByRole("textbox", { name: "Mã nguồn bài tập" }), { target: { value: "// active code" } });
     const context = ref.current!.getTutorContext();
@@ -669,6 +792,16 @@ describe("Problem Detail Page (/practice/:slug)", () => {
     });
     expect(context?.problem).not.toHaveProperty("languages");
     expect(context).not.toHaveProperty("executionResult");
+    const run = screen.getByRole("button", { name: /^Run$/ });
+    await waitFor(() => expect(run).toBeEnabled());
+    await userEvent.click(run);
+    await screen.findByText(/Run · Đã chấm xong/);
+    const result = ref.current!.getTutorContext()?.executionResult;
+    expect(result?.publicTestcases).toHaveLength(1);
+    expect(result).not.toHaveProperty("providerToken");
+    fireEvent.change(screen.getByRole("textbox", { name: "Mã nguồn bài tập" }),
+      { target: { value: "// changed after execution" } });
+    expect(ref.current!.getTutorContext()).not.toHaveProperty("executionResult");
     const readSnapshot = ref.current!.getTutorContext;
     await act(async () => authStore.logout());
     expect(readSnapshot()).toBeNull();

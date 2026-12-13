@@ -45,6 +45,13 @@ def api_catalog(practice_roles, postgres_database, migrate):
                     version_id=current.id, language="cpp17",
                     starter_source="int main() {}\n", reference_source="private-cpp-sentinel",
                 ),
+                *(
+                    VersionLanguage(
+                        version_id=current.id, language=language,
+                        starter_source="legacy-starter-sentinel", reference_source="legacy-reference-sentinel",
+                    )
+                    for language in ("cpp20", "cpp23")
+                ),
                 CatalogCase(
                     version_id=current.id, visibility="public", position=2, stdin="public-two", expected_stdout="2",
                 ),

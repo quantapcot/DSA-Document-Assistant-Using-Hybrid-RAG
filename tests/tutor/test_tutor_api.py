@@ -240,14 +240,23 @@ def test_oversized_source_code_and_oversized_http_body_return_413(sample_problem
 
 
 def test_problem_version_mismatch_and_unsupported_language(sample_problem):
-    app, provider = build_test_app(sample_problem=sample_problem)
+    python_only = sample_problem.model_copy(
+        update={"languages": [lang for lang in sample_problem.languages if lang.language == "python3"]}
+    )
+    app, provider = build_test_app(sample_problem=python_only)
     client = TestClient(app)
 
-    r_404 = client.post("/api/practice/tutor/assist", json=_base_payload(sample_problem, problem_version_id=str(uuid4())))
+    r_404 = client.post("/api/practice/tutor/assist", json=_base_payload(python_only, problem_version_id=str(uuid4())))
     assert r_404.status_code == 404
     assert r_404.json()["detail"]["code"] == "problem_not_found"
 
-    r_lang = client.post("/api/practice/tutor/assist", json=_base_payload(sample_problem, language="cpp23"))
+    # Global unsupported language (cpp23 removed in State 6.5 MVP) -> 422 invalid_input
+    r_global = client.post("/api/practice/tutor/assist", json=_base_payload(python_only, language="cpp23"))
+    assert r_global.status_code == 422
+    assert r_global.json()["detail"]["code"] == "invalid_input"
+
+    # Problem-specific unsupported language (cpp17 valid globally, omitted for this problem) -> 422 unsupported_language
+    r_lang = client.post("/api/practice/tutor/assist", json=_base_payload(python_only, language="cpp17"))
     assert r_lang.status_code == 422
     assert r_lang.json()["detail"]["code"] == "unsupported_language"
     assert len(provider.calls) == 0

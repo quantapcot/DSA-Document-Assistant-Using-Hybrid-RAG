@@ -48,11 +48,11 @@ def test_golden_loader_rejects_untrusted_bundle(tmp_path):
 
 
 def test_references_match_all_public_and_hidden_cases(golden_bank, cxx):
-    assert validate_golden_programs(golden_bank, cxx=cxx) == 352
+    assert validate_golden_programs(golden_bank, cxx=cxx) == 176
 
 
 def test_starters_compile_and_run_for_every_language_record(golden_bank, cxx):
-    assert validate_golden_programs(golden_bank, cxx=cxx, starters=True) == 32
+    assert validate_golden_programs(golden_bank, cxx=cxx, starters=True) == 16
 
 
 def _count(db, model):
@@ -75,7 +75,7 @@ def test_cli_seeds_as_owner_and_repeating_it_preserves_data(seed_engines, golden
     dry_run = subprocess.run(command, cwd=backend, env=env, capture_output=True, text=True, timeout=20)
     assert dry_run.returncode == 0, dry_run.stderr
     assert dry_run.stdout.count("create ") == 8
-    assert "problems=8 languages=32 public=24 hidden=64" in dry_run.stdout
+    assert "problems=8 languages=16 public=24 hidden=64" in dry_run.stdout
     with sessions() as db:
         assert _count(db, Problem) == 0
 
@@ -87,7 +87,7 @@ def test_cli_seeds_as_owner_and_repeating_it_preserves_data(seed_engines, golden
         original = {problem.slug: (problem.id, problem.published_version_id) for problem in problems}
         assert len(original) == 8
         assert _count(db, ProblemVersion) == 8
-        assert _count(db, VersionLanguage) == 32
+        assert _count(db, VersionLanguage) == 16
         assert _count(db, Topic) == len(golden_bank.topics) == 11
         assert _count(db, SeededCase) == 88
         for seed in golden_bank.problems:
@@ -100,7 +100,7 @@ def test_cli_seeds_as_owner_and_repeating_it_preserves_data(seed_engines, golden
                 .where(VersionTopic.version_id == version_id)
             )) == set(seed.public.topics)
             assert set(db.scalars(select(VersionLanguage.language).where(VersionLanguage.version_id == version_id))) == {
-                "python3", "cpp17", "cpp20", "cpp23",
+                "python3", "cpp17",
             }
             assert dict(db.execute(
                 select(SeededCase.visibility, func.count())
@@ -112,7 +112,7 @@ def test_cli_seeds_as_owner_and_repeating_it_preserves_data(seed_engines, golden
     with sessions() as db:
         assert {p.slug: (p.id, p.published_version_id) for p in db.scalars(select(Problem))} == original
         assert _count(db, ProblemVersion) == 8
-        assert _count(db, VersionLanguage) == 32
+        assert _count(db, VersionLanguage) == 16
         assert _count(db, SeededCase) == 88
         assert _count(db, VersionTopic) == sum(len(seed.public.topics) for seed in golden_bank.problems)
         assert _count(db, Topic) == 11

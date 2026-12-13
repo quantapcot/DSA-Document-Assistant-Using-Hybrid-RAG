@@ -1,0 +1,60 @@
+name: dsa-judge0-qualification
+x-judge: &judge
+  image: judge0/judge0@sha256:6b5d6a66aa19a8e878a52ea3c6a560afc1086734d96e2885b561fd5c6018f082
+  logging: {driver: none}
+  restart: "no"
+  environment:
+    JUDGE0_TELEMETRY_ENABLE: "false"
+    ENABLE_WAIT_RESULT: "false"
+    ENABLE_BATCHED_SUBMISSIONS: "false"
+    ENABLE_CALLBACKS: "false"
+    ENABLE_ADDITIONAL_FILES: "false"
+    ENABLE_COMMAND_LINE_ARGUMENTS: "false"
+    ENABLE_COMPILER_OPTIONS: "true"
+    ALLOWED_LANGUAGES_FOR_COMPILER_OPTIONS: "C++"
+    ALLOW_ENABLE_NETWORK: "false"
+    ENABLE_NETWORK: "false"
+    ENABLE_SUBMISSION_DELETE: "true"
+    SUBMISSION_CACHE_DURATION: "0"
+    COUNT: "2"
+    MAX_QUEUE_SIZE: "4"
+    MAX_NUMBER_OF_RUNS: "1"
+    MAX_CPU_TIME_LIMIT: "5"
+    MAX_WALL_TIME_LIMIT: "15"
+    MAX_MEMORY_LIMIT: "262144"
+    MAX_MAX_FILE_SIZE: "1024"
+    MAX_MAX_PROCESSES_AND_OR_THREADS: "60"
+    AUTHN_TOKEN: ${JUDGE_AUTH:?required}
+    AUTHZ_TOKEN: ${JUDGE_ADMIN:?required}
+    SECRET_KEY_BASE: ${RAILS_SECRET:?required}
+    REDIS_HOST: redis
+    REDIS_PASSWORD: ${REDIS_SECRET:?required}
+    POSTGRES_HOST: db
+    POSTGRES_USER: judge0
+    POSTGRES_DB: judge0
+    POSTGRES_PASSWORD: ${DB_SECRET:?required}
+services:
+  server:
+    <<: *judge
+  workers:
+    <<: *judge
+    command: ["./scripts/workers"]
+    privileged: true
+  db:
+    image: postgres@sha256:5d522d0586817f1c679d9ae2c1952fc2989fefe65d48738982b48501c558f6ee
+    environment:
+      POSTGRES_USER: judge0
+      POSTGRES_DB: judge0
+      POSTGRES_PASSWORD: ${DB_SECRET:?required}
+    logging: {driver: none}
+    tmpfs: ["/var/lib/postgresql/data:size=384m"]
+  redis:
+    image: redis@sha256:e4ee3e03ce8f75471f40937a7c6b2b0e500390b6812fcdf5cb32c01295ded446
+    environment:
+      REDIS_PASSWORD: ${REDIS_SECRET:?required}
+    command: ["sh", "-ec", 'exec docker-entrypoint.sh redis-server --save "" --appendonly no --requirepass "$$REDIS_PASSWORD"']
+    logging: {driver: none}
+    tmpfs: ["/data:size=128m"]
+networks:
+  default:
+    internal: true

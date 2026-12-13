@@ -7,11 +7,12 @@ import logging
 from pathlib import Path
 from fastapi import FastAPI
 from app.core.config import settings
-from app.api.routes import health, chat, learning, practice, quiz, revision, study_topics, tutor, upload, documents, sessions
+from app.api.routes import health, chat, executions, learning, practice, quiz, revision, study_topics, tutor, upload, documents, sessions
 from app.api.middleware.observability import ObservabilityMiddleware
 from app.auth.application import auth_lifespan, install_auth
 from app.auth.config import AuthSettings
 from app.practice.database import practice_lifespan
+from app.practice.execution_api_database import execution_lifespan
 from app.retrieval.config import RetrievalConfig, load_retrieval_config as _shared_load_retrieval_config
 from app.retrieval.hybrid_search import RetrievalEngine
 from app.tutor.rag_adapter import build_runtime_tutor_rag_adapter
@@ -105,7 +106,14 @@ async def study_lifespan(app: FastAPI):
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    async with auth_lifespan(app), practice_lifespan(app, settings.PRACTICE_API_DATABASE_URL), study_lifespan(app):
+    async with (
+        auth_lifespan(app),
+        practice_lifespan(app, settings.PRACTICE_API_DATABASE_URL),
+        execution_lifespan(app, settings.PRACTICE_EXECUTION_API_DATABASE_URL,
+                           enabled=settings.PRACTICE_EXECUTION_ENABLED,
+                           worker_role=settings.PRACTICE_EXECUTION_WORKER_ROLE),
+        study_lifespan(app),
+    ):
         auth_service = getattr(app.state, "auth_service", None)
         auth_sessions = getattr(auth_service, "sessions", None)
         db_engine = getattr(auth_sessions, "kw", {}).get("bind")
@@ -141,6 +149,7 @@ app = FastAPI(
 app.state.study_sessions = SessionRegistry(settings.SESSION_RUNTIME_DIR, settings.SESSION_TTL_SECONDS)
 
 install_auth(app, AuthSettings())
+executions.install_access_filter()
 
 # Tích hợp Observability Middleware
 app.add_middleware(ObservabilityMiddleware)
@@ -155,6 +164,7 @@ app.include_router(upload.router)
 app.include_router(documents.router)
 app.include_router(sessions.router)
 app.include_router(practice.router)
+app.include_router(executions.router)
 app.include_router(tutor.router)
 app.include_router(learning.router)
 
