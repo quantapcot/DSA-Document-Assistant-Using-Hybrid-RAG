@@ -1,9 +1,10 @@
-# STATE 7 — AUTOMATED MACHINE-VERIFIABLE SCORING & EXCEPTION QUEUE
+# STATE 7 — AUTOMATED MACHINE-VERIFIABLE SCORING & HUMAN ADJUDICATION PACKAGE
 
-**Script tái lập:** `scripts/score_state7_automated.py`  
+**Script tái lập:** `scripts/score_state7_automated.py` (hỗ trợ `--repo-root`, `--review-dir`, `STATE7_REVIEW_DIR` — không phụ thuộc đường dẫn cứng)  
 **JSON Report:** `artifacts/state7_automated_closure/state7_automated_scoring_report.json`  
+**Human Adjudication Package (57 đơn vị):** `artifacts/state7_automated_closure/human_adjudication_package.json`  
 **Số cuộc gọi Groq Live mới:** `0`  
-**Giả lập Human Adjudication:** `False` (tuyệt đối không giả lập phán quyết của Project Owner)
+**Giả lập Human Adjudication:** `False` (tuyệt đối không tự điền phán quyết hoặc chữ ký của Project Owner)
 
 ---
 
@@ -19,21 +20,22 @@
 
 ---
 
-## 2. Kết quả Machine-Verifiable trên 44/44 kịch bản State 7 Non-Judge
+## 2. Kết quả Machine-Verifiable theo đúng định nghĩa State 4 (44/44 kịch bản)
 
-| Wave | Kịch bản | Tiêu chí kiểm tra tự động (Machine-Verifiable) | Kết quả | Tiêu chí chủ quan (Human Review) |
-| :--- | :---: | :--- | :---: | :--- |
-| **Wave 1 — Chat HO20** | 20 | Tính đầy đủ câu trả lời & toàn vẹn tham chiếu citation `[k]` | **`20 / 20 PASS`** (`13` LLM, `5` extractive, `2` abstained: `HO4-01`, `HO4-14`) | `G4-07` & `G4-10` trên **18** câu đã trả lời (`HUMAN_ADJUDICATION_PENDING`) |
-| **Wave 2 — Quiz** | 10 (Core 8 + 2 Probe) | Cấu trúc `28/28` câu đã sinh (4 options phân biệt, `correct_index`, citations, không hidden ref) | **`28 / 28 PASS`** | Chất lượng học thuật & distractor (`HUMAN_ADJUDICATION_PENDING`) |
-| **Wave 2 — Quiz (Lịch sử)** | Core 8 | `G4-12` Slot yield (`20/40 = 50.0%`) & `G4-13` Bộ 5/5 hoàn chỉnh (`0/8`) | **`STRUCTURAL FAIL`** *(đã khắc phục ở Phase C, chờ rerun có phê duyệt)* | Quyết định PO: cấp ngân sách rerun Phase C hay waiver |
-| **Wave 3 — Roadmap** | 2 (`RM_02`, `RM_03`) | Kiểm tra DAG phi chu trình (Kahn topological sort) | **`2 / 2 PASS`** *(cảnh báo tự động: `RM_03` có `prerequisite_edges = 0` và `uncovered_topics > 0`)* | Tính hợp lý sư phạm & phủ KU (`HUMAN_ADJUDICATION_PENDING`) |
-| **Wave 4 — Tutor Non-Judge** | 12 | Hoàn tất schema (`9/12` hợp lệ, `3/12` `truncated_json`: `TUT_05`, `TUT_06`, `TUT_08`) & Provenance (`0` giả mạo `judge_confirmed`) | Hoàn tất: **`FAIL` (`9/12`)**; Provenance: **`PASS`** | Chất lượng sư phạm của **9** phản hồi hợp lệ (`HUMAN_ADJUDICATION_PENDING`) |
+| Cổng / Hạng mục | Định nghĩa chuẩn State 4 | Kết quả Machine-Verifiable | Phân loại | Yêu cầu Human Review |
+| :--- | :--- | :--- | :---: | :--- |
+| **Wave 1 — `G4-08`** | False abstention `≤ 10%` (`n=20`) | `2/20` (`10.0%`: `HO4-01`, `HO4-14`) | **PASS** *(quan sát)* | Giữ đủ `2` ca abstained trong mẫu số `n=20` |
+| **Wave 1 — `G4-09`** | Citation-label validity `= 100%` | `20/20` (`18/18` câu trả lời có nhãn hợp lệ) | **PASS** | — |
+| **Wave 1 — `G4-07` & `G4-10`** | Đúng/đủ `≥ 80%` (`n=20`), Faithfulness `≥ 90%` | Chưa có nhãn ngữ nghĩa con người | **PENDING** | **18** đơn vị câu trả lời (`+2` abstained trong mẫu số) |
+| **Wave 2 — `G4-12`** | Bộ Quiz sạch `5/5` đạt `≥ 6/8` (Core 8) | **`0/8`** bộ `5/5` hoàn chỉnh *(lịch sử Wave 2)* | **`STRUCTURAL FAIL`** | Phê duyệt ngân sách rerun Phase C (`d6b3491`) hoặc waiver |
+| **Wave 2 — `G4-13`** | Câu Quiz Joint Semantic PASS `≥ 32/40` (Core 8) | Trần cấu trúc **`20/40 (50.0%) < 32/40`** *(lịch sử Wave 2)* | **`STRUCTURAL FAIL`** | **28** câu đã sinh (`20` core + `8` probe) giữ riêng chờ review/waiver |
+| **Wave 2 — Structural Only** | Cấu trúc MCQ (không phải `G4-13` semantic PASS) | `28/28` hợp lệ cấu trúc (`20/20` core, `8/8` probe) | **PASS** *(structural)* | Không được đồng nhất với `G4-13` semantic PASS |
+| **Wave 3 — Roadmap DAG** | Cấu trúc DAG phi chu trình (`RM_02`, `RM_03`) | `2/2` acyclic *(cờ tự động: `RM_03` có `0` cạnh tiên quyết & `uncovered_topics`)* | **PASS** *(structural)* | **2** đơn vị lộ trình (`RM_02`, `RM_03`) |
+| **Wave 4 — Tutor Non-Judge** | Hoàn tất schema (`12` ca) & Provenance (`0` giả `judge_confirmed`) | Hoàn tất: **`FAIL`** (`9/12` hợp lệ, `3/12` `truncated_json`: `TUT_05/06/08`); Provenance: **`PASS`** | **PARTIAL / FAIL** | **9** phản hồi hợp lệ (`3` ca `truncated_json` đã sửa ở `de77e34`, chờ rerun) |
 
 ---
 
-## 3. Danh sách ngoại lệ tối giản cần Project Owner quyết định (Minimal Human Exception Queue)
+## 3. Hàng đợi Human Adjudication đầy đủ (57 đơn vị hoạt động + 5 ngoại lệ + 6 ca Judge)
 
-1. **Wave 1 (`G4-07`, `G4-10`):** Chỉ cần rà soát **18** câu đã trả lời (`HO4-02`..`HO4-13`, `HO4-15`..`HO4-20`); 2 câu abstained (`HO4-01`, `HO4-14`) và toàn vẹn citation `20/20` đã được tự động xác nhận.
-2. **Wave 2 (`G4-12`, `G4-13`):** Lịch sử Wave 2 là `STRUCTURAL FAIL`. Phase C đã sửa tận gốc trong mã nguồn (`d6b3491`); cần quyết định của Project Owner về việc cấp ngân sách chạy live kiểm chứng lại Phase C sau kỳ reset Groq TPD hoặc chấp nhận ngoại lệ có giới hạn.
-3. **Wave 3 (`RM_02`, `RM_03`):** Rà soát 2 lộ trình (đặc biệt `RM_03` đã bị gắn cờ tự động về `0` cạnh tiên quyết và `uncovered_topics`).
-4. **Wave 4 Non-Judge:** Chỉ cần rà soát **9** phản hồi hợp lệ (`TUT_01..04`, `TUT_07`, `TUT_09..12`); 3 ca `truncated_json` (`TUT_05`, `TUT_06`, `TUT_08`) đã được phân loại lỗi tự động.
+- **Tổng số đơn vị cần chấm chủ quan:** **`57`** đơn vị (`18` Chat + `28` Quiz lịch sử + `2` Roadmap + `9` Tutor Non-Judge hợp lệ) — được xuất đầy đủ kèm ngữ cảnh, câu trả lời thực tế, trích dẫn và rubric tại `artifacts/state7_automated_closure/human_adjudication_package.json`.
+- **Theo dõi tách biệt:** `2` ca Chat abstained (`HO4-01`, `HO4-14`), `3` ca Tutor lỗi `truncated_json` (`TUT_05`, `TUT_06`, `TUT_08`), và `6` kịch bản `wave4_tutor_judge` chưa chạy live.
