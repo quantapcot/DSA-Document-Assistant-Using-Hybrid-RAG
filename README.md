@@ -37,7 +37,8 @@ docker compose up -d --build
 ```
 
 - **React Web UI:** <http://127.0.0.1:8080>
-- **Readiness Check (kiểm tra Qdrant + Auth + Learning `6c02`):** <http://127.0.0.1:8080/api/ready>
+- **Readiness Check (kiểm tra Qdrant + Auth + Learning `6c02`, trả `503` nếu thiếu):** <http://127.0.0.1:8080/ready>
+- **Liveness Check:** <http://127.0.0.1:8080/health> và <http://127.0.0.1:8080/nginx-health>
 - **Mailpit UI (email xác minh local):** <http://127.0.0.1:8025>
 - **Legacy Streamlit UI (tùy chọn):** `docker compose --profile legacy up -d` → <http://127.0.0.1:8501>
 - **Full Coding Execution với Judge0 CE VM:** xem mục 3 trong [FINAL_LOCAL_RUNBOOK.md](docs/FINAL_LOCAL_RUNBOOK.md) và kiểm tra preflight bằng:
@@ -50,8 +51,11 @@ docker compose up -d --build
 ## Kiểm thử & Đánh giá
 
 ```powershell
-# Backend offline regression (0 live LLM calls)
-& .\.venv\Scripts\python.exe -m pytest tests/ --ignore=tests/auth/test_practice_migrations.py --ignore=tests/auth/test_execution_queue.py --ignore=tests/auth/test_execution_worker.py --ignore=tests/auth/test_judging_engine.py --ignore=tests/auth/test_execution_api.py --ignore=tests/auth/test_migrations.py --ignore=tests/auth/test_auth_api.py --ignore=tests/auth/test_auth_service.py --ignore=tests/auth/test_outbox.py --ignore=tests/auth/test_practice_seed.py --ignore=tests/auth/test_practice_api.py --ignore=tests/learning/test_state67_postgres.py --ignore=tests/tutor/test_tutor_postgres.py -q
+# Cài đặt đầy đủ phụ thuộc kiểm thử (không đưa eval bloat vào Docker image Backend)
+& .\.venv\Scripts\python.exe -m pip install -r requirements-test.txt
+
+# Backend offline regression (0 live LLM calls — khớp GitHub Actions CI)
+& .\.venv\Scripts\python.exe -m pytest tests/ --ignore=tests/auth/test_practice_migrations.py --ignore=tests/auth/test_execution_queue.py --ignore=tests/auth/test_execution_worker.py --ignore=tests/auth/test_judging_engine.py --ignore=tests/auth/test_execution_api.py --ignore=tests/auth/test_migrations.py --ignore=tests/auth/test_outbox.py --ignore=tests/auth/test_practice_seed.py --ignore=tests/auth/test_practice_catalog.py --ignore=tests/auth/test_api.py --ignore=tests/auth/test_core.py --ignore=tests/auth/test_study_compatibility.py --ignore=tests/auth/test_workspace_browser.py --ignore=tests/auth/test_local_launcher.py --ignore=tests/learning/test_state67_postgres.py --ignore=tests/tutor/test_tutor_postgres.py -q
 
 # Frontend typecheck, unit tests & production build
 Push-Location frontend\web

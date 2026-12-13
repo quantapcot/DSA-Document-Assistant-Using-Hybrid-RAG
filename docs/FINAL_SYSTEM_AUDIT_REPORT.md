@@ -15,15 +15,15 @@
 
 | Branch / PR | HEAD | Merge-Base | Unique File Diff vs Merge-Base | Classification | Action & Rationale |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `origin/backup-main` (**PR #16**) | `108118a` | `f200defbc5` | **0 files** (merge commit only) | `REDUNDANT / BACKUP ONLY` | **Close PR #16 on GitHub UI**; keep branch intact as historical backup. |
-| `origin/don-dep-ui-frontend` | `92d1893` | `f60939bd35` | **0 files** (merge commit only) | `REDUNDANT` | Zero unique changes; do not merge; keep branch untouched. |
-| `origin/data_preprocessing` (**PR #14**) | `f4d9476` | `b84f09450f` | 13 files (`easyocr`, `ocr_engine.py`, old `chunker.py`, 6,525-chunk corpus) | **`DEFERRED`** | **Close PR #14 (do NOT merge).** OCR is not required by Final roadmap, pulls heavy EasyOCR/PyTorch downloads with `OCR_ENABLED=True` default, conflicts with State 6.8.5 text cleaner & frozen 6,366-chunk State 4 corpus. System does NOT claim OCR support. |
-| `origin/docs/sync-project-docs-w4-w9` (**PR #17**) | `cc5f6ea` | `b84f09450f` | 23 files (W4–W9 MVP V2 Streamlit-era docs) | `SUPERSEDED` | **Close PR #17 on GitHub UI** as superseded by Final State 6–7 docs (`docs/FINAL_*.md`); preserve branch as W4–W9 academic framing archive. |
-| `origin/feat/state-6-support` (**PR #30**) | `80f2453` | Strict ancestor | **0 unique commits** | `FULLY INTEGRATED` | **Close PR #30 on GitHub UI** referencing PR #31 (`integration/state-6-final`). Do not delete branch. |
-| `origin/feat/state-6-coding-workspace` (**PR #32**) | `0f34b16` | Strict ancestor | **0 unique commits** (merged in `c53105b`) | `FULLY INTEGRATED` | **Close PR #32 on GitHub UI** referencing PR #31 (`integration/state-6-final`). Do not delete branch. |
-| `origin/integration/state-6-final` (**PR #31**) | Active HEAD | — | Single unified Release Candidate PR | **`KEEP OPEN`** | Retain as the **sole PR targeting `main`**; merge only after Project Owner GO approval. |
+| `origin/backup-main` (**PR #16**) | `108118a` | `f200defbc5` | **0 files** (merge commit only) | `CLOSED — REDUNDANT` | **Đã đóng trên GitHub**; giữ branch làm backup lịch sử. |
+| `origin/don-dep-ui-frontend` | `92d1893` | `f60939bd35` | **0 files** (merge commit only) | `REDUNDANT` | Zero unique changes; không merge; giữ branch. |
+| `origin/data_preprocessing` (**PR #14**) | `f4d9476` | `b84f09450f` | 13 files (`easyocr`, `ocr_engine.py`, old `chunker.py`, 6,525-chunk corpus) | **`CLOSED — DEFERRED`** | **Đã đóng trên GitHub (không merge).** OCR không thuộc phạm vi Final; xung đột corpus đóng băng 6,366 chunks & cleaner 6.8.5. |
+| `origin/docs/sync-project-docs-w4-w9` (**PR #17**) | `cc5f6ea` | `b84f09450f` | 23 files (W4–W9 MVP V2 Streamlit-era docs) | `CLOSED — SUPERSEDED` | **Đã đóng trên GitHub**; thay bằng `docs/FINAL_*.md`, giữ branch làm lưu trữ W4–W9. |
+| `origin/feat/state-6-support` (**PR #30**) | `80f2453` | Strict ancestor | **0 unique commits** | `OPEN — FULLY INTEGRATED` | **Cần PO đóng PR #30 trên GitHub UI** dẫn về PR #31. Không xóa branch. |
+| `origin/feat/state-6-coding-workspace` (**PR #32**) | `0f34b16` | Strict ancestor | **0 unique commits** (merged in `c53105b`) | `OPEN — FULLY INTEGRATED` | **Cần PO đóng PR #32 trên GitHub UI** dẫn về PR #31. Không xóa branch. |
+| `origin/integration/state-6-final` (**PR #31**) | Active HEAD | — | Single unified Release Candidate PR | **`KEEP OPEN`** | Giữ làm PR duy nhất hướng về `main`; chỉ merge sau khi PO phê duyệt GO. |
 
-> **GitHub CLI note:** `gh` CLI is not installed on this machine, so closing PRs #14, #16, #17, #30, #32 must be executed by Project Owner in GitHub Web UI.
+> **GitHub CLI note:** `gh` CLI không được cài cục bộ. PR `#14`, `#16`, `#17` đã được đóng; chỉ còn PR `#30` (<https://github.com/quantapcot/DSA-Document-Assistant-Using-Hybrid-RAG/pull/30>) và PR `#32` (<https://github.com/quantapcot/DSA-Document-Assistant-Using-Hybrid-RAG/pull/32>) cần Project Owner đóng trên GitHub Web UI.
 
 ---
 
@@ -45,7 +45,7 @@ Disk `D:\` capacity: `142.99 GB` used / **`132.57 GB` free** (zero storage press
 
 ---
 
-## 3. Verified Production Architecture & Security Boundaries
+## 3. Integrated Local Architecture & Security Boundaries
 
 ```mermaid
 flowchart LR
