@@ -41,7 +41,8 @@ async def readiness_check(request: Request):
             logger.warning("Authentication readiness failed: %s", type(exc).__name__)
             raise HTTPException(503, detail="auth_unavailable") from None
     config = getattr(engine, "config", None)
-    return {
+    learning_status = getattr(request.app.state, "learning_schema_status", None)
+    payload = {
         "status": "ready",
         "retrieval": "ready",
         "qdrant": "ready",
@@ -49,3 +50,9 @@ async def readiness_check(request: Request):
         "collection": getattr(config, "collection", None),
         "embedding_model": getattr(config, "embedding_model", None),
     }
+    if isinstance(learning_status, dict):
+        payload["learning_schema_ready"] = bool(learning_status.get("ready", False))
+        payload["learning_schema_version"] = learning_status.get("current_version")
+        if not payload["learning_schema_ready"]:
+            payload["status"] = "degraded_learning_schema"
+    return payload

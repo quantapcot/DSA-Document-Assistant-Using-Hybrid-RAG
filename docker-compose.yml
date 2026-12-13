@@ -40,7 +40,7 @@ services:
 
   auth-migrate:
     <<: *backend-image
-    command: ["alembic", "upgrade", "head"]
+    command: ["sh", "-ec", "alembic upgrade head && python -m app.learning.schema upgrade"]
     env_file: *backend-env-files
     depends_on:
       postgres:

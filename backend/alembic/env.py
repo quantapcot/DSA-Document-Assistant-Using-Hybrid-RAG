@@ -21,7 +21,11 @@ if "practice_execution.execution_jobs" not in Base.metadata.tables:
 
 
 def include_name(name, type_, parent_names):
-    return type_ != "schema" or name in (None, "practice", "practice_execution")
+    if type_ == "schema":
+        return name in (None, "practice", "practice_execution")
+    if type_ == "table" and parent_names.get("schema_name") is None and name and name.startswith("learning_"):
+        return False
+    return True
 
 
 def run_migrations() -> None:

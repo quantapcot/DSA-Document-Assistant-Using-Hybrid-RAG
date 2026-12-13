@@ -1,5 +1,11 @@
 """Automated preflight and health verification for State 6.5 / 6.9 Execution & Judge0.
 
+Reconciles the State 6.5 local launcher topology:
+  - Guest Judge0 API inside Ubuntu VM: 127.0.0.1:2358 (private loopback only)
+  - Host SSH tunnel from `start-local.ps1`: 127.0.0.1:12358 (default)
+  - Native Windows worker (`start-local.ps1`): connects to host loopback 127.0.0.1:12358
+  - Docker Compose core stack: `auth-migrate` runs Alembic `6a04` + Learning `6c02`
+
 Never prints DSNs, passwords, or provider tokens. Classifies every check as:
   PASS | FAIL | BLOCKED | NOT_RUN
 """
@@ -8,13 +14,17 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shutil
 import socket
 import subprocess
-import sys
 from pathlib import Path
 from urllib.parse import urlparse
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+
+DEFAULT_NATIVE_TUNNEL_PORT = 12358
+DEFAULT_GUEST_JUDGE0_PORT = 2358
+DEFAULT_VM_NAME = "dsa-judge0-ubuntu22"
 
 REQUIRED_WORKER_ENV_VARS = (
     "PRACTICE_EXECUTION_WORKER_DATABASE_URL",
@@ -23,6 +33,14 @@ REQUIRED_WORKER_ENV_VARS = (
     "PRACTICE_JUDGE0_AUTH_TOKEN",
     "PRACTICE_JUDGE0_DELETE_TOKEN",
 )
+
+
+def _tcp_probe(host: str, port: int, timeout: float = 1.5) -> bool:
+    try:
+        with socket.create_connection((host, port), timeout=timeout):
+            return True
+    except OSError:
+        return False
 
 
 def _check_docker_engine() -> dict:
@@ -59,25 +77,61 @@ def _check_compose_execution_profile() -> dict:
         services = [line.strip() for line in proc.stdout.splitlines() if line.strip()]
         if "execution-worker" not in services:
             return {"status": "FAIL", "detail": "execution-worker service missing from execution profile"}
-        return {"status": "PASS", "detail": f"execution profile valid ({len(services)} services, includes execution-worker)"}
+        return {
+            "status": "PASS",
+            "detail": f"execution profile valid ({len(services)} services, includes execution-worker)",
+            "topology_note": (
+                "Inside Docker containers 127.0.0.1 is container-local, not host loopback. "
+                "For local Judge0 VM execution via SSH tunnel (127.0.0.1:12358 -> VM 127.0.0.1:2358), "
+                "use the verified native worker launcher `start-local.ps1`."
+            ),
+        }
     except Exception as exc:
         return {"status": "BLOCKED", "detail": f"compose check unavailable: {type(exc).__name__}"}
+
+
+def _check_virtualbox_vm() -> dict:
+    vbox = shutil.which("VBoxManage")
+    if not vbox:
+        default_win = Path(r"C:\Program Files\Oracle\VirtualBox\VBoxManage.exe")
+        if default_win.exists():
+            vbox = str(default_win)
+    if not vbox:
+        return {
+            "status": "BLOCKED",
+            "detail": "VirtualBox (VBoxManage) is not installed on this host; Ubuntu Judge0 VM unavailable locally",
+            "vm_found": False,
+        }
+    try:
+        proc = subprocess.run([vbox, "list", "vms"], capture_output=True, text=True, timeout=10)
+        vms = proc.stdout.strip()
+        vm_found = DEFAULT_VM_NAME in vms
+        return {
+            "status": "PASS" if vm_found else "BLOCKED",
+            "detail": f"VirtualBox available; VM '{DEFAULT_VM_NAME}' found={vm_found}",
+            "vm_found": vm_found,
+        }
+    except Exception as exc:
+        return {"status": "BLOCKED", "detail": f"VBoxManage check failed: {type(exc).__name__}", "vm_found": False}
 
 
 def _check_judge0_config_and_tunnel() -> dict:
     missing = [name for name in REQUIRED_WORKER_ENV_VARS if not os.environ.get(name, "").strip()]
     raw_url = os.environ.get("PRACTICE_JUDGE0_URL", "").strip()
+    native_12358 = _tcp_probe("127.0.0.1", DEFAULT_NATIVE_TUNNEL_PORT)
+    guest_2358 = _tcp_probe("127.0.0.1", DEFAULT_GUEST_JUDGE0_PORT)
+
     if missing:
-        # Still probe default loopback port 2358 to report tunnel reachability accurately.
-        tunnel_open = _tcp_probe("127.0.0.1", 2358)
         return {
             "status": "BLOCKED",
             "detail": (
                 f"Missing required worker/Judge0 env vars: {', '.join(missing)}; "
-                f"default loopback 127.0.0.1:2358 reachable={tunnel_open}"
+                f"native tunnel 127.0.0.1:{DEFAULT_NATIVE_TUNNEL_PORT} reachable={native_12358}, "
+                f"alt loopback 127.0.0.1:{DEFAULT_GUEST_JUDGE0_PORT} reachable={guest_2358}"
             ),
             "missing_env_vars": missing,
-            "default_tunnel_reachable": tunnel_open,
+            "native_tunnel_12358_reachable": native_12358,
+            "alt_loopback_2358_reachable": guest_2358,
         }
 
     parsed = urlparse(raw_url)
@@ -98,18 +152,11 @@ def _check_judge0_config_and_tunnel() -> dict:
     }
 
 
-def _tcp_probe(host: str, port: int, timeout: float = 1.5) -> bool:
-    try:
-        with socket.create_connection((host, port), timeout=timeout):
-            return True
-    except OSError:
-        return False
-
-
 def run_preflight() -> dict:
     checks = {
         "docker_engine": _check_docker_engine(),
         "compose_execution_profile": _check_compose_execution_profile(),
+        "virtualbox_judge0_vm": _check_virtualbox_vm(),
         "judge0_tunnel_and_secrets": _check_judge0_config_and_tunnel(),
     }
     statuses = [c["status"] for c in checks.values()]
@@ -122,7 +169,15 @@ def run_preflight() -> dict:
     return {
         "overall_status": overall,
         "checks": checks,
-        "live_judge0_ready": checks["judge0_tunnel_and_secrets"]["status"] == "PASS",
+        "supported_local_judge0_topology": {
+            "guest_judge0_port": DEFAULT_GUEST_JUDGE0_PORT,
+            "host_ssh_tunnel_port": DEFAULT_NATIVE_TUNNEL_PORT,
+            "launcher": "start-local.ps1",
+        },
+        "live_judge0_ready": (
+            checks["judge0_tunnel_and_secrets"]["status"] == "PASS"
+            and checks["virtualbox_judge0_vm"]["status"] == "PASS"
+        ),
     }
 
 
