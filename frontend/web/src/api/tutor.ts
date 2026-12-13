@@ -142,7 +142,7 @@ function parseModesResponse(data: unknown): TutorModesResponse | null {
     typeof limits.max_admission_tokens !== "number" ||
     typeof limits.max_completion_tokens !== "number" ||
     (rec.rag_integration_status !== "active" && rec.rag_integration_status !== "not_available") ||
-    rec.judge_integration_status !== "provisional_unavailable"
+    (rec.judge_integration_status !== "provisional_unavailable" && rec.judge_integration_status !== "active")
   ) {
     return null;
   }
@@ -176,7 +176,7 @@ function parseAssistResponse(data: unknown): TutorAssistResponse | null {
     !isTutorMode(rec.mode) ||
     typeof rec.hint_level !== "number" ||
     (rec.generation_mode !== "llm" && rec.generation_mode !== "abstained") ||
-    rec.judge_context_status !== "not_provided" ||
+    (rec.judge_context_status !== "not_provided" && rec.judge_context_status !== "attached_verified") ||
     typeof rec.summary !== "string" ||
     !Array.isArray(rec.sections) ||
     !Array.isArray(rec.diagnostics) ||
@@ -282,7 +282,7 @@ export function createTutorApi(auth: AuthStore, base = API_BASE_URL) {
         mode: payload.mode,
         hint_level: payload.hint_level,
         user_question: payload.user_question,
-        submission_id: null,
+        submission_id: payload.submission_id ?? null,
         include_rag_knowledge: payload.include_rag_knowledge,
       };
       const data = await requestJson("/assist", {

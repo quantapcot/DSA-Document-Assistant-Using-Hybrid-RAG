@@ -1,5 +1,5 @@
 import { QueryClient } from "@tanstack/react-query";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { MemoryRouter } from "react-router-dom";
@@ -414,5 +414,105 @@ describe("State 6.6.5 / 6.6.6 — Frontend AI Code Tutor Integration", () => {
 
     expect(await screen.findByTestId("tutor-validation-error")).toHaveTextContent(/Đã hủy chờ phản hồi/i);
     expect((screen.getByLabelText("Mã nguồn bài tập") as HTMLTextAreaElement).value).toBe(originalCode);
+  });
+
+  it("binds verified submission_id from WorkspaceHandle executionResult when Judge integration is active (State 6.6.2B/6.6.6)", async () => {
+    const user = userEvent.setup();
+    const problem = PRACTICE_MOCK_PROBLEMS[0];
+    const execId = "99999999-9999-4999-8999-999999999999";
+    const capturedBodies: Array<Record<string, unknown>> = [];
+
+    server.use(
+      http.post(authEndpoint("refresh"), () => HttpResponse.json(accessPayload())),
+      http.get(/\/api\/practice\/problems\/[^/]+$/, () => HttpResponse.json(problem)),
+      http.get(/\/api\/practice\/execution-capabilities$/, () =>
+        HttpResponse.json({ ready: true, languages: ["cpp17", "python3"] }),
+      ),
+      http.get(/\/api\/practice\/submissions/, () =>
+        HttpResponse.json({ items: [], nextCursor: null }),
+      ),
+      http.post(/\/api\/practice\/run$/, () =>
+        HttpResponse.json({ id: execId, status: "queued" }, { status: 202 }),
+      ),
+      http.get(new RegExp(`/api/practice/executions/${execId}$`), () =>
+        HttpResponse.json({
+          id: execId,
+          status: "completed",
+          language: problem.languages[0].language,
+          acceptedAt: "2026-12-13T16:00:00Z",
+          verdict: "wrong_answer",
+          runtimeMs: 12,
+          memoryKiB: 4096,
+          problemId: problem.id,
+          problemVersionId: problem.version_id,
+          kind: "run",
+          publicTestcases: [{ position: 1, verdict: "wrong_answer", stdout: "1 0\n", runtimeMs: 12, memoryKiB: 4096 }],
+        }),
+      ),
+      http.get(/\/api\/practice\/tutor\/modes$/, () =>
+        HttpResponse.json({
+          ...buildModesResponse(true),
+          judge_integration_status: "active",
+        }),
+      ),
+      http.post(/\/api\/practice\/tutor\/assist$/, async ({ request }) => {
+        capturedBodies.push((await request.json()) as Record<string, unknown>);
+        return HttpResponse.json({
+          request_id: "tutor_judge_001",
+          problem_id: problem.id,
+          problem_version_id: problem.version_id,
+          language: problem.languages[0].language,
+          mode: "debug_assistance",
+          hint_level: 1,
+          generation_mode: "llm",
+          generation_error: null,
+          judge_context_status: "attached_verified",
+          submission_id: execId,
+          judge_verdict: "wrong_answer",
+          summary: "Kết quả Judge cho thấy output ví dụ #1 sai thứ tự chỉ số.",
+          sections: [
+            {
+              title: "Phân tích từ kết quả công khai",
+              content_md: "Kiểm tra lại thứ tự in chỉ số.",
+              source_basis: "ai_inferred",
+            },
+          ],
+          diagnostics: [
+            {
+              category: "logic",
+              severity: "high",
+              source: "judge_confirmed",
+              line_range: [1, 1],
+              message: "Đầu ra công khai #1 trả `1 0` thay vì `0 1`.",
+              suggestion: "Đảm bảo in chỉ số nhỏ trước.",
+            },
+          ],
+          complexity: null,
+          next_steps: ["Chỉnh thứ tự in rồi Chạy thử lại."],
+          citations: [],
+          disclaimer: "Kết hợp kết quả chấm công khai đã được Judge xác thực.",
+        });
+      }),
+    );
+
+    renderProblemPage(problem.slug);
+    await screen.findByLabelText("Mã nguồn bài tập");
+
+    // Trigger Run so WorkspaceHandle.getTutorContext() has a verified completed executionResult
+    const runBtn = await screen.findByRole("button", { name: /^Run$/ });
+    await waitFor(() => expect(runBtn).toBeEnabled());
+    await user.click(runBtn);
+    await screen.findByText(/Run · Đã chấm xong/, {}, { timeout: 4000 });
+
+    // Open Tutor Panel -> active Judge notice -> switch to debug_assistance -> submit
+    await user.click(screen.getByTestId("tutor-toggle-button"));
+    expect(await screen.findByTestId("tutor-judge-active-notice")).toBeInTheDocument();
+    await user.click(screen.getByTestId("tutor-mode-debug_assistance"));
+    await user.click(screen.getByTestId("tutor-submit-button"));
+
+    expect(await screen.findByTestId("tutor-judge-verified-badge")).toHaveTextContent(/wrong_answer/i);
+    expect(capturedBodies).toHaveLength(1);
+    expect(capturedBodies[0].submission_id).toBe(execId);
+    expect(capturedBodies[0]).not.toHaveProperty("verdict");
   });
 });

@@ -89,8 +89,8 @@ class TutorService:
                 f"Chế độ Tutor '{request.mode.value}' chưa được kích hoạt ở giai đoạn hiện tại.",
             )
 
-        # 2. C04: Provisional Judge contract gate
-        if request.submission_id is not None:
+        # 2. C04 + State 6.6.2B: Real Judge gate (fail-closed when judge_provider is not configured)
+        if request.submission_id is not None and self.judge_provider is None:
             raise auth_error(
                 422,
                 "judge_integration_unavailable",
@@ -154,8 +154,24 @@ class TutorService:
             self.rate_limiter.check(user_id)
             self._check_deadline(deadline)
 
-            # Step 3: Load trusted public problem context via dsa_practice_api
-            context = self.context_builder.build(self.catalog, request)
+            # Step 3: Load trusted public problem context + optional verified Judge result (State 6.6.2B)
+            judge_context = None
+            if request.submission_id is not None and self.judge_provider is not None:
+                judge_context = self.judge_provider.get_sanitized_result(
+                    user_id=user_id,
+                    submission_id=request.submission_id,
+                    problem_id=request.problem_id,
+                    problem_version_id=request.problem_version_id,
+                )
+                if judge_context is None:
+                    raise auth_error(
+                        404,
+                        "execution_not_found",
+                        "Không tìm thấy kết quả chạy/nộp bài thuộc tài khoản và phiên bản đề bài hiện tại.",
+                    )
+                self._check_deadline(deadline)
+
+            context = self.context_builder.build(self.catalog, request, judge_context=judge_context)
             self._check_deadline(deadline)
 
             # Step 4: Build compact trusted prompt & strict JSON schema
@@ -206,7 +222,9 @@ class TutorService:
                         hint_level=context.hint_level,
                         generation_mode="abstained",
                         generation_error=rag_res.grounding_status.value,
-                        judge_context_status="not_provided",
+                        judge_context_status="attached_verified" if judge_context is not None else "not_provided",
+                        submission_id=judge_context.submission_id if judge_context is not None else None,
+                        judge_verdict=judge_context.verdict if judge_context is not None else None,
                         summary=(
                             "Không tìm thấy đủ bằng chứng hợp lệ trong kho tri thức DSA hệ thống "
                             "trong giới hạn ngân sách token để trả lời có trích dẫn."

@@ -15,7 +15,7 @@ export const TUTOR_MODES = [
 
 export type TutorMode = (typeof TUTOR_MODES)[number];
 export type TutorHintLevel = 1 | 2 | 3;
-export type TutorServerProvenance = "ai_inferred" | "problem_statement" | "rag_grounded";
+export type TutorServerProvenance = "ai_inferred" | "problem_statement" | "rag_grounded" | "judge_confirmed";
 export type TutorDiagnosticCategory =
   | "compilation"
   | "runtime"
@@ -51,12 +51,12 @@ export interface TutorModesResponse {
   modes: TutorModeDescriptor[];
   limits: TutorInputLimits;
   rag_integration_status: "not_available" | "active";
-  judge_integration_status: "provisional_unavailable";
+  judge_integration_status: "provisional_unavailable" | "active";
 }
 
 /**
  * Strictly matches backend `TutorAssistRequest` (extra="forbid").
- * Never includes client-supplied Judge verdicts; `submission_id` stays null until State 6.5.
+ * Never includes client-supplied Judge verdicts; backend resolves authoritative public Judge context from `submission_id`.
  */
 export interface TutorAssistRequest {
   problem_id: string;
@@ -66,7 +66,7 @@ export interface TutorAssistRequest {
   mode: TutorMode;
   hint_level: TutorHintLevel;
   user_question: string | null;
-  submission_id: null;
+  submission_id: string | null;
   include_rag_knowledge: boolean;
 }
 
@@ -79,7 +79,7 @@ export interface TutorSection {
 export interface TutorDiagnostic {
   category: TutorDiagnosticCategory;
   severity: TutorDiagnosticSeverity;
-  source: "ai_inferred";
+  source: "ai_inferred" | "judge_confirmed";
   line_range: [number, number] | null;
   message: string;
   suggestion: string;
@@ -102,7 +102,9 @@ export interface TutorAssistResponse {
   hint_level: number;
   generation_mode: "llm" | "abstained";
   generation_error: string | null;
-  judge_context_status: "not_provided";
+  judge_context_status: "not_provided" | "attached_verified";
+  submission_id?: string | null;
+  judge_verdict?: string | null;
   summary: string;
   sections: TutorSection[];
   diagnostics: TutorDiagnostic[];

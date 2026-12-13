@@ -21,6 +21,8 @@ from app.auth.models import Role
 from app.auth.schemas import ErrorResponse
 from app.auth.service import Principal
 from app.core.config import settings
+from app.tutor.context_builder import JudgeResultProvider
+from app.tutor.judge_adapter import ExecutionStoreJudgeAdapter
 from app.tutor.llm_gateway import GroqTutorGateway, TutorLLMProvider
 from app.tutor.quota import PostgresTutorRateLimiter, TutorRateLimiterProtocol
 from app.tutor.rag_adapter import HybridRAGAdapter
@@ -144,9 +146,21 @@ def get_tutor_rag_adapter(request: Request) -> HybridRAGAdapter | None:
     return adapter
 
 
+def get_tutor_judge_provider(request: Request) -> JudgeResultProvider | None:
+    """Return least-privilege JudgeResultAdapter bound to State 6.5 ExecutionAPIStore when active (6.6.2B)."""
+    execution_api = getattr(request.app.state, "execution_api", None)
+    if execution_api is None or not getattr(execution_api, "enabled", False):
+        return None
+    store = getattr(execution_api, "store", None)
+    if store is None:
+        return None
+    return ExecutionStoreJudgeAdapter(store)
+
+
 TutorRateLimiterDep = Annotated[TutorRateLimiterProtocol, Depends(get_tutor_rate_limiter)]
 TutorLLMProviderDep = Annotated[TutorLLMProvider, Depends(get_tutor_llm_provider)]
 TutorRAGAdapterDep = Annotated[HybridRAGAdapter | None, Depends(get_tutor_rag_adapter)]
+TutorJudgeProviderDep = Annotated[JudgeResultProvider | None, Depends(get_tutor_judge_provider)]
 AuthorizedUser = Annotated[Principal, Depends(require_role(Role.USER, Role.ADMIN))]
 
 router = APIRouter(
@@ -168,10 +182,12 @@ router = APIRouter(
 def list_tutor_modes(
     _principal: AuthorizedUser,
     rag_adapter: TutorRAGAdapterDep,
+    judge_provider: TutorJudgeProviderDep,
 ) -> TutorModesResponse:
     """Return the AI Code Tutor mode registry, input limits, and integration status."""
     rag_active = rag_adapter is not None and rag_adapter.feature_enabled
-    return get_mode_registry(rag_active=rag_active)
+    judge_active = judge_provider is not None
+    return get_mode_registry(rag_active=rag_active, judge_active=judge_active)
 
 
 @router.post(
@@ -179,7 +195,8 @@ def list_tutor_modes(
     response_model=TutorAssistResponse,
     responses={
         400: {"model": ErrorResponse, "description": "Missing required input for selected Tutor mode"},
-        404: {"model": ErrorResponse, "description": "Published problem or version not found"},
+        404: {"model": ErrorResponse, "description": "Published problem, version, or execution not found"},
+        409: {"model": ErrorResponse, "description": "Referenced execution has not completed yet"},
         413: {"model": ErrorResponse, "description": "Payload, source code, or token budget exceeded"},
         422: {"model": ErrorResponse, "description": "Invalid input or unavailable mode/dependency"},
         429: {"model": ErrorResponse, "description": "Per-user rate limit or provider quota exceeded"},
@@ -194,13 +211,15 @@ async def assist_with_tutor(
     rate_limiter: TutorRateLimiterDep,
     llm_provider: TutorLLMProviderDep,
     rag_adapter: TutorRAGAdapterDep,
+    judge_provider: TutorJudgeProviderDep,
 ) -> TutorAssistResponse:
-    """Run an on-demand AI Code Tutor turn (9/9 modes when TUTOR_RAG_ENABLED is active)."""
+    """Run an on-demand AI Code Tutor turn (9/9 modes + State 6.6.2B verified Judge context)."""
     request_id = request.headers.get("X-Request-Id") or f"tutor_{uuid4().hex[:16]}"
     service = TutorService(
         catalog=catalog,
         rate_limiter=rate_limiter,
         llm_provider=llm_provider,
+        judge_provider=judge_provider,
         rag_adapter=rag_adapter,
         request_timeout_seconds=settings.TUTOR_REQUEST_TIMEOUT,
         max_admission_tokens=settings.TUTOR_MAX_ADMISSION_TOKENS,

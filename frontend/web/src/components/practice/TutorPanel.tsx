@@ -36,6 +36,7 @@ const PROVENANCE_LABELS: Record<TutorServerProvenance, { label: string; variant:
   ai_inferred: { label: "AI suy luận", variant: "default" },
   problem_statement: { label: "Từ đề bài", variant: "info" },
   rag_grounded: { label: "Có căn cứ RAG", variant: "success" },
+  judge_confirmed: { label: "Xác nhận từ Judge", variant: "success" },
 };
 
 const SEVERITY_BADGES: Record<TutorDiagnosticSeverity, { label: string; variant: "danger" | "warning" | "info" }> = {
@@ -121,6 +122,7 @@ export function TutorPanel({
   const maxQuestionChars = modesData?.limits.max_user_question_chars ?? 1000;
   const maxSourceCodeBytes = modesData?.limits.max_source_code_bytes ?? 32_768;
   const ragActive = modesData?.rag_integration_status === "active";
+  const judgeActive = modesData?.judge_integration_status === "active";
 
   const handleSelectMode = (descriptor: TutorModeDescriptor) => {
     if (!descriptor.enabled) return;
@@ -185,6 +187,12 @@ export function TutorPanel({
       const shouldUseRag =
         ragActive &&
         (activeDescriptor.mode === "dsa_knowledge" || (activeDescriptor.uses_rag_knowledge && includeRag));
+      const verifiedExecId =
+        judgeActive &&
+        ctx.executionResult &&
+        (ctx.executionResult.status === "completed" || ctx.executionResult.status === "failed")
+          ? ctx.executionResult.id
+          : null;
 
       const result = await tutorApi.assist(
         {
@@ -195,7 +203,7 @@ export function TutorPanel({
           mode: activeDescriptor.mode,
           hint_level: activeDescriptor.supports_hint_level ? hintLevel : 1,
           user_question: trimmedQuestion || null,
-          submission_id: null,
+          submission_id: verifiedExecId,
           include_rag_knowledge: shouldUseRag,
         },
         controller.signal,
@@ -261,19 +269,34 @@ export function TutorPanel({
 
       {open && (
         <div className="space-y-4 p-4">
-          {/* Explicit Judge-unavailable notice (State 6.5 handover pending) */}
-          <div
-            className="flex items-start gap-2.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2.5 text-xs text-[var(--text)]"
-            role="note"
-            data-testid="tutor-judge-unavailable-notice"
-          >
-            <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
-            <p className="leading-relaxed">
-              <strong>Chưa tích hợp hệ thống chấm bài Judge (State 6.5):</strong> Run/Submit chưa khả dụng. AI Code
-              Tutor phân tích trực tiếp từ đề bài công khai, mã nguồn trong trình soạn thảo hiện tại và kho tri thức DSA
-              (không giả lập kết quả chạy hay verdict).
-            </p>
-          </div>
+          {/* Judge status banner */}
+          {!judgeActive ? (
+            <div
+              className="flex items-start gap-2.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2.5 text-xs text-[var(--text)]"
+              role="note"
+              data-testid="tutor-judge-unavailable-notice"
+            >
+              <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+              <p className="leading-relaxed">
+                <strong>Chưa tích hợp hệ thống chấm bài Judge (chế độ phân tích tĩnh):</strong> AI Code Tutor phân tích
+                trực tiếp từ đề bài công khai, mã nguồn trong trình soạn thảo hiện tại và kho tri thức DSA (không giả
+                lập kết quả chạy hay verdict).
+              </p>
+            </div>
+          ) : (
+            <div
+              className="flex items-start gap-2.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2.5 text-xs text-[var(--text)]"
+              role="note"
+              data-testid="tutor-judge-active-notice"
+            >
+              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+              <p className="leading-relaxed">
+                <strong>Đã tích hợp Judge (State 6.5 / 6.6.2B):</strong> Khi mã nguồn hiện tại khớp với lần Chạy thử
+                hoặc Nộp bài gần nhất đã hoàn tất, AI Code Tutor tự động đính kèm <code>submission_id</code> đã xác
+                thực phía máy chủ (chỉ dữ liệu công khai, tuyệt đối không lộ hidden testcases).
+              </p>
+            </div>
+          )}
 
           {modesQuery.isLoading && (
             <div className="flex items-center gap-2 text-sm text-[var(--text-muted)]" role="status">
@@ -520,7 +543,13 @@ export function TutorPanel({
                           ? "Từ chối trả lời (thiếu bằng chứng)"
                           : "Phản hồi AI Code Tutor"}
                       </Badge>
-                      <Badge variant="default">Chưa có dữ liệu Judge</Badge>
+                      {response.judge_context_status === "attached_verified" ? (
+                        <Badge variant="success" data-testid="tutor-judge-verified-badge">
+                          Judge đã xác thực{response.judge_verdict ? `: ${response.judge_verdict}` : ""}
+                        </Badge>
+                      ) : (
+                        <Badge variant="default">Chưa có dữ liệu Judge</Badge>
+                      )}
                       {response.mode === "progressive_hints" && (
                         <Badge variant="success" data-testid="tutor-antispiler-badge">
                           Chống lộ lời giải · Cấp {response.hint_level}

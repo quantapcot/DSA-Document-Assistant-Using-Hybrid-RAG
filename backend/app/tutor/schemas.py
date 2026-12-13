@@ -23,6 +23,11 @@ DEFAULT_TUTOR_DISCLAIMER = (
     "chưa có kết quả chấm từ Judge và chưa đối chiếu tài liệu Hybrid RAG."
 )
 
+JUDGE_GROUNDED_TUTOR_DISCLAIMER = (
+    "Nhận định này kết hợp kết quả chấm công khai đã được hệ thống Judge xác thực (không truy cập hidden testcases) "
+    "cùng suy luận của AI Code Tutor; kết quả cuối cùng luôn phụ thuộc vào hệ thống chấm chính thức."
+)
+
 
 class TutorMode(StrEnum):
     EXPLAIN_CODE = "explain_code"
@@ -126,8 +131,8 @@ class TutorModesResponse(BaseModel):
     judge_integration_status: Literal["provisional_unavailable", "active"] = "provisional_unavailable"
 
 
-def get_mode_registry(*, rag_active: bool = False) -> TutorModesResponse:
-    """Build mode registry dynamically from current runtime configuration (C24 & State 6.6.4B)."""
+def get_mode_registry(*, rag_active: bool = False, judge_active: bool = False) -> TutorModesResponse:
+    """Build mode registry dynamically from current runtime configuration (C24, 6.6.4B, 6.6.2B)."""
     cap = settings.TUTOR_MAX_COMPLETION_TOKENS
     active_modes = (
         ENABLED_TUTOR_MODES | {TutorMode.DSA_KNOWLEDGE}
@@ -159,7 +164,7 @@ def get_mode_registry(*, rag_active: bool = False) -> TutorModesResponse:
             requires_source_code=False,
             requires_user_question=True,
             supports_hint_level=False,
-            uses_judge_context=False,
+            uses_judge_context=judge_active,
             uses_rag_knowledge=rag_active,
             completion_budget=resolve_completion_budget(TutorMode.CONTEXT_QA, max_completion_cap=cap),
         ),
@@ -167,11 +172,15 @@ def get_mode_registry(*, rag_active: bool = False) -> TutorModesResponse:
             mode=TutorMode.DEBUG_ASSISTANCE,
             enabled=TutorMode.DEBUG_ASSISTANCE in active_modes,
             label_vi="Hỗ trợ gỡ lỗi",
-            description_vi="Phân tích tĩnh nghi vấn lỗi cú pháp, logic, trường hợp biên, tràn số và lỗi thường gặp Python/C++ (chưa tích hợp Judge).",
+            description_vi=(
+                "Gỡ lỗi dựa trên phân tích tĩnh và kết quả chấm công khai đã xác thực từ Judge (không lộ hidden testcases)."
+                if judge_active
+                else "Phân tích tĩnh nghi vấn lỗi cú pháp, logic, trường hợp biên, tràn số và lỗi thường gặp Python/C++ (chưa tích hợp Judge)."
+            ),
             requires_source_code=True,
             requires_user_question=False,
             supports_hint_level=False,
-            uses_judge_context=False,
+            uses_judge_context=judge_active,
             uses_rag_knowledge=False,
             completion_budget=resolve_completion_budget(TutorMode.DEBUG_ASSISTANCE, max_completion_cap=cap),
         ),
@@ -183,7 +192,7 @@ def get_mode_registry(*, rag_active: bool = False) -> TutorModesResponse:
             requires_source_code=True,
             requires_user_question=False,
             supports_hint_level=False,
-            uses_judge_context=False,
+            uses_judge_context=judge_active,
             uses_rag_knowledge=False,
             completion_budget=resolve_completion_budget(TutorMode.CODE_REVIEW, max_completion_cap=cap),
         ),
@@ -219,11 +228,15 @@ def get_mode_registry(*, rag_active: bool = False) -> TutorModesResponse:
             mode=TutorMode.COMPLEXITY_ANALYSIS,
             enabled=TutorMode.COMPLEXITY_ANALYSIS in active_modes,
             label_vi="Phân tích độ phức tạp",
-            description_vi="Phân tích độ phức tạp tiệm cận (Time/Auxiliary Space Complexity) từ mã nguồn tĩnh, không giả lập kết quả runtime Judge.",
+            description_vi=(
+                "Phân tích độ phức tạp tiệm cận (Time/Auxiliary Space) kết hợp số đo công khai từ Judge khi có."
+                if judge_active
+                else "Phân tích độ phức tạp tiệm cận (Time/Auxiliary Space Complexity) từ mã nguồn tĩnh, không giả lập kết quả runtime Judge."
+            ),
             requires_source_code=True,
             requires_user_question=False,
             supports_hint_level=False,
-            uses_judge_context=False,
+            uses_judge_context=judge_active,
             uses_rag_knowledge=False,
             completion_budget=resolve_completion_budget(TutorMode.COMPLEXITY_ANALYSIS, max_completion_cap=cap),
         ),
@@ -235,7 +248,7 @@ def get_mode_registry(*, rag_active: bool = False) -> TutorModesResponse:
             requires_source_code=True,
             requires_user_question=False,
             supports_hint_level=False,
-            uses_judge_context=False,
+            uses_judge_context=judge_active,
             uses_rag_knowledge=rag_active,
             completion_budget=resolve_completion_budget(TutorMode.OPTIMIZATION_SUGGESTIONS, max_completion_cap=cap),
         ),
@@ -266,7 +279,7 @@ def get_mode_registry(*, rag_active: bool = False) -> TutorModesResponse:
             max_completion_tokens=settings.TUTOR_MAX_COMPLETION_TOKENS,
         ),
         rag_integration_status="active" if rag_active else "not_available",
-        judge_integration_status="provisional_unavailable",
+        judge_integration_status="active" if judge_active else "provisional_unavailable",
     )
 
 
@@ -383,7 +396,7 @@ class LLMTutorPayload(BaseModel):
 # Public API Response Schemas (server-controlled provenance & identifiers)
 # ---------------------------------------------------------------------------
 
-ServerProvenance = Literal["ai_inferred", "problem_statement", "rag_grounded"]
+ServerProvenance = Literal["ai_inferred", "problem_statement", "rag_grounded", "judge_confirmed"]
 
 
 class TutorSection(BaseModel):
@@ -399,7 +412,7 @@ class TutorDiagnostic(BaseModel):
 
     category: DiagnosticCategory
     severity: DiagnosticSeverity
-    source: Literal["ai_inferred"] = "ai_inferred"
+    source: Literal["ai_inferred", "judge_confirmed"] = "ai_inferred"
     line_range: tuple[int, int] | None = None
     message: str
     suggestion: str
@@ -426,7 +439,9 @@ class TutorAssistResponse(BaseModel):
     hint_level: int
     generation_mode: Literal["llm", "abstained"] = "llm"
     generation_error: str | None = None
-    judge_context_status: Literal["not_provided"] = "not_provided"
+    judge_context_status: Literal["not_provided", "attached_verified"] = "not_provided"
+    submission_id: UUID | None = None
+    judge_verdict: str | None = None
     summary: str
     sections: list[TutorSection]
     diagnostics: list[TutorDiagnostic]

@@ -14,33 +14,47 @@ from .schemas import TutorAssistRequest, TutorMode
 
 
 @dataclass(frozen=True)
-class SanitizedJudgeContext:
-    """Provisional read-only Judge context placeholder for State 6.6.2B (unused in 6.6.2A)."""
+class SanitizedPublicCase:
+    """Bounded, public-only testcase outcome from State 6.5 (never contains hidden testcases)."""
 
-    submission_id: UUID
-    kind: str
-    status: str
-    verdict: str | None = None
-    compilation_error: str | None = None
+    position: int
+    verdict: str
+    stdout_preview: str | None = None
     runtime_ms: int | None = None
     memory_kib: int | None = None
 
 
+@dataclass(frozen=True)
+class SanitizedJudgeContext:
+    """Trusted server-side sanitized Judge context for State 6.6.2B (public-only, zero hidden cases)."""
+
+    submission_id: UUID
+    kind: str
+    status: str
+    language: str | None = None
+    verdict: str | None = None
+    compilation_error: str | None = None
+    runtime_ms: int | None = None
+    memory_kib: int | None = None
+    public_testcases: tuple[SanitizedPublicCase, ...] = ()
+
+
 class JudgeResultProvider(Protocol):
-    """Minimal provisional interface for future State 6.6.2B Judge integration."""
+    """Trusted server-side interface for State 6.6.2B Judge integration."""
 
     def get_sanitized_result(
         self,
         *,
         user_id: UUID,
         submission_id: UUID,
+        problem_id: UUID,
         problem_version_id: UUID,
     ) -> SanitizedJudgeContext | None: ...
 
 
 @dataclass(frozen=True)
 class TutorPublicContext:
-    """Trusted server-assembled context containing only public catalog data and user inputs."""
+    """Trusted server-assembled context containing only public catalog data, user inputs, and optional verified Judge context."""
 
     problem: ProblemDetail
     language: SupportedLanguage
@@ -50,6 +64,7 @@ class TutorPublicContext:
     mode: TutorMode
     hint_level: int
     static_syntax_note: str | None = None
+    judge_context: SanitizedJudgeContext | None = None
 
 
 _MAX_STATIC_PARSE_LINES = 1500
@@ -91,7 +106,13 @@ def _safe_python_syntax_note(source_code: str) -> str | None:
 class TutorContextBuilder:
     """Load and verify public problem context strictly from CatalogService (dsa_practice_api)."""
 
-    def build(self, catalog: CatalogService, request: TutorAssistRequest) -> TutorPublicContext:
+    def build(
+        self,
+        catalog: CatalogService,
+        request: TutorAssistRequest,
+        *,
+        judge_context: SanitizedJudgeContext | None = None,
+    ) -> TutorPublicContext:
         problem = catalog.get_problem_by_id_and_version(request.problem_id, request.problem_version_id)
         if problem is None:
             raise auth_error(
@@ -124,4 +145,5 @@ class TutorContextBuilder:
             mode=request.mode,
             hint_level=request.hint_level,
             static_syntax_note=syntax_note,
+            judge_context=judge_context,
         )

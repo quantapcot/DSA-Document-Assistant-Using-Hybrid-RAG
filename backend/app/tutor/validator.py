@@ -16,6 +16,7 @@ from .rag_adapter import CitationValidator
 from .schemas import (
     ComplexityEstimate,
     DEFAULT_TUTOR_DISCLAIMER,
+    JUDGE_GROUNDED_TUTOR_DISCLAIMER,
     LLMTutorPayload,
     TutorAssistResponse,
     TutorDiagnostic,
@@ -35,13 +36,15 @@ _FORBIDDEN_TOP_LEVEL_KEYS = frozenset({
     "generation_mode",
     "generation_error",
     "judge_context_status",
+    "submission_id",
+    "judge_verdict",
     "disclaimer",
     "verdict",
 })
 
 _FORBIDDEN_PROVENANCE_VALUES = frozenset({"judge_confirmed", "rag_grounded"})
 
-# C21/C22: Reject fabricated execution, compilation, or guaranteed Judge verdict claims
+# C21/C22: Reject fabricated execution, compilation, or guaranteed Judge verdict claims (when NO Judge context)
 _EXECUTION_CLAIM_RE = re.compile(
     r"\b(?:judge_confirmed|rag_grounded|i\s+(?:ran|executed|compiled)\s+your\s+code|"
     r"compiled\s+successfully|passed\s+all\s+test\s*cases|"
@@ -52,6 +55,30 @@ _EXECUTION_CLAIM_RE = re.compile(
     r"kết\s+quả\s+chấm\s+chính\s+thức\s+là\s+accepted|verdict\s*:\s*accepted)\b",
     re.IGNORECASE,
 )
+
+# When verified Judge context IS attached, still block AI self-execution claims & false Accepted guarantees
+_AI_SELF_EXEC_RE = re.compile(
+    r"\b(?:judge_confirmed|rag_grounded|i\s+(?:ran|executed|compiled)\s+your\s+code|"
+    r"đã\s+chạy\s+thử\s+mã\s+của\s+bạn)\b",
+    re.IGNORECASE,
+)
+_FALSE_ACCEPTED_CLAIM_RE = re.compile(
+    r"\b(?:passed\s+all\s+test\s*cases|guaranteed\s+(?:to\s+be\s+)?accepted|"
+    r"will\s+definitely\s+(?:get\s+)?accepted|đã\s+vượt\s+qua\s+tất\s+cả\s+test\s*case|"
+    r"chắc\s+chắn\s+(?:đạt\s+|được\s+)?(?:accepted|ac\b)|"
+    r"kết\s+quả\s+chấm\s+chính\s+thức\s+là\s+accepted)\b",
+    re.IGNORECASE,
+)
+
+# Verdict -> diagnostic categories that the server may confirm as `judge_confirmed` when Judge context is verified
+_JUDGE_CONFIRMED_CATEGORIES: dict[str, frozenset[str]] = {
+    "compilation_error": frozenset({"compilation"}),
+    "runtime_error": frozenset({"runtime"}),
+    "time_limit_exceeded": frozenset({"performance", "runtime"}),
+    "memory_limit_exceeded": frozenset({"performance", "runtime"}),
+    "output_limit_exceeded": frozenset({"runtime", "edge_case"}),
+    "wrong_answer": frozenset({"logic", "edge_case"}),
+}
 
 # C20: Anti-spoiler heuristic patterns (defense-in-depth; documented as heuristic, not exhaustive)
 _FENCED_BLOCK_RE = re.compile(r"```[\s\S]*?```")
@@ -225,12 +252,27 @@ class StructuredResponseValidator:
             all_text_fields.append(payload.complexity.reasoning)
 
         combined_text = "\n".join(all_text_fields)
-        if _EXECUTION_CLAIM_RE.search(combined_text):
-            raise auth_error(
-                503,
-                "tutor_invalid_output",
-                "Phản hồi từ AI Code Tutor vi phạm quy tắc không tự xác nhận kết quả thực thi/Judge.",
-            )
+        jc = context.judge_context
+        if jc is None:
+            if _EXECUTION_CLAIM_RE.search(combined_text):
+                raise auth_error(
+                    503,
+                    "tutor_invalid_output",
+                    "Phản hồi từ AI Code Tutor vi phạm quy tắc không tự xác nhận kết quả thực thi/Judge.",
+                )
+        else:
+            if _AI_SELF_EXEC_RE.search(combined_text):
+                raise auth_error(
+                    503,
+                    "tutor_invalid_output",
+                    "Phản hồi từ AI Code Tutor vi phạm quy tắc không tự nhận đã trực tiếp chạy mã.",
+                )
+            if (jc.kind != "submit" or jc.verdict != "accepted") and _FALSE_ACCEPTED_CLAIM_RE.search(combined_text):
+                raise auth_error(
+                    503,
+                    "tutor_invalid_output",
+                    "Phản hồi từ AI Code Tutor khẳng định đạt Accepted trái với kết quả Judge thực tế.",
+                )
 
         # C20: Mode-aware anti-spoiler validation across all textual fields
         if _violates_anti_spoiler(context.mode, context.hint_level, all_text_fields):
@@ -258,11 +300,16 @@ class StructuredResponseValidator:
                         "Phản hồi từ AI Code Tutor chứa phạm vi dòng mã nguồn không hợp lệ.",
                     )
                 validated_range = (start_line, end_line)
+            confirmed_cats = (
+                _JUDGE_CONFIRMED_CATEGORIES.get(jc.verdict or "", frozenset())
+                if jc is not None and jc.status == "completed"
+                else frozenset()
+            )
             validated_diagnostics.append(
                 TutorDiagnostic(
                     category=diag.category,
                     severity=diag.severity,
-                    source="ai_inferred",  # Server-enforced provenance (C05)
+                    source="judge_confirmed" if diag.category in confirmed_cats else "ai_inferred",
                     line_range=validated_range,
                     message=diag.message,
                     suggestion=diag.suggestion,
@@ -300,12 +347,19 @@ class StructuredResponseValidator:
             for section in payload.sections
         ]
 
-        # C21: Without verified Judge runtime/memory evidence, server enforces meets_problem_limits=None
+        # C21 + 6.6.2B: Server enforces meets_problem_limits strictly from verified Judge submission verdict
+        verified_limits: bool | None = None
+        if jc is not None and jc.status == "completed":
+            if jc.kind == "submit" and jc.verdict == "accepted":
+                verified_limits = True
+            elif jc.verdict in {"time_limit_exceeded", "memory_limit_exceeded", "output_limit_exceeded"}:
+                verified_limits = False
+
         complexity = (
             ComplexityEstimate(
                 time_complexity=payload.complexity.time_complexity,
                 space_complexity=payload.complexity.space_complexity,
-                meets_problem_limits=None,
+                meets_problem_limits=verified_limits,
                 confidence=payload.complexity.confidence,
                 reasoning=payload.complexity.reasoning,
             )
@@ -313,7 +367,22 @@ class StructuredResponseValidator:
             else None
         )
 
-        # Server builds ALL trusted identifiers, provenance, citations=[], and disclaimer
+        if jc is not None and rag_grounded_verified:
+            disclaimer = (
+                "Nhận định này kết hợp kết quả chấm công khai đã được Judge xác thực (không truy cập hidden testcases) "
+                "và trích dẫn tài liệu hệ thống Hybrid RAG."
+            )
+        elif jc is not None:
+            disclaimer = JUDGE_GROUNDED_TUTOR_DISCLAIMER
+        elif rag_grounded_verified:
+            disclaimer = (
+                "Nhận định này kết hợp phân tích AI Code Tutor và trích dẫn tài liệu hệ thống Hybrid RAG; "
+                "chưa có kết quả chấm từ Judge."
+            )
+        else:
+            disclaimer = DEFAULT_TUTOR_DISCLAIMER
+
+        # Server builds ALL trusted identifiers, provenance, citations, and disclaimer
         return TutorAssistResponse(
             request_id=request_id,
             problem_id=context.problem.id,
@@ -323,17 +392,14 @@ class StructuredResponseValidator:
             hint_level=context.hint_level,
             generation_mode="llm",
             generation_error=None,
-            judge_context_status="not_provided",
+            judge_context_status="attached_verified" if jc is not None else "not_provided",
+            submission_id=jc.submission_id if jc is not None else None,
+            judge_verdict=jc.verdict if jc is not None else None,
             summary=payload.summary,
             sections=validated_sections,
             diagnostics=validated_diagnostics,
             complexity=complexity,
             next_steps=payload.next_steps,
             citations=validated_citations,  # Server-built from packed evidence only (empty when RAG disabled)
-            disclaimer=(
-                "Nhận định này kết hợp phân tích AI Code Tutor và trích dẫn tài liệu hệ thống Hybrid RAG; "
-                "chưa có kết quả chấm từ Judge."
-                if rag_grounded_verified
-                else DEFAULT_TUTOR_DISCLAIMER
-            ),
+            disclaimer=disclaimer,
         )
