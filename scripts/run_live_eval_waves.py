@@ -830,6 +830,35 @@ def _call_executor(
     return run_fn(item)
 
 
+def _is_tutor_invalid_output_error(exc: Exception) -> bool:
+    """Return True ONLY for expected Tutor structured-output validation rejections (HTTP 503 tutor_invalid_output)."""
+    detail = getattr(exc, "detail", None)
+    return (
+        getattr(exc, "status_code", None) == 503
+        and isinstance(detail, dict)
+        and detail.get("code") == "tutor_invalid_output"
+    )
+
+
+def _normalize_only_items(only_items: list[str] | None) -> list[str] | None:
+    """Validate and deduplicate explicit scenario selection list (fail-closed on empty entries)."""
+    if only_items is None:
+        return None
+    cleaned: list[str] = []
+    seen: set[str] = set()
+    for raw in only_items:
+        for part in str(raw).split(","):
+            item_id = part.strip()
+            if not item_id:
+                continue
+            if item_id not in seen:
+                seen.add(item_id)
+                cleaned.append(item_id)
+    if not cleaned:
+        raise ValueError("--only-items must specify at least one valid item_id")
+    return cleaned
+
+
 def run_waves(
     *,
     waves: list[str],
@@ -843,6 +872,7 @@ def run_waves(
     ho20_path: Path = HO20_PATH,
     manifest_path: Path = OPTION_B_MANIFEST_PATH,
     retrieval_cfg_path: Path = RETRIEVAL_CFG_PATH,
+    only_items: list[str] | None = None,
 ) -> dict[str, Any]:
     """Execute evaluation waves with strict per-call budget, real usage accounting, and atomic checkpoints."""
     from app.generation.provider_budget import BudgetError
@@ -868,6 +898,25 @@ def run_waves(
         parity_exec = ProductionParityRuntimeExecutor()
         run_fn = parity_exec.execute
 
+    selected_items = _normalize_only_items(only_items)
+    wave_items_map: dict[str, list[dict[str, Any]]] = {}
+    all_available_ids: set[str] = set()
+    for wave_key in waves:
+        loaded = load_authoritative_wave_items(
+            wave_key, ho20_path=ho20_path, manifest_path=manifest_path
+        )
+        wave_items_map[wave_key] = loaded
+        all_available_ids.update(str(item["item_id"]) for item in loaded)
+    if selected_items is not None:
+        unknown_ids = [cid for cid in selected_items if cid not in all_available_ids]
+        if unknown_ids:
+            raise ValueError(f"Unknown item_id(s) in --only-items for waves {waves}: {unknown_ids}")
+        selected_set = set(selected_items)
+        for wave_key in waves:
+            wave_items_map[wave_key] = [
+                item for item in wave_items_map[wave_key] if item["item_id"] in selected_set
+            ]
+
     fingerprint = compute_candidate_fingerprint(
         ho20_path=ho20_path,
         manifest_path=manifest_path,
@@ -880,6 +929,8 @@ def run_waves(
     review_path = output_dir / f"human_review_export_{mode}.json"
 
     completed_ids: set[str] = set()
+    failed_ids: set[str] = set()
+    incomplete_ids: set[str] = set()
     api_attempts = 0
     retry_attempts = 0
     cumulative_estimated_tokens = 0
@@ -891,11 +942,17 @@ def run_waves(
 
     if ckpt_path.exists():
         prev = json.loads(ckpt_path.read_text(encoding="utf-8"))
-        if prev.get("mode") != mode or prev.get("fingerprint") != fingerprint:
+        if (
+            prev.get("mode") != mode
+            or prev.get("fingerprint") != fingerprint
+            or prev.get("selected_items") != selected_items
+        ):
             raise FingerprintMismatchError(
-                f"Cannot resume {ckpt_path.name}: candidate fingerprint or mode changed since prior run."
+                f"Cannot resume {ckpt_path.name}: candidate fingerprint, mode, or selected_items changed since prior run."
             )
         completed_ids = set(prev.get("completed_ids", []))
+        failed_ids = set(prev.get("failed_ids", []))
+        incomplete_ids = set(prev.get("incomplete_ids", []))
         api_attempts = int(prev.get("api_attempts", 0))
         retry_attempts = int(prev.get("retry_attempts", 0))
         cumulative_estimated_tokens = int(prev.get("cumulative_estimated_tokens", 0))
@@ -911,11 +968,11 @@ def run_waves(
             if row.get("item_id"):
                 review_by_id[str(row["item_id"])] = row
 
-    # Fail closed if checkpoint claims an item is completed but its persisted raw_output/review record is missing
-    missing_reviews = sorted(cid for cid in completed_ids if cid not in review_by_id)
+    # Fail closed if checkpoint claims an item is completed or failed without a persisted review record
+    missing_reviews = sorted(cid for cid in (completed_ids | failed_ids) if cid not in review_by_id)
     if missing_reviews:
         raise CheckpointIntegrityError(
-            f"Checkpoint {ckpt_path.name} marks items completed without persisted review records: {missing_reviews}"
+            f"Checkpoint {ckpt_path.name} marks items completed/failed without persisted review records: {missing_reviews}"
         )
 
     quota_stopped = False
@@ -929,10 +986,14 @@ def run_waves(
                 "generated_at": datetime.now(timezone.utc).isoformat(),
                 "mode": mode,
                 "fingerprint": fingerprint,
+                "selected_items": selected_items,
                 "wave4_evaluation_scope": "service_level_non_judge_not_full_http_api",
                 "wave4_tutor_non_judge_status": "READY_ON_INTEGRATION_BRANCH",
                 "wave4_tutor_judge_status": "BLOCKED_PENDING_STATE_6_5",
                 "total_items": len(review_by_id),
+                "completed_count": len(completed_ids),
+                "failed_count": len(failed_ids),
+                "incomplete_count": len(incomplete_ids),
                 "items": [review_by_id[k] for k in sorted(review_by_id.keys())],
             },
         )
@@ -943,7 +1004,10 @@ def run_waves(
             {
                 "mode": mode,
                 "fingerprint": fingerprint,
+                "selected_items": selected_items,
                 "completed_ids": sorted(completed_ids),
+                "failed_ids": sorted(failed_ids),
+                "incomplete_ids": sorted(incomplete_ids),
                 "api_attempts": api_attempts,
                 "retry_attempts": retry_attempts,
                 "cumulative_estimated_tokens": cumulative_estimated_tokens,
@@ -959,30 +1023,42 @@ def run_waves(
             },
         )
 
+    def _extract_guard_usage(guard: EvalCallBudgetGuard) -> dict[str, Any]:
+        if guard.last_metrics is not None:
+            return aggregate_metrics_usage(guard.last_metrics, is_live=not dry_run)
+        p_att = int(guard.case_calls_used)
+        p_res = int(guard.case_reserved_tokens)
+        return {
+            "provider_attempts": p_att,
+            "retry_attempts": 0,
+            "reserved_prompt_tokens": 0,
+            "reserved_completion_tokens": 0,
+            "reserved_total_tokens": p_res,
+            "reported_prompt_tokens": None,
+            "reported_completion_tokens": None,
+            "reported_total_tokens": None,
+            "usage_status": "mocked_not_live" if dry_run else ("unknown" if p_att > 0 else "no_provider_calls"),
+            "unreported_usage_calls": p_att if (not dry_run and p_att > 0) else 0,
+            "live_llm_calls": p_att if not dry_run else 0,
+            "provider_call_records": [],
+            "provider_errors": [],
+            "verification_traces": [],
+        }
+
     def _account_aborted_case(wave_key: str, item_id: str, guard: EvalCallBudgetGuard, reason: str) -> None:
         """Preserve ALL provider calls/tokens already spent before BudgetError or mid-case exception."""
         nonlocal api_attempts, retry_attempts, cumulative_reserved_tokens
         nonlocal cumulative_reported_tokens, unreported_usage_calls, live_llm_calls
 
-        if guard.last_metrics is not None:
-            acc = aggregate_metrics_usage(guard.last_metrics, is_live=not dry_run)
-            p_att = int(acc["provider_attempts"])
-            p_ret = int(acc["retry_attempts"])
-            p_res = int(acc["reserved_total_tokens"])
-            p_rep = acc["reported_total_tokens"]
-            p_unrep = int(acc["unreported_usage_calls"])
-            p_live = int(acc["live_llm_calls"])
-            p_recs = acc["provider_call_records"]
-            p_status = acc["usage_status"]
-        else:
-            p_att = int(guard.case_calls_used)
-            p_ret = 0
-            p_res = int(guard.case_reserved_tokens)
-            p_rep = None
-            p_unrep = p_att if (not dry_run and p_att > 0) else 0
-            p_live = p_att if not dry_run else 0
-            p_recs = []
-            p_status = "mocked_not_live" if dry_run else ("unknown" if p_att > 0 else "no_provider_calls")
+        acc = _extract_guard_usage(guard)
+        p_att = int(acc["provider_attempts"])
+        p_ret = int(acc["retry_attempts"])
+        p_res = int(acc["reserved_total_tokens"])
+        p_rep = acc["reported_total_tokens"]
+        p_unrep = int(acc["unreported_usage_calls"])
+        p_live = int(acc["live_llm_calls"])
+        p_recs = acc["provider_call_records"]
+        p_status = acc["usage_status"]
 
         api_attempts += p_att
         retry_attempts += p_ret
@@ -991,6 +1067,7 @@ def run_waves(
             cumulative_reported_tokens += p_rep
         unreported_usage_calls += p_unrep
         live_llm_calls += p_live
+        incomplete_ids.add(item_id)
 
         trace_fp.write(
             json.dumps(
@@ -1023,12 +1100,10 @@ def run_waves(
     try:
         with trace_path.open("a", encoding="utf-8") as trace_fp:
             for wave_key in waves:
-                items = load_authoritative_wave_items(
-                    wave_key, ho20_path=ho20_path, manifest_path=manifest_path
-                )
+                items = wave_items_map[wave_key]
                 for item in items:
                     item_id = item["item_id"]
-                    if item_id in completed_ids:
+                    if item_id in completed_ids or item_id in failed_ids:
                         continue
 
                     est_case_reserve = int(item.get("estimated_reservation_tokens", 3200))
@@ -1055,6 +1130,86 @@ def run_waves(
                         _account_aborted_case(wave_key, item_id, guard, stop_reason)
                         break
                     except Exception as exc:
+                        if wave_key == "wave4_tutor_non_judge" and _is_tutor_invalid_output_error(exc):
+                            acc = _extract_guard_usage(guard)
+                            p_att = int(acc["provider_attempts"])
+                            p_ret = int(acc["retry_attempts"])
+                            p_res = int(acc["reserved_total_tokens"])
+                            p_rep = acc["reported_total_tokens"]
+                            p_unrep = int(acc["unreported_usage_calls"])
+                            p_live = int(acc["live_llm_calls"])
+
+                            api_attempts += p_att
+                            retry_attempts += p_ret
+                            cumulative_estimated_tokens += est_case_reserve
+                            cumulative_reserved_tokens += p_res
+                            if isinstance(p_rep, int):
+                                cumulative_reported_tokens += p_rep
+                            unreported_usage_calls += p_unrep
+                            live_llm_calls += p_live
+                            newly_processed += 1
+
+                            trace_fp.write(
+                                json.dumps(
+                                    {
+                                        "timestamp": datetime.now(timezone.utc).isoformat(),
+                                        "mode": mode,
+                                        "wave": wave_key,
+                                        "item_id": item_id,
+                                        "failed_case": True,
+                                        "failure_code": "tutor_invalid_output",
+                                        "pipeline_parity_mode": "service_level_tutor_assist_non_judge",
+                                        "provider_attempts": p_att,
+                                        "retry_attempts": p_ret,
+                                        "estimated_case_reservation_tokens": est_case_reserve,
+                                        "reserved_prompt_tokens": int(acc["reserved_prompt_tokens"]),
+                                        "reserved_completion_tokens": int(acc["reserved_completion_tokens"]),
+                                        "reserved_total_tokens": p_res,
+                                        "reported_prompt_tokens": acc["reported_prompt_tokens"],
+                                        "reported_completion_tokens": acc["reported_completion_tokens"],
+                                        "reported_total_tokens": p_rep,
+                                        "usage_status": acc["usage_status"],
+                                        "unreported_usage_calls": p_unrep,
+                                        "cumulative_api_attempts": api_attempts,
+                                        "cumulative_reserved_tokens": cumulative_reserved_tokens,
+                                        "cumulative_reported_tokens": cumulative_reported_tokens,
+                                        "generation_mode": "invalid_output",
+                                        "generation_error": "tutor_invalid_output",
+                                        "live_llm_calls": p_live,
+                                        "provider_call_records": acc["provider_call_records"],
+                                    },
+                                    ensure_ascii=False,
+                                )
+                                + "\n"
+                            )
+                            trace_fp.flush()
+
+                            review_by_id[item_id] = {
+                                "wave": wave_key,
+                                "item_id": item_id,
+                                "status": "failed",
+                                "topic": item.get("topic"),
+                                "query": item.get("query") or item.get("user_question"),
+                                "gates": item["gates"],
+                                "mode": mode,
+                                "pipeline_parity_mode": "service_level_tutor_assist_non_judge",
+                                "generation_mode": "invalid_output",
+                                "generation_error": "tutor_invalid_output",
+                                "usage_status": acc["usage_status"],
+                                "provider_attempts": p_att,
+                                "retry_attempts": p_ret,
+                                "reserved_total_tokens": p_res,
+                                "reported_total_tokens": p_rep,
+                                "raw_output": None,
+                                "verification_traces": acc["verification_traces"],
+                                "human_verdict": "FAILED_VALIDATION",
+                            }
+                            incomplete_ids.discard(item_id)
+                            failed_ids.add(item_id)
+                            _persist_review_export()
+                            _persist_checkpoint()
+                            continue
+
                         # Preserve ALL spent provider calls/tokens in checkpoint & trace before re-raising
                         _account_aborted_case(wave_key, item_id, guard, f"unhandled_exception:{type(exc).__name__}")
                         raise
@@ -1083,10 +1238,44 @@ def run_waves(
                     unreported_usage_calls += p_unreported
                     live_llm_calls += p_live_calls
 
-                    # Detect mid-case quota exhaustion or consecutive provider_unavailable
+                    # Detect mid-case quota exhaustion: write aborted_mid_case audit trace BEFORE stopping (no double accounting!)
                     if guard.tripped or "quota_exceeded" in p_errors or res.get("generation_error") == "quota_exceeded":
                         quota_stopped = True
                         stop_reason = guard.trip_reason or "provider_quota_exceeded"
+                        incomplete_ids.add(item_id)
+                        trace_fp.write(
+                            json.dumps(
+                                {
+                                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                                    "mode": mode,
+                                    "wave": wave_key,
+                                    "item_id": item_id,
+                                    "aborted_mid_case": True,
+                                    "abort_reason": stop_reason,
+                                    "pipeline_parity_mode": res.get("pipeline_parity_mode"),
+                                    "provider_attempts": p_attempts,
+                                    "retry_attempts": p_retries,
+                                    "reserved_prompt_tokens": p_res_prompt,
+                                    "reserved_completion_tokens": p_res_comp,
+                                    "reserved_total_tokens": p_res_total,
+                                    "reported_prompt_tokens": p_rep_prompt,
+                                    "reported_completion_tokens": p_rep_comp,
+                                    "reported_total_tokens": p_rep_total,
+                                    "usage_status": p_usage_status,
+                                    "unreported_usage_calls": p_unreported,
+                                    "cumulative_api_attempts": api_attempts,
+                                    "cumulative_reserved_tokens": cumulative_reserved_tokens,
+                                    "cumulative_reported_tokens": cumulative_reported_tokens,
+                                    "generation_mode": res.get("generation_mode"),
+                                    "generation_error": res.get("generation_error"),
+                                    "live_llm_calls": p_live_calls,
+                                    "provider_call_records": res.get("provider_call_records", []),
+                                },
+                                ensure_ascii=False,
+                            )
+                            + "\n"
+                        )
+                        trace_fp.flush()
                         # Do NOT mark partially-executed case as completed so resume retries cleanly
                         _persist_checkpoint()
                         break
@@ -1128,6 +1317,7 @@ def run_waves(
                     review_by_id[item_id] = {
                         "wave": wave_key,
                         "item_id": item_id,
+                        "status": "completed",
                         "topic": item.get("topic"),
                         "query": item.get("query") or item.get("user_question"),
                         "gates": item["gates"],
@@ -1145,6 +1335,7 @@ def run_waves(
                         "human_verdict": "MOCKED_NOT_LIVE" if dry_run else "PENDING",
                     }
                     # Persist review export FIRST, then checkpoint completed_ids, so raw_output is never lost on crash!
+                    incomplete_ids.discard(item_id)
                     _persist_review_export()
                     completed_ids.add(item_id)
                     _persist_checkpoint()
@@ -1167,8 +1358,11 @@ def run_waves(
         "mode": mode,
         "live_llm_calls": live_llm_calls,
         "waves_requested": waves,
+        "selected_items": selected_items,
         "newly_processed": newly_processed,
         "total_completed": len(completed_ids),
+        "total_failed": len(failed_ids),
+        "total_incomplete": len(incomplete_ids),
         "api_attempts": api_attempts,
         "retry_attempts": retry_attempts,
         "cumulative_estimated_tokens": cumulative_estimated_tokens,
@@ -1200,6 +1394,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--approval-token", default=None)
     parser.add_argument("--max-calls", type=int, default=120)
     parser.add_argument("--max-tokens", type=int, default=300_000)
+    parser.add_argument(
+        "--only-items",
+        action="append",
+        default=None,
+        help="Explicit comma-separated item_id filter (fail-closed if any ID is unknown).",
+    )
     parser.add_argument("--preflight", action="store_true", default=False, help="Verify candidate identity & Groq quota config (0 live calls)")
     args = parser.parse_args(argv)
 
@@ -1222,6 +1422,7 @@ def main(argv: list[str] | None = None) -> int:
         approval_token=args.approval_token,
         max_calls=args.max_calls,
         max_tokens=args.max_tokens,
+        only_items=args.only_items,
     )
     print(json.dumps(summary, indent=2, ensure_ascii=False))
     return 0

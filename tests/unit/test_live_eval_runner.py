@@ -765,3 +765,234 @@ def test_full_orchestration_paths_chat_quiz_roadmap_tutor_with_provider_only_moc
     assert closed_flag["closed"] is True
 
 
+def test_quota_stop_branch_writes_aborted_trace_without_double_accounting(tmp_path: Path):
+    """Regression for Wave 3 RM_03 audit bug: quota-stopped case returning normally MUST write aborted_mid_case trace ONCE."""
+    def _quota_stopped_normal_return(item: dict, guard: runner.EvalCallBudgetGuard) -> dict:
+        guard.before_provider_call(2500, "roadmap.stage_1")
+        guard.before_provider_call(2500, "roadmap.stage_2")
+        guard.before_provider_call(2500, "roadmap.stage_3")
+        guard.tripped = True
+        guard.trip_reason = "max_tokens_exceeded:9000>8000@roadmap.review"
+        return {
+            "provider_attempts": 3,
+            "retry_attempts": 0,
+            "reserved_prompt_tokens": 5000,
+            "reserved_completion_tokens": 2500,
+            "reserved_total_tokens": 7500,
+            "reported_prompt_tokens": 3000,
+            "reported_completion_tokens": 1200,
+            "reported_total_tokens": 4200,
+            "usage_status": "reported",
+            "unreported_usage_calls": 0,
+            "generation_mode": "fallback",
+            "generation_error": "quota_exceeded",
+            "live_llm_calls": 3,
+            "provider_call_records": [
+                {"stage": "roadmap.stage_1", "status": "ok", "reported_total_tokens": 1400},
+                {"stage": "roadmap.stage_2", "status": "ok", "reported_total_tokens": 1400},
+                {"stage": "roadmap.stage_3", "status": "ok", "reported_total_tokens": 1400},
+            ],
+            "provider_errors": ["quota_exceeded"],
+            "raw_output": {"partial": True},
+        }
+
+    summary = runner.run_waves(
+        waves=["wave3_roadmap"],
+        output_dir=tmp_path,
+        dry_run=True,
+        max_calls=20,
+        max_tokens=50_000,
+        executor=_quota_stopped_normal_return,
+    )
+    assert summary["quota_stopped"] is True
+    assert summary["stop_reason"] == "max_tokens_exceeded:9000>8000@roadmap.review"
+    assert summary["total_completed"] == 0
+    assert summary["total_failed"] == 0
+    assert summary["total_incomplete"] == 1
+    assert summary["api_attempts"] == 3
+    assert summary["cumulative_reserved_tokens"] == 7500
+    assert summary["cumulative_reported_tokens"] == 4200
+
+    ckpt = json.loads((tmp_path / "checkpoint_dry_run.json").read_text(encoding="utf-8"))
+    assert ckpt["completed_ids"] == []
+    assert ckpt["failed_ids"] == []
+    assert ckpt["incomplete_ids"] == ["RM_02"]
+    assert ckpt["api_attempts"] == 3
+    assert ckpt["cumulative_reserved_tokens"] == 7500
+    assert ckpt["cumulative_reported_tokens"] == 4200
+
+    # Audit trace MUST contain exact 1 aborted_mid_case record matching checkpoint (zero missing, zero double count!)
+    traces = [
+        json.loads(line)
+        for line in (tmp_path / "audit_trace_dry_run.jsonl").read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    assert len(traces) == 1
+    assert traces[0]["aborted_mid_case"] is True
+    assert traces[0]["item_id"] == "RM_02"
+    assert traces[0]["provider_attempts"] == 3
+    assert traces[0]["reserved_total_tokens"] == 7500
+    assert traces[0]["reported_total_tokens"] == 4200
+    assert traces[0]["cumulative_api_attempts"] == 3
+    assert traces[0]["cumulative_reserved_tokens"] == 7500
+    assert len(traces[0]["provider_call_records"]) == 3
+
+
+def test_wave4_tutor_invalid_output_records_failed_case_and_continues_while_other_errors_fail_closed(tmp_path: Path):
+    """Expected tutor_invalid_output records failed_ids & continues; provider/unexpected errors remain fail-closed."""
+    from fastapi import HTTPException
+    from app.core.telemetry import StudyMetrics
+
+    def _mixed_wave4_exec(item: dict, guard: runner.EvalCallBudgetGuard) -> dict:
+        item_id = item["item_id"]
+        guard.before_provider_call(2500, "tutor")
+        if item_id == "TUT_02_CONTEXT_QA":
+            m = StudyMetrics(audit_enabled=True, request_id="eval_TUT_02")
+            m.provider_calls = 1
+            m.token_usage["tutor"] = {"reserved_prompt_tokens": 1500, "reserved_completion_tokens": 1000}
+            m.provider_call_records.append(
+                {
+                    "stage": "tutor",
+                    "status": "ok",
+                    "reserved_prompt_tokens": 1500,
+                    "reserved_completion_tokens": 1000,
+                    "reported_prompt_tokens": 900,
+                    "reported_completion_tokens": 400,
+                    "reported_total_tokens": 1300,
+                    "usage_reported": True,
+                }
+            )
+            guard.last_metrics = m
+            raise HTTPException(
+                status_code=503,
+                detail={"code": "tutor_invalid_output", "message": "Invalid structure"},
+            )
+        return {
+            "provider_attempts": 1,
+            "retry_attempts": 0,
+            "reserved_prompt_tokens": 1500,
+            "reserved_completion_tokens": 1000,
+            "reserved_total_tokens": 2500,
+            "reported_prompt_tokens": 800,
+            "reported_completion_tokens": 400,
+            "reported_total_tokens": 1200,
+            "usage_status": "mocked_not_live",
+            "unreported_usage_calls": 0,
+            "generation_mode": "llm",
+            "generation_error": None,
+            "live_llm_calls": 0,
+            "provider_call_records": [{"stage": "tutor", "status": "ok"}],
+            "provider_errors": [],
+            "raw_output": {"item": item_id, "ok": True},
+        }
+
+    subset = ["TUT_01_EXPLAIN_CPP", "TUT_02_CONTEXT_QA", "TUT_03_DEBUG_STATIC_OFFBYONE"]
+    summary = runner.run_waves(
+        waves=["wave4_tutor_non_judge"],
+        output_dir=tmp_path / "run1",
+        dry_run=True,
+        max_calls=10,
+        max_tokens=50_000,
+        executor=_mixed_wave4_exec,
+        only_items=subset,
+    )
+    assert summary["total_completed"] == 2
+    assert summary["total_failed"] == 1
+    assert summary["total_incomplete"] == 0
+    assert summary["api_attempts"] == 3
+    assert summary["cumulative_reserved_tokens"] == 7500
+    assert summary["cumulative_reported_tokens"] == 3700
+
+    ckpt = json.loads((tmp_path / "run1" / "checkpoint_dry_run.json").read_text(encoding="utf-8"))
+    assert ckpt["completed_ids"] == ["TUT_01_EXPLAIN_CPP", "TUT_03_DEBUG_STATIC_OFFBYONE"]
+    assert ckpt["failed_ids"] == ["TUT_02_CONTEXT_QA"]
+    assert ckpt["incomplete_ids"] == []
+
+    review = json.loads((tmp_path / "run1" / "human_review_export_dry_run.json").read_text(encoding="utf-8"))
+    by_id = {row["item_id"]: row for row in review["items"]}
+    assert by_id["TUT_02_CONTEXT_QA"]["status"] == "failed"
+    assert by_id["TUT_02_CONTEXT_QA"]["generation_error"] == "tutor_invalid_output"
+    assert by_id["TUT_02_CONTEXT_QA"]["human_verdict"] == "FAILED_VALIDATION"
+    assert by_id["TUT_02_CONTEXT_QA"]["raw_output"] is None
+    assert by_id["TUT_01_EXPLAIN_CPP"]["status"] == "completed"
+    assert by_id["TUT_03_DEBUG_STATIC_OFFBYONE"]["status"] == "completed"
+
+    # Provider unavailable (tutor_unavailable) MUST remain fail-closed!
+    def _provider_unavailable_exec(item: dict, guard: runner.EvalCallBudgetGuard) -> dict:
+        guard.before_provider_call(2500, "tutor")
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "tutor_unavailable", "message": "Provider error"},
+        )
+
+    with pytest.raises(HTTPException):
+        runner.run_waves(
+            waves=["wave4_tutor_non_judge"],
+            output_dir=tmp_path / "run2",
+            dry_run=True,
+            max_calls=10,
+            max_tokens=50_000,
+            executor=_provider_unavailable_exec,
+            only_items=subset,
+        )
+    ckpt2 = json.loads((tmp_path / "run2" / "checkpoint_dry_run.json").read_text(encoding="utf-8"))
+    assert ckpt2["completed_ids"] == []
+    assert ckpt2["failed_ids"] == []
+    assert ckpt2["incomplete_ids"] == ["TUT_01_EXPLAIN_CPP"]
+    assert ckpt2["api_attempts"] == 1
+
+
+def test_only_items_selection_validation_and_cross_candidate_checkpoint_isolation(tmp_path: Path):
+    """Verify --only-items evaluates exact TUT_03..TUT_12 subset, rejects invalid IDs, and guards resume."""
+    remaining_10 = [s["item_id"] for s in runner.WAVE4_NON_JUDGE_SCENARIOS[2:]]
+    assert len(remaining_10) == 10
+    assert remaining_10[0] == "TUT_03_DEBUG_STATIC_OFFBYONE"
+    assert remaining_10[-1] == "TUT_12_DSA_KNOWLEDGE_ABSTENTION"
+
+    # Unknown item_id MUST fail closed
+    with pytest.raises(ValueError, match="Unknown item_id"):
+        runner.run_waves(
+            waves=["wave4_tutor_non_judge"],
+            output_dir=tmp_path / "bad_id",
+            dry_run=True,
+            only_items=["TUT_99_NONEXISTENT"],
+        )
+
+    # Empty --only-items MUST fail closed
+    with pytest.raises(ValueError, match="at least one valid item_id"):
+        runner.run_waves(
+            waves=["wave4_tutor_non_judge"],
+            output_dir=tmp_path / "empty_id",
+            dry_run=True,
+            only_items=[" , "],
+        )
+
+    # Valid TUT_03..TUT_12 selection runs ONLY those 10 items and never fabricates TUT_01/TUT_02
+    summary = runner.run_waves(
+        waves=["wave4_tutor_non_judge"],
+        output_dir=tmp_path / "v4_subset",
+        dry_run=True,
+        max_calls=12,
+        max_tokens=50_000,
+        only_items=[",".join(remaining_10)],
+    )
+    assert summary["total_completed"] == 10
+    assert summary["selected_items"] == remaining_10
+    ckpt = json.loads((tmp_path / "v4_subset" / "checkpoint_dry_run.json").read_text(encoding="utf-8"))
+    assert "TUT_01_EXPLAIN_CPP" not in ckpt["completed_ids"]
+    assert "TUT_02_CONTEXT_QA" not in ckpt["completed_ids"]
+    assert set(ckpt["completed_ids"]) == set(remaining_10)
+
+    # Resuming the same directory with a DIFFERENT selected_items subset MUST raise FingerprintMismatchError
+    with pytest.raises(runner.FingerprintMismatchError):
+        runner.run_waves(
+            waves=["wave4_tutor_non_judge"],
+            output_dir=tmp_path / "v4_subset",
+            dry_run=True,
+            max_calls=12,
+            max_tokens=50_000,
+            only_items=["TUT_01_EXPLAIN_CPP"],
+        )
+
+
+
