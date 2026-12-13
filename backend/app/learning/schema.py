@@ -339,30 +339,82 @@ def learning_schema_status(engine: Engine) -> dict[str, Any]:
     }
 
 
-def _main(argv: list[str]) -> int:
+def _resolve_cli_database_url(action: str) -> str | None:
+    """Resolve DB URL with strict role separation matching backend/alembic/env.py.
+
+    - DDL actions (`upgrade`, `downgrade`, `grant`): prefer `AUTH_MIGRATION_DATABASE_URL`,
+      falling back to `AUTH_DATABASE_URL` only for single-role dev compatibility.
+    - Read-only `status`: prefer runtime `AUTH_DATABASE_URL`, falling back to migration URL.
+    """
+    import os
     from app.auth.config import AuthSettings
+
+    settings = AuthSettings()
+    mig_url = (os.environ.get("AUTH_MIGRATION_DATABASE_URL") or "").strip() or None
+    runtime_url = (
+        settings.AUTH_DATABASE_URL.get_secret_value()
+        if settings.AUTH_DATABASE_URL is not None
+        else (os.environ.get("AUTH_DATABASE_URL") or "").strip() or None
+    )
+    if action == "status":
+        return runtime_url or mig_url
+    return mig_url or runtime_url
+
+
+def _main(argv: list[str]) -> int:
+    import os
     from app.auth.database import auth_engine
 
     action = argv[1] if len(argv) > 1 else "status"
-    settings = AuthSettings()
-    if not settings.enabled:
-        print("AUTH_DATABASE_URL is not configured.", file=sys.stderr)
+    if action not in {"upgrade", "downgrade", "status", "grant"}:
+        print(f"Unknown action: {action}. Use upgrade|downgrade|status|grant.", file=sys.stderr)
+        return 2
+
+    db_url = _resolve_cli_database_url(action)
+    if not db_url:
+        print("AUTH_MIGRATION_DATABASE_URL or AUTH_DATABASE_URL is not configured.", file=sys.stderr)
         return 1
-    engine = auth_engine(settings.AUTH_DATABASE_URL.get_secret_value())
+
+    grant_role: str | None = None
+    if action == "grant":
+        if len(argv) < 3 or not argv[2].strip():
+            print("Usage: python -m app.learning.schema grant <runtime_role>", file=sys.stderr)
+            return 2
+        grant_role = argv[2].strip()
+    elif action == "upgrade":
+        if "--grant-role" in argv:
+            idx = argv.index("--grant-role")
+            if idx + 1 >= len(argv) or not argv[idx + 1].strip():
+                print("--grant-role requires a role name.", file=sys.stderr)
+                return 2
+            grant_role = argv[idx + 1].strip()
+        else:
+            grant_role = (os.environ.get("LEARNING_RUNTIME_ROLE") or "").strip() or None
+
+    engine = auth_engine(db_url)
     try:
         if action == "upgrade":
             upgrade_learning_schema(engine)
-            print(json.dumps(learning_schema_status(engine), indent=2))
+            if grant_role:
+                grant_learning_runtime_role(engine, grant_role)
+            status = learning_schema_status(engine)
+            print(json.dumps(status, indent=2))
+            if not status.get("ready"):
+                print("Learning schema upgrade completed but schema is not ready.", file=sys.stderr)
+                return 1
+            return 0
+        if action == "grant":
+            assert grant_role is not None
+            grant_learning_runtime_role(engine, grant_role)
+            print(json.dumps({"granted_role": grant_role, "status": "ok"}, indent=2))
             return 0
         if action == "downgrade":
             downgrade_learning_schema(engine)
             print(json.dumps(learning_schema_status(engine), indent=2))
             return 0
-        if action == "status":
-            print(json.dumps(learning_schema_status(engine), indent=2))
-            return 0
-        print(f"Unknown action: {action}. Use upgrade|downgrade|status.", file=sys.stderr)
-        return 2
+        status = learning_schema_status(engine)
+        print(json.dumps(status, indent=2))
+        return 0 if status.get("ready") else 1
     finally:
         engine.dispose()
 
