@@ -84,20 +84,63 @@ def _load_items(path: Path) -> list[dict[str, Any]]:
     return list(data.get("items", data) if isinstance(data, dict) else data)
 
 
-def score_wave1_chat(items: list[dict[str, Any]]) -> dict[str, Any]:
+EXPECTED_WAVE_IDS: dict[str, set[str]] = {
+    "wave1_chat_ho20": {f"HO4-{i:02d}" for i in range(1, 21)},
+    "wave2_quiz": {f"QZ_{i:02d}" for i in range(1, 9)} | {"PROBE_QZ_08", "PROBE_QZ_03_RAW_VALIDATION"},
+    "wave3_roadmap": {"RM_02", "RM_03"},
+    "wave4_tutor_non_judge": {
+        "TUT_01_EXPLAIN_CPP",
+        "TUT_02_CONTEXT_QA",
+        "TUT_03_DEBUG_STATIC_OFFBYONE",
+        "TUT_04_CODE_REVIEW",
+        "TUT_05_HINT_L1",
+        "TUT_06_HINT_L2",
+        "TUT_07_HINT_L3",
+        "TUT_08_ALGO_EXPLANATION",
+        "TUT_09_COMPLEXITY_ANALYSIS",
+        "TUT_10_OPTIMIZATION",
+        "TUT_11_DSA_KNOWLEDGE_SUPPORTED",
+        "TUT_12_DSA_KNOWLEDGE_ABSTENTION",
+    },
+}
+
+
+def _check_scenario_completeness(items: list[dict[str, Any]], expected_ids: set[str] | None) -> dict[str, Any]:
+    seen_list = [str(it.get("item_id")) for it in items]
+    seen_set = set(seen_list)
+    duplicates = sorted({iid for iid in seen_list if seen_list.count(iid) > 1})
+    missing = sorted(expected_ids - seen_set) if expected_ids else []
+    unexpected = sorted(seen_set - expected_ids) if expected_ids else []
+    ok = bool(items) and not duplicates and not missing
+    return {
+        "status": "PASS" if ok else "FAIL",
+        "observed_count": len(items),
+        "unique_count": len(seen_set),
+        "duplicate_ids": duplicates,
+        "missing_ids": missing,
+        "unexpected_ids": unexpected,
+    }
+
+
+def score_wave1_chat(items: list[dict[str, Any]], *, check_expected_ids: bool = True) -> dict[str, Any]:
+    completeness = _check_scenario_completeness(
+        items, EXPECTED_WAVE_IDS["wave1_chat_ho20"] if check_expected_ids else None
+    )
     if not items:
         return {
             "total_scenarios": 0,
             "generation_modes": {},
             "abstained_ids": [],
             "machine_verifiable": {
-                "G4-09_citation_label_referential_integrity": {"status": "FAIL", "reason": "empty_records", "passed": 0, "total": 0, "failed_ids": []},
+                "scenario_completeness": completeness,
+                "citation_referential_and_presence_check": {"status": "FAIL", "reason": "empty_records", "passed": 0, "total": 0, "failed_ids": [], "empty_inline_citation_ids": []},
             },
             "subjective_human_required": {},
         }
     mode_counts: dict[str, int] = {}
     citation_integrity_pass = 0
     citation_integrity_fail: list[str] = []
+    empty_inline_citation_ids: list[str] = []
     abstained_ids: list[str] = []
     answered_ids: list[str] = []
 
@@ -126,7 +169,11 @@ def score_wave1_chat(items: list[dict[str, Any]]) -> dict[str, Any]:
                 citation_integrity_fail.append(iid)
         else:
             answered_ids.append(iid)
-            if bool(answer.strip()) and citations_well_formed and labels_valid and len(valid_labels) > 0:
+            # D1 hardening: non-abstained answers MUST contain at least one inline [k] citation label
+            if not used_labels:
+                empty_inline_citation_ids.append(iid)
+                citation_integrity_fail.append(iid)
+            elif bool(answer.strip()) and citations_well_formed and labels_valid and len(valid_labels) > 0:
                 citation_integrity_pass += 1
             else:
                 citation_integrity_fail.append(iid)
@@ -139,12 +186,15 @@ def score_wave1_chat(items: list[dict[str, Any]]) -> dict[str, Any]:
         "generation_modes": mode_counts,
         "abstained_ids": abstained_ids,
         "machine_verifiable": {
-            "G4-09_citation_label_referential_integrity": {
-                "status": "PASS" if not citation_integrity_fail else "FAIL",
+            "scenario_completeness": completeness,
+            "citation_referential_and_presence_check": {
+                "status": "PASS" if (not citation_integrity_fail and completeness["status"] == "PASS") else "FAIL",
                 "passed": citation_integrity_pass,
                 "total": len(items),
                 "answered_denominator": len(answered_ids),
                 "failed_ids": citation_integrity_fail,
+                "empty_inline_citation_ids": empty_inline_citation_ids,
+                "note": "Checks non-empty inline [k] presence + label-to-evidence referential integrity (subset of full 6-layer State 4 citation validator).",
             },
             "G4-08_abstention_ceiling_observation": {
                 "status": "PASS" if abstention_rate_pct <= 10.0 else "FAIL",
@@ -636,7 +686,8 @@ def main(argv: list[str] | None = None) -> int:
         "adjudication_output": str(args.adjudication_output),
         "total_preserved_scenarios": report["total_preserved_scenarios"],
         "preserved_packages_status": report["preserved_review_packages"]["overall_status"],
-        "G4_09_citation_integrity": report["waves"]["wave1_chat_ho20"]["machine_verifiable"]["G4-09_citation_label_referential_integrity"]["status"],
+        "G4_09_citation_check": report["waves"]["wave1_chat_ho20"]["machine_verifiable"]["citation_referential_and_presence_check"]["status"],
+        "wave1_completeness": report["waves"]["wave1_chat_ho20"]["machine_verifiable"]["scenario_completeness"]["status"],
         "G4_12_complete_sets": report["waves"]["wave2_quiz"]["machine_verifiable"]["G4-12_complete_5_of_5_sets"],
         "G4_13_joint_semantic_pass": report["waves"]["wave2_quiz"]["machine_verifiable"]["G4-13_joint_semantic_pass_slots"],
         "wave2_structural_only": report["waves"]["wave2_quiz"]["machine_verifiable"]["structural_validity_not_semantic_pass"]["valid"],

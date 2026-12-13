@@ -4,7 +4,17 @@ Reconciles the State 6.5 local launcher topology:
   - Guest Judge0 API inside Ubuntu VM: 127.0.0.1:2358 (private loopback only)
   - Host SSH tunnel from `start-local.ps1`: 127.0.0.1:12358 (default)
   - Native Windows worker (`start-local.ps1`): connects to host loopback 127.0.0.1:12358
-  - Docker Compose core stack: `auth-migrate` runs Alembic `6a04` + Learning `6c02`
+
+Strictly separates preflight stages so a reachable TCP socket or registered VM NEVER
+misleadingly implies full sandbox qualification:
+  1. configuration_present
+  2. vm_registered
+  3. vm_running
+  4. tunnel_reachable
+  5. authenticated_judge0_health
+  6. worker_readiness
+  7. sandbox_isolation_qualified
+  8. actual_execution_verified
 
 Never prints DSNs, passwords, or provider tokens. Classifies every check as:
   PASS | FAIL | BLOCKED | NOT_RUN
@@ -41,6 +51,14 @@ def _tcp_probe(host: str, port: int, timeout: float = 1.5) -> bool:
             return True
     except OSError:
         return False
+
+
+def _find_vboxmanage() -> str | None:
+    vbox = shutil.which("VBoxManage")
+    if vbox:
+        return vbox
+    default_win = Path(r"C:\Program Files\Oracle\VirtualBox\VBoxManage.exe")
+    return str(default_win) if default_win.exists() else None
 
 
 def _check_docker_engine() -> dict:
@@ -90,80 +108,96 @@ def _check_compose_execution_profile() -> dict:
         return {"status": "BLOCKED", "detail": f"compose check unavailable: {type(exc).__name__}"}
 
 
-def _check_virtualbox_vm() -> dict:
-    vbox = shutil.which("VBoxManage")
-    if not vbox:
-        default_win = Path(r"C:\Program Files\Oracle\VirtualBox\VBoxManage.exe")
-        if default_win.exists():
-            vbox = str(default_win)
-    if not vbox:
-        return {
-            "status": "BLOCKED",
-            "detail": "VirtualBox (VBoxManage) is not installed on this host; Ubuntu Judge0 VM unavailable locally",
-            "vm_found": False,
-        }
-    try:
-        proc = subprocess.run([vbox, "list", "vms"], capture_output=True, text=True, timeout=10)
-        vms = proc.stdout.strip()
-        vm_found = DEFAULT_VM_NAME in vms
-        return {
-            "status": "PASS" if vm_found else "BLOCKED",
-            "detail": f"VirtualBox available; VM '{DEFAULT_VM_NAME}' found={vm_found}",
-            "vm_found": vm_found,
-        }
-    except Exception as exc:
-        return {"status": "BLOCKED", "detail": f"VBoxManage check failed: {type(exc).__name__}", "vm_found": False}
-
-
-def _check_judge0_config_and_tunnel() -> dict:
+def _check_judge0_stages() -> dict[str, dict]:
     missing = [name for name in REQUIRED_WORKER_ENV_VARS if not os.environ.get(name, "").strip()]
     raw_url = os.environ.get("PRACTICE_JUDGE0_URL", "").strip()
     native_12358 = _tcp_probe("127.0.0.1", DEFAULT_NATIVE_TUNNEL_PORT)
     guest_2358 = _tcp_probe("127.0.0.1", DEFAULT_GUEST_JUDGE0_PORT)
 
+    # 1. Configuration present
     if missing:
-        return {
+        cfg_stage = {
+            "status": "BLOCKED",
+            "detail": f"Missing required worker/Judge0 env vars: {', '.join(missing)}",
+            "missing_env_vars": missing,
+        }
+    else:
+        parsed = urlparse(raw_url)
+        if parsed.scheme != "http" or parsed.hostname not in ("127.0.0.1", "::1") or not parsed.port:
+            cfg_stage = {
+                "status": "FAIL",
+                "detail": "PRACTICE_JUDGE0_URL must be an http loopback SSH forward (127.0.0.1 or ::1) with explicit port",
+            }
+        else:
+            cfg_stage = {"status": "PASS", "detail": f"All required env vars present (loopback port {parsed.port})"}
+
+    # 2 & 3. VM registered & VM running
+    vbox = _find_vboxmanage()
+    if not vbox:
+        vm_reg = {"status": "BLOCKED", "detail": "VirtualBox (VBoxManage) is not installed on this host"}
+        vm_run = {"status": "BLOCKED", "detail": "VirtualBox not installed"}
+    else:
+        try:
+            all_vms = subprocess.run([vbox, "list", "vms"], capture_output=True, text=True, timeout=10).stdout
+            run_vms = subprocess.run([vbox, "list", "runningvms"], capture_output=True, text=True, timeout=10).stdout
+            reg = DEFAULT_VM_NAME in all_vms
+            running = DEFAULT_VM_NAME in run_vms
+            vm_reg = {"status": "PASS" if reg else "BLOCKED", "detail": f"VM '{DEFAULT_VM_NAME}' registered={reg}"}
+            vm_run = {"status": "PASS" if running else "BLOCKED", "detail": f"VM '{DEFAULT_VM_NAME}' running={running}"}
+        except Exception as exc:
+            vm_reg = {"status": "BLOCKED", "detail": f"VBoxManage error: {type(exc).__name__}"}
+            vm_run = {"status": "BLOCKED", "detail": "VM state unknown"}
+
+    # 4. Tunnel reachable
+    if cfg_stage["status"] == "PASS":
+        parsed = urlparse(raw_url)
+        t_open = _tcp_probe(parsed.hostname or "127.0.0.1", int(parsed.port or DEFAULT_NATIVE_TUNNEL_PORT))
+        tunnel = {
+            "status": "PASS" if t_open else "BLOCKED",
+            "detail": f"Configured loopback tunnel {parsed.hostname}:{parsed.port} reachable={t_open}",
+        }
+    else:
+        tunnel = {
             "status": "BLOCKED",
             "detail": (
-                f"Missing required worker/Judge0 env vars: {', '.join(missing)}; "
-                f"native tunnel 127.0.0.1:{DEFAULT_NATIVE_TUNNEL_PORT} reachable={native_12358}, "
+                f"Native tunnel 127.0.0.1:{DEFAULT_NATIVE_TUNNEL_PORT} reachable={native_12358}, "
                 f"alt loopback 127.0.0.1:{DEFAULT_GUEST_JUDGE0_PORT} reachable={guest_2358}"
             ),
-            "missing_env_vars": missing,
-            "native_tunnel_12358_reachable": native_12358,
-            "alt_loopback_2358_reachable": guest_2358,
         }
 
-    parsed = urlparse(raw_url)
-    if parsed.scheme != "http" or parsed.hostname not in ("127.0.0.1", "::1") or not parsed.port:
-        return {
-            "status": "FAIL",
-            "detail": "PRACTICE_JUDGE0_URL must be an http loopback SSH forward (127.0.0.1 or ::1) with explicit port",
-        }
-    tunnel_open = _tcp_probe(parsed.hostname, parsed.port)
-    if not tunnel_open:
-        return {
-            "status": "BLOCKED",
-            "detail": f"Loopback SSH tunnel {parsed.hostname}:{parsed.port} is not accepting TCP connections",
-        }
+    # 5-8. Authenticated health, worker readiness, sandbox isolation & actual execution
+    # Preflight NEVER fabricates these as PASS; they require live authenticated probes & qualification runs.
+    auth_health = {"status": "NOT_RUN", "detail": "Requires reachable tunnel + authenticated Judge0 /system_info probe"}
+    worker_ready = {"status": "NOT_RUN", "detail": "Requires live execution worker heartbeat in PostgreSQL"}
+    sandbox_qual = {"status": "NOT_RUN", "detail": "Requires live Judge0 sandbox isolation qualification suite"}
+    actual_exec = {"status": "NOT_RUN", "detail": "Requires live Python 3 & C++17 execution tests (6 test_live_* + workspace-execution.real.spec.ts)"}
+
     return {
-        "status": "PASS",
-        "detail": f"All required worker/Judge0 env vars present and loopback tunnel {parsed.hostname}:{parsed.port} reachable",
+        "configuration_present": cfg_stage,
+        "vm_registered": vm_reg,
+        "vm_running": vm_run,
+        "tunnel_reachable": tunnel,
+        "authenticated_judge0_health": auth_health,
+        "worker_readiness": worker_ready,
+        "sandbox_isolation_qualified": sandbox_qual,
+        "actual_execution_verified": actual_exec,
     }
 
 
 def run_preflight() -> dict:
+    judge_stages = _check_judge0_stages()
     checks = {
         "docker_engine": _check_docker_engine(),
         "compose_execution_profile": _check_compose_execution_profile(),
-        "virtualbox_judge0_vm": _check_virtualbox_vm(),
-        "judge0_tunnel_and_secrets": _check_judge0_config_and_tunnel(),
+        **judge_stages,
     }
     statuses = [c["status"] for c in checks.values()]
     if "FAIL" in statuses:
         overall = "FAIL"
     elif "BLOCKED" in statuses:
         overall = "BLOCKED"
+    elif "NOT_RUN" in statuses:
+        overall = "PARTIAL"
     else:
         overall = "PASS"
     return {
@@ -174,10 +208,12 @@ def run_preflight() -> dict:
             "host_ssh_tunnel_port": DEFAULT_NATIVE_TUNNEL_PORT,
             "launcher": "start-local.ps1",
         },
-        "live_judge0_ready": (
-            checks["judge0_tunnel_and_secrets"]["status"] == "PASS"
-            and checks["virtualbox_judge0_vm"]["status"] == "PASS"
+        "preflight_transport_ready": (
+            judge_stages["configuration_present"]["status"] == "PASS"
+            and judge_stages["vm_running"]["status"] == "PASS"
+            and judge_stages["tunnel_reachable"]["status"] == "PASS"
         ),
+        "live_judge0_qualified": False,
     }
 
 
@@ -187,7 +223,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     report = run_preflight()
     print(json.dumps(report, indent=2))
-    return 0 if report["overall_status"] == "PASS" else 2 if report["overall_status"] == "BLOCKED" else 1
+    return 0 if report["overall_status"] == "PASS" else 2 if report["overall_status"] in {"BLOCKED", "PARTIAL"} else 1
 
 
 if __name__ == "__main__":

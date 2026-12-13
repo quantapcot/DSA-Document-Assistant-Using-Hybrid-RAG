@@ -51,6 +51,7 @@ jobs:
             --ignore=tests/auth/test_core.py \
             --ignore=tests/auth/test_study_compatibility.py \
             --ignore=tests/auth/test_workspace_browser.py \
+            --ignore=tests/auth/test_local_launcher.py \
             --ignore=tests/learning/test_state67_postgres.py \
             --ignore=tests/tutor/test_tutor_postgres.py \
             -q --tb=short

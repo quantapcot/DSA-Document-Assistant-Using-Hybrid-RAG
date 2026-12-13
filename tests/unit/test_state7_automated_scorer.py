@@ -11,7 +11,7 @@ scorer = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(scorer)
 
 
-def test_wave1_scorer_catches_dangling_citation_and_keeps_abstained_in_denominator():
+def test_wave1_scorer_catches_dangling_citation_empty_inline_and_missing_duplicates():
     items = [
         {
             "item_id": "HO4-01",
@@ -25,14 +25,34 @@ def test_wave1_scorer_catches_dangling_citation_and_keeps_abstained_in_denominat
                 "citations": [{"label": 1, "filename": "a.pdf", "snippet": "valid snippet"}],
             },
         },
+        {
+            "item_id": "HO4-03",
+            "raw_output": {
+                "generation_mode": "llm",
+                "answer": "Câu trả lời hoàn toàn không có nhãn trích dẫn inline nào.",
+                "citations": [{"label": 1, "filename": "a.pdf", "snippet": "valid snippet"}],
+            },
+        },
+        {
+            "item_id": "HO4-03",  # duplicate ID
+            "raw_output": {
+                "generation_mode": "llm",
+                "answer": "Bản trùng lặp [1].",
+                "citations": [{"label": 1, "filename": "a.pdf", "snippet": "valid snippet"}],
+            },
+        },
     ]
-    res = scorer.score_wave1_chat(items)
-    mv = res["machine_verifiable"]["G4-09_citation_label_referential_integrity"]
+    res = scorer.score_wave1_chat(items, check_expected_ids=True)
+    comp = res["machine_verifiable"]["scenario_completeness"]
+    assert comp["status"] == "FAIL"
+    assert "HO4-03" in comp["duplicate_ids"]
+    assert "HO4-04" in comp["missing_ids"]
+    mv = res["machine_verifiable"]["citation_referential_and_presence_check"]
     assert mv["status"] == "FAIL"
-    assert mv["failed_ids"] == ["HO4-02"]
+    assert "HO4-02" in mv["failed_ids"]
+    assert "HO4-03" in mv["empty_inline_citation_ids"]
     assert res["subjective_human_required"]["G4-07_chat_correctness"]["status"] == "HUMAN_ADJUDICATION_PENDING"
     assert res["subjective_human_required"]["G4-07_chat_correctness"]["abstained_items_in_denominator"] == ["HO4-01"]
-    assert res["subjective_human_required"]["G4-07_chat_correctness"]["items_requiring_human_review"] == ["HO4-02"]
 
 
 def test_wave2_scorer_enforces_state4_g4_12_complete_sets_and_g4_13_semantic_separation():
@@ -71,7 +91,7 @@ def test_wave2_scorer_enforces_state4_g4_12_complete_sets_and_g4_13_semantic_sep
 
 
 def test_empty_records_fail_closed_and_missing_review_dir_is_portable():
-    assert scorer.score_wave1_chat([])["machine_verifiable"]["G4-09_citation_label_referential_integrity"]["status"] == "FAIL"
+    assert scorer.score_wave1_chat([])["machine_verifiable"]["citation_referential_and_presence_check"]["status"] == "FAIL"
     assert scorer.score_wave2_quiz([])["machine_verifiable"]["G4-12_complete_5_of_5_sets"]["status"] == "FAIL"
     assert scorer.score_wave3_roadmap([])["machine_verifiable"]["dag_acyclicity"]["status"] == "FAIL"
     assert scorer.score_wave4_tutor_non_judge([])["machine_verifiable"]["schema_and_completion"]["status"] == "FAIL"

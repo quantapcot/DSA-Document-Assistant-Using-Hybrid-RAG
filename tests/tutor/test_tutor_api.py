@@ -369,3 +369,44 @@ def test_truncated_json_performs_single_bounded_concise_retry_and_fails_closed(s
     assert resp_fail.status_code == 503
     assert resp_fail.json()["detail"]["code"] == "tutor_invalid_output"
     assert len(seq_fail.calls) == 2
+
+    # Case 3 (D4): Retry must NOT bypass tight request deadline (< 8s remaining -> 1 call, fail-closed 503)
+    seq_deadline = SequentialProvider([LLMError("truncated_json"), valid_llm_json()])
+    from app.tutor.service import TutorService
+    from app.tutor.schemas import TutorAssistRequest
+    from .conftest import FakeCatalogService
+    svc_dl = TutorService(
+        catalog=FakeCatalogService(sample_problem),
+        rate_limiter=InMemoryTutorRateLimiter(requests_per_minute=20, requests_per_day=100),
+        llm_provider=seq_deadline,
+        request_timeout_seconds=4.0,
+    )
+    from starlette.exceptions import HTTPException
+    with pytest.raises(HTTPException) as exc_dl:
+        svc_dl.assist(
+            user_id=uuid4(),
+            request=TutorAssistRequest(**_base_payload(sample_problem, mode="progressive_hints", hint_level=1, source_code="")),
+        )
+    assert exc_dl.value.status_code == 503
+    assert len(seq_deadline.calls) == 1
+
+    # Case 4 (D4): Retry returning anti-spoiler violation or false-Accepted still fails closed 503
+    spoiler_retry = json.dumps(
+        {
+            "summary": "Gợi ý bước 1.",
+            "sections": [{"title": "Hint", "content_md": "```python\ndef solve(): return 1\n```", "source_basis": "ai_inferred"}],
+            "diagnostics": [],
+            "complexity": None,
+            "next_steps": ["Thử lại."],
+        },
+        ensure_ascii=False,
+    )
+    seq_sp = SequentialProvider([LLMError("truncated_json"), spoiler_retry])
+    app_sp, _ = build_test_app(sample_problem=sample_problem, llm_provider=seq_sp)
+    resp_sp = TestClient(app_sp).post(
+        "/api/practice/tutor/assist",
+        json=_base_payload(sample_problem, mode="progressive_hints", hint_level=1, source_code=""),
+    )
+    assert resp_sp.status_code == 503
+    assert resp_sp.json()["detail"]["code"] == "tutor_invalid_output"
+    assert len(seq_sp.calls) == 2
