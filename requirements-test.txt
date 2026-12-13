@@ -1,0 +1,7 @@
+# Reproducible offline test & evaluation test dependencies (CI + local verification).
+# Production backend Docker image uses backend/requirements.txt only (no eval bloat).
+-r backend/requirements.txt
+-r evaluation/requirements.txt
+pandas>=2.0,<3
+pytest>=8.0,<10
+pytest-asyncio>=0.23,<2

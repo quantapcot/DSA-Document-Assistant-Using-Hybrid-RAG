@@ -14,6 +14,7 @@ jobs:
       GROQ_API_KEY: ""
       PRACTICE_EXECUTION_ENABLED: "false"
       TUTOR_RAG_ENABLED: "false"
+      AUTH_TEST_POSTGRES_URL: ""
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -23,27 +24,33 @@ jobs:
         with:
           python-version: "3.11"
           cache: "pip"
-          cache-dependency-path: backend/requirements.txt
+          cache-dependency-path: |
+            requirements-test.txt
+            backend/requirements.txt
+            evaluation/requirements.txt
 
-      - name: Install backend dependencies
+      - name: Install reproducible test dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r backend/requirements.txt pytest pytest-asyncio
+          pip install -r requirements-test.txt
+          pip check
 
       - name: Run offline backend regression suite (zero live LLM / PG / Judge0)
         run: |
-          pytest tests/ \
+          python -m pytest tests/ \
             --ignore=tests/auth/test_practice_migrations.py \
             --ignore=tests/auth/test_execution_queue.py \
             --ignore=tests/auth/test_execution_worker.py \
             --ignore=tests/auth/test_judging_engine.py \
             --ignore=tests/auth/test_execution_api.py \
             --ignore=tests/auth/test_migrations.py \
-            --ignore=tests/auth/test_auth_api.py \
-            --ignore=tests/auth/test_auth_service.py \
             --ignore=tests/auth/test_outbox.py \
             --ignore=tests/auth/test_practice_seed.py \
-            --ignore=tests/auth/test_practice_api.py \
+            --ignore=tests/auth/test_practice_catalog.py \
+            --ignore=tests/auth/test_api.py \
+            --ignore=tests/auth/test_core.py \
+            --ignore=tests/auth/test_study_compatibility.py \
+            --ignore=tests/auth/test_workspace_browser.py \
             --ignore=tests/learning/test_state67_postgres.py \
             --ignore=tests/tutor/test_tutor_postgres.py \
             -q --tb=short
