@@ -58,6 +58,19 @@ services:
       auth-migrate:
         condition: service_completed_successfully
 
+  execution-worker:
+    <<: *backend-image
+    profiles: [execution]
+    command: ["python", "-m", "app.practice.execution_worker"]
+    env_file: *backend-env-files
+    environment:
+      ENV: ${DSA_BACKEND_ENV:-docker-local}
+    restart: unless-stopped
+    stop_grace_period: 45s
+    depends_on:
+      auth-migrate:
+        condition: service_completed_successfully
+
   mailpit:
     image: axllent/mailpit:v1.34.1
     restart: unless-stopped

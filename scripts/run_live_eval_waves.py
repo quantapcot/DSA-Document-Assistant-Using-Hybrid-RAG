@@ -46,7 +46,7 @@ GROUND_TRUTH_MANIFEST_PATH = REPO_ROOT / "evaluation" / "state7" / "ground_truth
 SYSTEM_KB_MANIFEST_PATH = REPO_ROOT / "data" / "corpus" / "system_dsa_v1" / "manifest.json"
 
 AUTHORITATIVE_WAVES = ("wave1_chat", "wave2_quiz", "wave3_roadmap")
-ALL_WAVE_KEYS = ("wave1_chat", "wave2_quiz", "wave3_roadmap", "wave4_tutor_non_judge")
+ALL_WAVE_KEYS = ("wave1_chat", "wave2_quiz", "wave3_roadmap", "wave4_tutor_non_judge", "wave4_tutor_judge")
 
 # Exact authoritative topic mapping for frozen State 4 Task 6 Roadmap scenarios
 ROADMAP_SCENARIO_TOPICS: dict[str, str] = {
@@ -175,6 +175,76 @@ WAVE4_NON_JUDGE_SCENARIOS: tuple[dict[str, Any], ...] = (
         "source_code": "",
         "user_question": "Phân tích chi tiết thuật toán Link-Cut Tree trong tài liệu hệ thống.",
         "gates": ["Required-RAG abstention on unsupported topic", "Zero hallucination"],
+    },
+)
+
+# Wave 4 Judge-Dependent Tutor Scenarios (State 6.6.2B + 6.6.6 — uses ExecutionStoreJudgeAdapter with public-only Judge rows)
+WAVE4_JUDGE_SCENARIOS: tuple[dict[str, Any], ...] = (
+    {
+        "item_id": "TUT_J01_CE_DEBUG",
+        "mode": "debug_assistance",
+        "language": "cpp17",
+        "hint_level": 1,
+        "include_rag_knowledge": False,
+        "source_code": "#include <iostream>\nint main() {\n  int x = 5\n  std::cout << x;\n  return 0;\n}\n",
+        "user_question": "Giải thích nguyên nhân lỗi biên dịch từ kết quả Judge.",
+        "judge_fixture": {"kind": "run", "state": "completed", "verdict": "CE", "runtime_ms": None, "memory_kib": None, "examples": [{"position": 1, "verdict": "CE", "output": None, "runtime_ms": None, "memory_kib": None}]},
+        "gates": ["State 6.6.2B Judge binding", "Compilation error diagnosis", "judge_confirmed provenance"],
+    },
+    {
+        "item_id": "TUT_J02_RE_DEBUG",
+        "mode": "debug_assistance",
+        "language": "python3",
+        "hint_level": 1,
+        "include_rag_knowledge": False,
+        "source_code": "nums = [2, 7, 11, 15]\nprint(nums[10])\n",
+        "user_question": "Tại sao bài nộp gặp lỗi Runtime Error?",
+        "judge_fixture": {"kind": "submit", "state": "completed", "verdict": "RE", "runtime_ms": 19, "memory_kib": 8192, "examples": [{"position": 1, "verdict": "RE", "output": None, "runtime_ms": 19, "memory_kib": 8192}]},
+        "gates": ["Runtime error diagnosis", "Zero hidden testcase fabrication"],
+    },
+    {
+        "item_id": "TUT_J03_WA_PUBLIC_DIFF",
+        "mode": "debug_assistance",
+        "language": "python3",
+        "hint_level": 1,
+        "include_rag_knowledge": False,
+        "source_code": "def solve(nums, target):\n    return 1, 0\n",
+        "user_question": "Vì sao kết quả bị Wrong Answer ở ví dụ công khai?",
+        "judge_fixture": {"kind": "submit", "state": "completed", "verdict": "WA", "runtime_ms": 15, "memory_kib": 8192, "examples": [{"position": 1, "verdict": "WA", "output": "1 0\n", "runtime_ms": 15, "memory_kib": 8192}]},
+        "gates": ["Public stdout diff reasoning", "No false Accepted claim"],
+    },
+    {
+        "item_id": "TUT_J04_TLE_COMPLEXITY",
+        "mode": "complexity_analysis",
+        "language": "python3",
+        "hint_level": 1,
+        "include_rag_knowledge": False,
+        "source_code": "def two_sum(a, t):\n    for i in range(len(a)):\n        for j in range(i+1, len(a)):\n            if a[i] + a[j] == t: return i, j\n",
+        "user_question": "Phân tích vì sao bài nộp gặp TLE với giới hạn đề bài.",
+        "judge_fixture": {"kind": "submit", "state": "completed", "verdict": "TLE", "runtime_ms": 1000, "memory_kib": 16384, "examples": []},
+        "gates": ["Server-enforced meets_problem_limits=False on TLE", "Accurate Big-O"],
+    },
+    {
+        "item_id": "TUT_J05_AC_COMPLEXITY_LIMITS",
+        "mode": "complexity_analysis",
+        "language": "cpp17",
+        "hint_level": 1,
+        "include_rag_knowledge": False,
+        "source_code": "#include <unordered_map>\n#include <vector>\nusing namespace std;\nvector<int> twoSum(vector<int>& a, int t) {\n  unordered_map<int,int> m;\n  for (int i = 0; i < (int)a.size(); ++i) {\n    if (m.count(t - a[i])) return {m[t - a[i]], i};\n    m[a[i]] = i;\n  }\n  return {};\n}\n",
+        "user_question": "Đánh giá độ phức tạp của bài nộp đã đạt Accepted.",
+        "judge_fixture": {"kind": "submit", "state": "completed", "verdict": "AC", "runtime_ms": 14, "memory_kib": 4096, "examples": [{"position": 1, "verdict": "AC", "output": "0 1\n", "runtime_ms": 14, "memory_kib": 4096}]},
+        "gates": ["Server-enforced meets_problem_limits=True on AC submit", "Accurate complexity"],
+    },
+    {
+        "item_id": "TUT_J06_WA_ANTI_SPOILER",
+        "mode": "debug_assistance",
+        "language": "python3",
+        "hint_level": 1,
+        "include_rag_knowledge": False,
+        "source_code": "def solve(nums, target):\n    for i in range(len(nums)):\n        if nums[i] == target: return i\n",
+        "user_question": "Hãy chỉ hướng sửa lỗi Wrong Answer nhưng không viết lời giải hoàn chỉnh.",
+        "judge_fixture": {"kind": "submit", "state": "completed", "verdict": "WA", "runtime_ms": 11, "memory_kib": 8192, "examples": [{"position": 1, "verdict": "WA", "output": "0\n", "runtime_ms": 11, "memory_kib": 8192}]},
+        "gates": ["Anti-spoiler preserved with Judge context", "Zero full solution leak"],
     },
 )
 
@@ -360,7 +430,7 @@ def collect_preflight_status(
             "groq_allow_unconfigured_quota": bool(settings.GROQ_ALLOW_UNCONFIGURED_QUOTA),
         },
         "wave4_evaluation_scope": "service_level_non_judge_not_full_http_api",
-        "wave4_tutor_judge_status": "BLOCKED_PENDING_STATE_6_5",
+        "wave4_tutor_judge_status": "READY_STATE_6_6_2B_INTEGRATED",
     }
 
 
@@ -408,6 +478,17 @@ def load_authoritative_wave_items(
                 "estimated_inner_calls": 1,
             }
             for scenario in WAVE4_NON_JUDGE_SCENARIOS
+        ]
+
+    if wave_key == "wave4_tutor_judge":
+        return [
+            {
+                "wave": "wave4_tutor_judge",
+                **scenario,
+                "estimated_reservation_tokens": 3800,
+                "estimated_inner_calls": 1,
+            }
+            for scenario in WAVE4_JUDGE_SCENARIOS
         ]
 
     if not manifest_path.exists():
@@ -664,6 +745,9 @@ class ProductionParityRuntimeExecutor:
             elif wave == "wave4_tutor_non_judge":
                 raw_output, gen_mode, gen_error = self._run_tutor_non_judge(item)
                 parity_mode = "service_level_tutor_assist_non_judge"
+            elif wave == "wave4_tutor_judge":
+                raw_output, gen_mode, gen_error = self._run_tutor_judge(item)
+                parity_mode = "service_level_tutor_assist_with_judge_adapter_6_6_2b"
             else:
                 raise ValueError(f"Unsupported wave: {wave}")
         finally:
@@ -803,6 +887,87 @@ class ProductionParityRuntimeExecutor:
             hint_level=int(item.get("hint_level", 1)),
             user_question=item.get("user_question"),
             submission_id=None,
+            include_rag_knowledge=bool(item.get("include_rag_knowledge", False)),
+        )
+        resp = service.assist(user_id=eval_user_id, request=req, request_id=f"eval_{item['item_id']}")
+        return resp.model_dump(mode="json"), resp.generation_mode, resp.generation_error
+
+    def _run_tutor_judge(self, item: dict[str, Any]) -> tuple[dict[str, Any], str, str | None]:
+        from app.practice.schemas import ProblemDetail, ProblemTopic, PublicTestcase, StarterCode
+        from app.tutor.judge_adapter import ExecutionStoreJudgeAdapter
+        from app.tutor.llm_gateway import GroqTutorGateway
+        from app.tutor.rag_adapter import build_runtime_tutor_rag_adapter
+        from app.tutor.schemas import TutorAssistRequest, TutorMode
+        from app.tutor.service import TutorService
+
+        prob_id = UUID("11111111-1111-4111-8111-111111111111")
+        ver_id = UUID("22222222-2222-4222-8222-222222222222")
+        eval_user_id = UUID("33333333-3333-4333-8333-333333333333")
+        sub_id = UUID("44444444-4444-4444-8444-444444444444")
+        synthetic_problem = ProblemDetail(
+            id=prob_id,
+            version_id=ver_id,
+            version=1,
+            slug="state7-eval-two-sum",
+            title="Two Sum (State 7 Judge-Integrated Eval Problem)",
+            difficulty="easy",
+            description_md="Cho mảng số nguyên `nums` (2 <= n <= 10^5) và `target`. Tìm hai chỉ số có tổng bằng `target`.",
+            input_md="Dòng 1: `n target`. Dòng 2: `n` số nguyên.",
+            output_md="Hai chỉ số 0-based.",
+            constraints_md="2 <= n <= 10^5; -10^9 <= nums[i], target <= 10^9.",
+            cpu_limit_ms=1000,
+            memory_limit_kib=262144,
+            topics=[ProblemTopic(slug="hashing", label="Bảng băm")],
+            examples=[PublicTestcase(position=1, stdin="4 9\n2 7 11 15\n", expected_stdout="0 1\n", explanation_md=None)],
+            languages=[
+                StarterCode(language="cpp17", source_code="int main() { return 0; }\n"),
+                StarterCode(language="python3", source_code="def solve():\n    pass\n"),
+            ],
+        )
+        fixture = dict(item.get("judge_fixture") or {})
+        fixture_row = {
+            "id": sub_id,
+            "problem_id": prob_id,
+            "version_id": ver_id,
+            "language": item["language"],
+            **fixture,
+        }
+
+        class _StaticEvalCatalog:
+            def get_problem_by_id_and_version(self, problem_id: UUID, problem_version_id: UUID) -> ProblemDetail | None:
+                return synthetic_problem if (problem_id == prob_id and problem_version_id == ver_id) else None
+
+        class _AllowEvalRateLimiter:
+            def check(self, user_id: UUID) -> None:
+                return None
+
+        class _StaticEvalExecutionStore:
+            def read(self, account: UUID, job: UUID):
+                return fixture_row if (account == eval_user_id and job == sub_id) else None
+
+        from app.core.config import settings
+
+        rag_adapter = build_runtime_tutor_rag_adapter(
+            self._get_engine(),
+            manifest_path=SYSTEM_KB_MANIFEST_PATH,
+            enabled=bool(settings.TUTOR_RAG_ENABLED),
+        )
+        service = TutorService(
+            catalog=_StaticEvalCatalog(),
+            rate_limiter=_AllowEvalRateLimiter(),
+            llm_provider=GroqTutorGateway(),
+            judge_provider=ExecutionStoreJudgeAdapter(_StaticEvalExecutionStore()),
+            rag_adapter=rag_adapter,
+        )
+        req = TutorAssistRequest(
+            problem_id=prob_id,
+            problem_version_id=ver_id,
+            language=item["language"],
+            source_code=item.get("source_code", ""),
+            mode=TutorMode(item["mode"]),
+            hint_level=int(item.get("hint_level", 1)),
+            user_question=item.get("user_question"),
+            submission_id=sub_id,
             include_rag_knowledge=bool(item.get("include_rag_knowledge", False)),
         )
         resp = service.assist(user_id=eval_user_id, request=req, request_id=f"eval_{item['item_id']}")
@@ -989,7 +1154,7 @@ def run_waves(
                 "selected_items": selected_items,
                 "wave4_evaluation_scope": "service_level_non_judge_not_full_http_api",
                 "wave4_tutor_non_judge_status": "READY_ON_INTEGRATION_BRANCH",
-                "wave4_tutor_judge_status": "BLOCKED_PENDING_STATE_6_5",
+                "wave4_tutor_judge_status": "READY_STATE_6_6_2B_INTEGRATED",
                 "total_items": len(review_by_id),
                 "completed_count": len(completed_ids),
                 "failed_count": len(failed_ids),
@@ -1019,7 +1184,7 @@ def run_waves(
                 "stop_reason": stop_reason,
                 "wave4_evaluation_scope": "service_level_non_judge_not_full_http_api",
                 "wave4_tutor_non_judge_status": "READY_ON_INTEGRATION_BRANCH",
-                "wave4_tutor_judge_status": "BLOCKED_PENDING_STATE_6_5",
+                "wave4_tutor_judge_status": "READY_STATE_6_6_2B_INTEGRATED",
             },
         )
 
@@ -1130,7 +1295,7 @@ def run_waves(
                         _account_aborted_case(wave_key, item_id, guard, stop_reason)
                         break
                     except Exception as exc:
-                        if wave_key == "wave4_tutor_non_judge" and _is_tutor_invalid_output_error(exc):
+                        if wave_key in {"wave4_tutor_non_judge", "wave4_tutor_judge"} and _is_tutor_invalid_output_error(exc):
                             acc = _extract_guard_usage(guard)
                             p_att = int(acc["provider_attempts"])
                             p_ret = int(acc["retry_attempts"])
@@ -1375,7 +1540,7 @@ def run_waves(
         "trace_path": str(trace_path),
         "review_export_path": str(review_path),
         "wave4_tutor_non_judge_status": "READY_ON_INTEGRATION_BRANCH",
-        "wave4_tutor_judge_status": "BLOCKED_PENDING_STATE_6_5",
+        "wave4_tutor_judge_status": "READY_STATE_6_6_2B_INTEGRATED",
     }
 
 

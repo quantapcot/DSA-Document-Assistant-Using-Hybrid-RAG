@@ -995,4 +995,30 @@ def test_only_items_selection_validation_and_cross_candidate_checkpoint_isolatio
         )
 
 
+def test_wave4_tutor_judge_scenarios_dry_run_and_contract(tmp_path: Path):
+    """State 6.6.6: Verify wave4_tutor_judge loads 6 Judge-dependent scenarios and runs cleanly in dry-run (0 live calls)."""
+    items = runner.load_authoritative_wave_items("wave4_tutor_judge")
+    assert len(items) == 6
+    assert [i["item_id"] for i in items] == [
+        "TUT_J01_CE_DEBUG",
+        "TUT_J02_RE_DEBUG",
+        "TUT_J03_WA_PUBLIC_DIFF",
+        "TUT_J04_TLE_COMPLEXITY",
+        "TUT_J05_AC_COMPLEXITY_LIMITS",
+        "TUT_J06_WA_ANTI_SPOILER",
+    ]
+    summary = runner.run_waves(
+        waves=["wave4_tutor_judge"],
+        output_dir=tmp_path / "judge_dry_run",
+        dry_run=True,
+        max_calls=10,
+        max_tokens=40_000,
+    )
+    assert summary["live_llm_calls"] == 0
+    assert summary["total_completed"] == 6
+    assert summary["total_failed"] == 0
+    assert summary["wave4_tutor_judge_status"] == "READY_STATE_6_6_2B_INTEGRATED"
+
+
+
 
