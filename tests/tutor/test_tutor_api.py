@@ -330,3 +330,42 @@ def test_rate_limiter_enforced_per_user_and_returns_retry_after(sample_problem):
     assert blocked.json()["detail"]["code"] == "tutor_rate_limited"
     assert int(blocked.headers["retry-after"]) >= 1
     assert len(provider.calls) == 2
+
+
+def test_truncated_json_performs_single_bounded_concise_retry_and_fails_closed(sample_problem):
+    """Phase 3.6 regression (TUT_05/06/08): 1 bounded concise retry on truncated_json within admission cap."""
+    class SequentialProvider:
+        def __init__(self, responses):
+            self._responses = list(responses)
+            self.calls = []
+
+        def generate(self, system_prompt, user_prompt, *, response_format, max_tokens, temperature=0.2):
+            self.calls.append({"user_prompt": user_prompt, "max_tokens": max_tokens})
+            nxt = self._responses.pop(0)
+            if isinstance(nxt, Exception):
+                raise nxt
+            return nxt
+
+    # Case 1: Attempt 1 truncated at 512 (progressive_hints L1) -> Attempt 2 expands budget & succeeds
+    seq_ok = SequentialProvider([LLMError("truncated_json"), valid_llm_json()])
+    app_ok, _ = build_test_app(sample_problem=sample_problem, llm_provider=seq_ok)
+    resp_ok = TestClient(app_ok).post(
+        "/api/practice/tutor/assist",
+        json=_base_payload(sample_problem, mode="progressive_hints", hint_level=1, source_code=""),
+    )
+    assert resp_ok.status_code == 200
+    assert len(seq_ok.calls) == 2
+    assert seq_ok.calls[0]["max_tokens"] == 512
+    assert seq_ok.calls[1]["max_tokens"] > 512
+    assert "<concise_retry_instruction>" in seq_ok.calls[1]["user_prompt"]
+
+    # Case 2: Both Attempt 1 and Attempt 2 truncated -> fail-closed 503 tutor_invalid_output (max 2 calls, no loop)
+    seq_fail = SequentialProvider([LLMError("truncated_json"), LLMError("truncated_json"), valid_llm_json()])
+    app_fail, _ = build_test_app(sample_problem=sample_problem, llm_provider=seq_fail)
+    resp_fail = TestClient(app_fail).post(
+        "/api/practice/tutor/assist",
+        json=_base_payload(sample_problem, mode="progressive_hints", hint_level=1, source_code=""),
+    )
+    assert resp_fail.status_code == 503
+    assert resp_fail.json()["detail"]["code"] == "tutor_invalid_output"
+    assert len(seq_fail.calls) == 2

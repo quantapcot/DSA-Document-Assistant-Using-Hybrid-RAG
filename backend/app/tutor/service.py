@@ -261,7 +261,9 @@ class TutorService:
             )
             self._check_deadline(deadline)
 
-            # Step 6: Invoke LLM gateway using the EXACT SAME completion_budget
+            # Step 6: Invoke LLM gateway using the EXACT SAME completion_budget.
+            # Phase 3.6: On `truncated_json` (reasoning models hitting tight per-mode completion caps),
+            # perform at most 1 bounded concise-retry within remaining admission headroom & deadline.
             try:
                 raw_output = self.llm_provider.generate(
                     built.system_prompt,
@@ -271,14 +273,73 @@ class TutorService:
                     temperature=0.2,
                 )
             except LLMError as exc:
-                logger.warning(
-                    "tutor_llm_error request_id=%s mode=%s language=%s code=%s",
-                    trace_id,
-                    request.mode.value,
-                    request.language.value,
-                    exc.code,
-                )
-                raise map_llm_error(exc) from None
+                if exc.code == "truncated_json" and (deadline - time.monotonic()) >= 8.0:
+                    retry_user_prompt = (
+                        built.user_prompt
+                        + "\n\n<concise_retry_instruction>"
+                        + "Previous JSON output was truncated at the token limit. "
+                        + "Return a compact, complete JSON object matching the schema: "
+                        + "brief summary (<= 2 sentences), 1 concise section, max 2 next_steps, no verbose prose."
+                        + "</concise_retry_instruction>"
+                    )
+                    retry_messages = [
+                        {"role": "system", "content": built.system_prompt},
+                        {"role": "user", "content": retry_user_prompt},
+                    ]
+                    expanded_cap = min(
+                        self.max_completion_tokens,
+                        max(completion_budget + 512, 1280),
+                    )
+                    retry_budget = expanded_cap
+                    try:
+                        reserved_estimate = enforce_token_budget(
+                            retry_messages,
+                            built.response_format,
+                            max_completion_tokens=retry_budget,
+                            max_admission_tokens=self.max_admission_tokens,
+                        )
+                    except Exception:
+                        retry_budget = completion_budget
+                        reserved_estimate = enforce_token_budget(
+                            retry_messages,
+                            built.response_format,
+                            max_completion_tokens=retry_budget,
+                            max_admission_tokens=self.max_admission_tokens,
+                        )
+                    logger.warning(
+                        "tutor_truncated_json_retry request_id=%s mode=%s prev_budget=%d retry_budget=%d",
+                        trace_id,
+                        request.mode.value,
+                        completion_budget,
+                        retry_budget,
+                    )
+                    try:
+                        raw_output = self.llm_provider.generate(
+                            built.system_prompt,
+                            retry_user_prompt,
+                            response_format=built.response_format,
+                            max_tokens=retry_budget,
+                            temperature=0.2,
+                        )
+                        completion_budget = retry_budget
+                    except LLMError as retry_exc:
+                        logger.warning(
+                            "tutor_llm_error request_id=%s mode=%s language=%s code=%s retry=1",
+                            trace_id,
+                            request.mode.value,
+                            request.language.value,
+                            retry_exc.code,
+                        )
+                        raise map_llm_error(retry_exc) from None
+                else:
+                    logger.warning(
+                        "tutor_llm_error request_id=%s mode=%s language=%s code=%s",
+                        trace_id,
+                        request.mode.value,
+                        request.language.value,
+                        exc.code,
+                    )
+                    raise map_llm_error(exc) from None
 
             self._check_deadline(deadline)
 
