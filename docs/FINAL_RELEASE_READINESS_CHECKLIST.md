@@ -10,12 +10,10 @@
 
 ## 1. Release Classification Decision
 
-- **Production Readiness (`main` merge / `final-release-v1`):** **`NO-GO — BLOCKING DEFECTS REMAIN`**
-- **Academic Project Release Candidate (Non-Judge Core Learning Stack + Scoped State 6.5 Acceptance):**
-  - **Controlled Academic Demo:** **`GO`** (`13/14` demo steps verified on Real Infrastructure; State 6.5 Implementation `COMPLETED`, Historical Qualification `PASS` at `0f34b16` with `0` lines modified in Execution Engine/Worker/API between `0f34b16..9acf905`; Current Post-Integration Live Verification **`DEFERRED — ENVIRONMENT UNAVAILABLE`**).
-  - **Remaining Decisions for Academic Project Closure:**
-    1. **RG-12 (`BLOCKED / DEFERRED — ENVIRONMENT UNAVAILABLE`):** Proposed **Scoped Academic Acceptance** reusing verified historical State 6.5 qualification (`0f34b16`) + zero-diff proof (`0f34b16..9acf905`) + PG16 `68/68` & offline regression (never claiming current live Judge0 PASS).
-    2. **RG-18 (`FAIL`):** Approve the **Revised Non-Judge Live Budget** (`119` calls / `348k` targeted-first OR `132` calls / `390k` full Non-Judge across 2–3 windows, `wave4_tutor_judge` removed) to verify `9acf905` live, OR sign a Scoped Academic Waiver preserving historical `FAIL` labels.
+- **Academic Project Final Demo & Release Candidate (`PR #31`):**
+  - **Controlled Academic Demo (Dec 17, 2026):** **`GO`** (`13/14` steps verified on Real Infrastructure; State 6.5 **Scoped Academic Acceptance APPROVED by PO** reusing historical `0f34b16` qualification + zero-diff proof `0f34b16..9acf905`; authorized `v5` live execution confirmed real repairs across Chat `5/10`, Tutor `TUT_08`/`TUT_09`, Quiz yield `+42.9%`, and Roadmap `RM_03` edges `0->3`).
+  - **Quality Gate Honesty:** Chat (`G4-07`), Quiz (`G4-12`/`G4-13`), and Roadmap (`0/2`) are **NOT** auto-waived and remain `FAIL` against strict State 4 production thresholds; `human_verified=false` preserved on all AI evaluations.
+- **Production Readiness (`main` merge / `final-release-v1`):** **`NO-GO — BLOCKING DEFECTS REMAIN`** (`RG-07, RG-08, RG-09, RG-18` remain `FAIL` vs production thresholds; `RG-12` is `SCOPED ACADEMIC ACCEPTANCE — NOT PRODUCTION VERIFIED LIVE`).
 
 ---
 
@@ -34,7 +32,7 @@
 | **RG-09** | Study Topics (`G4-14/15`) & Roadmap | **`FAIL`** *(Roadmap)* / **`PASS`** *(Topics)* | `AI_JUDGED` | Topics `G4-14` `92.86%` & `G4-15` `97.50%` PASS; real browser Roadmap save/Dashboard PASS; **`RM_02` & `RM_03` `0/2` semantic PASS** | Fix Roadmap heading filter & prerequisite builder |
 | **RG-10** | DSA Problem Bank (`6a03` + 8 Golden) | **`PASS`** | `REAL FULL-STACK E2E` | `pre_integration.real.spec.ts` with least-privilege `practice_api` PASS + `15/15` Golden PG16 | None |
 | **RG-11** | Coding Workspace (`Python 3` & `C++17`) | **`PASS`** | `REAL FULL-STACK E2E` | `practice.test.tsx` (`26/26`), `practice-draft.test.ts` (`3/3`), real browser `/practice/two-sum-e2e` PASS | Live execution under RG-12 |
-| **RG-12** | Live Judge0 CE execution (`6` live tests + real E2E) | **`BLOCKED`** | `REAL INFRASTRUCTURE` *(PG16 only)* | PG16 `68/68` PASS; VirtualBox VM absent locally; automated handover `scripts/run_judge0_vm_qualification.ps1` + ingester ready | Execute handover on VM host |
+| **RG-12** | Live Judge0 CE execution (`6` live tests + real E2E) | **`SCOPED ACADEMIC ACCEPTANCE`** *(Prod: `BLOCKED`)* | `HISTORICAL PASS` + `ZERO-DIFF PROOF` | **PO Approved Academic Scope:** State 6.5 Impl `COMPLETED`, Historical Qual `PASS` (`0f34b16`), `0` lines modified in Execution Engine/Worker/API (`0f34b16..9acf905`), PG16 `68/68` PASS; Current Live `DEFERRED — ENVIRONMENT UNAVAILABLE` | Not required before Academic Final; required before Production |
 | **RG-13** | Tutor-Judge integration (`6.6.2B` / `6.6.6`) | **`PARTIAL`** | `AI_JUDGED` | Offline Tutor PASS + **Phase D `TUT_12` query-leakage fixed**; historical non-Judge `7/12` (`3` `truncated_json`, `TUT_09`, `TUT_12` FAIL); `wave4_tutor_judge` (`6` ca) `BLOCKED` by RG-12 | Live rerun on VM + PO budget |
 | **RG-14** | Learning History, Progress & Dashboard (`6.7.0–6.7.6`) | **`PASS`** | `REAL FULL-STACK E2E` | Distinct-role PG16 `6c02` PASS + `pre_integration.real.spec.ts` full persistence PASS | None |
 | **RG-15** | Full Backend/Frontend Regression & GitHub CI | **`PASS`** | `MACHINE_VERIFIED` | **GitHub Actions CI 100% GREEN** on `41db090` (Push [`49152200691`](https://github.com/quantapcot/DSA-Document-Assistant-Using-Hybrid-RAG/actions/runs/49152200691), PR #31 [`49152205933`](https://github.com/quantapcot/DSA-Document-Assistant-Using-Hybrid-RAG/actions/runs/49152205933)) + `c00b223` (`842` Linux CI tests) + `81/81` Frontend | Re-verify green CI after final push |

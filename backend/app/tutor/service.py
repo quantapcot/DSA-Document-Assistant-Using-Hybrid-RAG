@@ -300,12 +300,20 @@ class TutorService:
                         )
                     except Exception:
                         retry_budget = completion_budget
-                        reserved_estimate = enforce_token_budget(
-                            retry_messages,
-                            built.response_format,
-                            max_completion_tokens=retry_budget,
-                            max_admission_tokens=self.max_admission_tokens,
-                        )
+                        try:
+                            reserved_estimate = enforce_token_budget(
+                                retry_messages,
+                                built.response_format,
+                                max_completion_tokens=retry_budget,
+                                max_admission_tokens=self.max_admission_tokens,
+                            )
+                        except Exception:
+                            # Extra concise instruction pushed admission over 3800 cap -> fail closed as tutor_invalid_output
+                            raise auth_error(
+                                502,
+                                "tutor_invalid_output",
+                                "AI Code Tutor tạm thời trả về phản hồi bị cắt ngắn vượt ngân sách token.",
+                            ) from exc
                     logger.warning(
                         "tutor_truncated_json_retry request_id=%s mode=%s prev_budget=%d retry_budget=%d",
                         trace_id,
