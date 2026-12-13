@@ -42,20 +42,21 @@ Aligned 1-to-1 with frozen `docs/reports/STATE_4_ACCEPTANCE_MATRIX.md`:
 | :--- | :--- | :---: | :--- | :--- |
 | **Roadmap (`wave3_roadmap`)** | `RM_02` (Tree), `RM_03` (Graph) | **`0/2` Semantic PASS (`FAIL`)** *(DAG acyclic `2/2`)* | `HYBRID_DETERMINISTIC_AND_AI_JUDGED` | `RM_02`: `6` items, `7` edges, noisy `T12`, duplicate BST, Heap depending on BST, missing mandatory Tree KUs (`77` noisy uncovered). `RM_03`: `12` items, **`0` prerequisite edges**, duplicates, OCR/off-topic headings, missing BFS/Dijkstra/Bellman-Ford (`23` uncovered). |
 | **Tutor Non-Judge (`wave4_tutor_non_judge`)** | `12` scenarios (`9` valid + `3` `truncated_json`) | **`7/12` overall (`77.78%` of `9` valid)** | `HYBRID_DETERMINISTIC_AND_AI_JUDGED` | `7` PASS (`TUT_01..04, 07, 10, 11`); `3` historical `truncated_json` FAIL (`TUT_05, 06, 08`, bounded retry `de77e34` awaits live rerun); `TUT_09` FAIL (`std::inplace_merge` complexity contradiction); `TUT_12` FAIL (Two Sum context leak on Link-Cut Tree — **root cause fixed in Phase D `TutorQueryBuilder`**). |
-| **Tutor Judge-Aware (`wave4_tutor_judge`)** | `6` scenarios (`TUT_J01`–`TUT_J06`) | **`BLOCKED`** *(dry-run `6/6 PASS`)* | `BLOCKED` | Awaits live Judge0 VM (`RG-12`) + PO live Groq budget approval. |
+| **Tutor Judge-Aware (`wave4_tutor_judge`)** | `6` scenarios (`TUT_J01`–`TUT_J06`) | **`DEFERRED — ENVIRONMENT UNAVAILABLE`** *(dry-run `6/6 PASS`)* | `DEFERRED` | Excluded from current live evaluation budget (`-8` calls / `-28,000` tok) per Project Owner State 6.5 Scope Update (Judge0 Ubuntu VM unavailable before Final). |
 
 ---
 
-## 3. Independent Blinded Cross-Check, F18/F19/F20 Remediation & Consolidated Multi-Window Budget
+## 3. Independent Blinded Cross-Check, F18/F19/F20 Remediation & Revised Non-Judge Budget
 
 - **Cross-Check Agreement (`cross_check_report.json`):** `49/57 (85.96%)` exact First-Pass vs Blinded Second-Pass agreement across all `57` active units (`100%` on Tutor `9/9` and Roadmap `2/2`; `8` disagreements in Chat/Quiz adjudicated conservatively as `FAIL`).
 - **Evaluation Integrity Remediation (Phase D):**
   - **F18 (Replay vs Evaluator):** `evaluation/state7_semantic/replay_and_evaluator.py` binds every replayed verdict to `(item_id, input_sha256, gt_version, rubric_version)`. Any changed output/explanation/citation invalidates the old verdict (`STALE_OUTPUT_CHANGED` → `INCONCLUSIVE`); missing items return `NOT_EVALUATED` (ZERO default semantic PASS).
   - **F19 (Evidence Verifier & Ledger Reconciliation):** `verify_hash_strict()` returns `HASH_RECORDED` when `expected_sha256=None` (never `EXACT_HASH_MATCH` without an independent baseline), verifies the explicit 6-ZIP inventory, and reconciles all `8` historical `checkpoint_live.json` files to **`143` attempts / `440,571` reserved tokens / `265,218` reported tokens**.
-  - **F20 (Judge0 Handover):** `scripts/run_judge0_vm_qualification.ps1` targets the actual `3` test modules (`6` `test_live_*` cases) with `PRACTICE_TEST_JUDGE0=1`, exports JUnit XML + Playwright JSON + SHA-256 manifest (UTF-8 no BOM); `scripts/ingest_judge0_qualification.py` fails closed on missing tests, ANY skipped test, mock execution, wrong SHA, or checksum mismatch.
-- **Live Groq Consumption (This Batch):** **`0` calls / `0` tokens** (no live budget authorized).
-- **Consolidated Multi-Window Groq Budget Schedule (`200,000` TPD cap; NEVER combining `180k` + `50k` in one window; requires explicit PO authorization):**
-  - **Window 1 (Chat + Roadmap + Negative Controls):** Chat HO20 rerun (`<= 26` calls / `85,000` tok) + Roadmap `RM_02/03` (`<= 28` calls / `75,000` tok) + Negative Controls `G4-11` (`<= 4` calls / `15,000` tok) = **`58` calls / `175,000` reserved tok** (`<= 200k` TPD).
-  - **Window 2 (Quiz Phase C Core 8):** Core 8 (`<= 64` calls / `180,000` reserved tok) = **`64` calls / `180,000` reserved tok** (`<= 200k` TPD; scheduled on a non-demo day).
-  - **Window 3 (Tutor Failed + Tutor Judge + Final Demo Reserve):** Tutor failed `TUT_05/06/08/09/12` (`<= 10` calls / `35,000` tok) + `wave4_tutor_judge` (`<= 8` calls / `28,000` tok, once VM ready) + **Final Demo Reserve (`50,000` tok)** = **`18` eval calls / `113,000` total tok** (`<= 200k` TPD).
-  - **Consolidated Evaluation Total (excl. Demo Reserve):** **`140` calls / `418,000` reserved tokens** across 3 quota windows.
+  - **F20 (Judge0 Handover):** `scripts/run_judge0_vm_qualification.ps1` + `scripts/ingest_judge0_qualification.py` verified offline (`6/6` required live test IDs, zero skipped, JUnit XML + Playwright JSON + SHA-256 checksums); live execution **DEFERRED — ENVIRONMENT UNAVAILABLE** per PO Scope Update.
+- **Live Groq Consumption (This Batch):** **`0` calls / `0` tokens** (`PO_APPROVAL_TOKEN` / live budget not yet authorized; preflight verified `candidate_identity_verified=true` on `9acf905`).
+- **Revised Non-Judge Live Budget Schedule (`wave4_tutor_judge` `8/28k` REMOVED; `200,000` TPD cap; NEVER combining `180k` + `50k` in one window; requires explicit PO authorization):**
+  - **Targeted-First Option (Recommended — `119` calls / `348,000` reserved tokens across 3 windows):**
+    - **Window 1:** Targeted Chat 10 failed (`<= 13` calls / `43,000` tok) + Roadmap `RM_02/03` (`<= 28` calls / `75,000` tok) + Negative Controls `G4-11` (`<= 4` calls / `15,000` tok) + Tutor 5 failed `TUT_05/06/08/09/12` (`<= 10` calls / `35,000` tok) = **`55` calls / `168,000` reserved tok** (`<= 200k` TPD).
+    - **Window 2 (non-demo day):** Quiz Phase C Core 8 (`QZ_01..QZ_08`) = **`64` calls / `180,000` reserved tok** (`<= 200k` TPD).
+    - **Window 3 (demo day):** **Final Demo Reserve (`50,000` tok)** + optional remaining 10 HO20 Chat cases (`<= 13` calls / `42,000` tok) if full HO20 gate rerun desired = **`<= 92,000` total tok** (`<= 200k` TPD).
+  - **Full Non-Judge Ceiling (excl. Demo Reserve):** **`132` calls / `390,000` reserved tokens** (down from `140 / 418,000` after deferring `wave4_tutor_judge`).

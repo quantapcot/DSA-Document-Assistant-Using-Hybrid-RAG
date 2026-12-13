@@ -10,11 +10,12 @@
 
 ## 1. Release Classification Decision
 
-- **Main Merge / Final Production Release:** **`NO-GO — BLOCKING DEFECTS REMAIN`**
-- **Academic Demo Classification:** **`GO FOR CONTROLLED NON-JUDGE CORE LEARNING STACK DEMO`** (`13/14` demo steps verified on Real Infrastructure; Step 14 Live Judge0 `BLOCKED`).
-- **Remaining Blockers Before `main` Merge:**
-  1. **RG-12 (`BLOCKED`):** Live Ubuntu Judge0 VM (`6` `test_live_*` + `workspace-execution.real.spec.ts`) — automated handover script `scripts/run_judge0_vm_qualification.ps1` + ingester `scripts/ingest_judge0_qualification.py` ready for the VM host.
-  2. **RG-18 (`FAIL`):** Automated semantic evaluation of all `57/57` active units + `5` exceptions is **COMPLETE** (zero manual PO review queue), but AI-judged quality gates `G4-07` (`50.0%`), `G4-10` (`78.55%/87.28%`), `G4-12` (`0/8`), `G4-13` (`16/40`), and Roadmap (`0/2`) remain **`FAIL`**, and formal Human QA policy is retained unless PO issues a formal scope/methodology decision or approves live reruns (`78` calls / `230k` reserved tokens).
+- **Production Readiness (`main` merge / `final-release-v1`):** **`NO-GO — BLOCKING DEFECTS REMAIN`**
+- **Academic Project Release Candidate (Non-Judge Core Learning Stack + Scoped State 6.5 Acceptance):**
+  - **Controlled Academic Demo:** **`GO`** (`13/14` demo steps verified on Real Infrastructure; State 6.5 Implementation `COMPLETED`, Historical Qualification `PASS` at `0f34b16` with `0` lines modified in Execution Engine/Worker/API between `0f34b16..9acf905`; Current Post-Integration Live Verification **`DEFERRED — ENVIRONMENT UNAVAILABLE`**).
+  - **Remaining Decisions for Academic Project Closure:**
+    1. **RG-12 (`BLOCKED / DEFERRED — ENVIRONMENT UNAVAILABLE`):** Proposed **Scoped Academic Acceptance** reusing verified historical State 6.5 qualification (`0f34b16`) + zero-diff proof (`0f34b16..9acf905`) + PG16 `68/68` & offline regression (never claiming current live Judge0 PASS).
+    2. **RG-18 (`FAIL`):** Approve the **Revised Non-Judge Live Budget** (`119` calls / `348k` targeted-first OR `132` calls / `390k` full Non-Judge across 2–3 windows, `wave4_tutor_judge` removed) to verify `9acf905` live, OR sign a Scoped Academic Waiver preserving historical `FAIL` labels.
 
 ---
 
