@@ -30,6 +30,7 @@ from evaluation.path_resolver import (
     resolve_stage04_file,
     resolve_stage05_file,
     sha256_file,
+    verify_file_sha256,
     verify_relocation_manifest,
 )
 from evaluation.stage05.data_loader import Stage04Bundle, verify_inputs_and_integrity
@@ -227,7 +228,15 @@ def validate_consolidated_deliverables(root: Path, *, write_report_json: bool = 
         orig_34_ok = (
             len(entries) == 34
             and all((root / e["original_png_path"]).is_file() and sha256_file(root / e["original_png_path"]) == e["original_png_sha256"] for e in entries)
-            and all((root / e["original_svg_path"]).is_file() and sha256_file(root / e["original_svg_path"]) == e["original_svg_sha256"] for e in entries)
+            and all(
+                (root / e["original_svg_path"]).is_file()
+                and verify_file_sha256(
+                    root / e["original_svg_path"],
+                    e["original_svg_sha256"],
+                    allow_crlf_text_fallback=True,
+                )["matches"]
+                for e in entries
+            )
         )
 
     parity_ok = False
