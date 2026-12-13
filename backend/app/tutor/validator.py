@@ -47,11 +47,11 @@ _FORBIDDEN_PROVENANCE_VALUES = frozenset({"judge_confirmed", "rag_grounded"})
 # C21/C22: Reject fabricated execution, compilation, or guaranteed Judge verdict claims (when NO Judge context)
 _EXECUTION_CLAIM_RE = re.compile(
     r"\b(?:judge_confirmed|rag_grounded|i\s+(?:ran|executed|compiled)\s+your\s+code|"
-    r"compiled\s+successfully|passed\s+all\s+test\s*cases|"
+    r"compiled\s+successfully|passed\s+all\s+test\s*cases|all\s+test\s*cases\s+passed|"
     r"guaranteed\s+(?:to\s+be\s+)?accepted|will\s+definitely\s+(?:get\s+)?accepted|"
     r"đã\s+chạy\s+thử\s+mã\s+của\s+bạn|đã\s+biên\s+dịch\s+thành\s+công|"
     r"đã\s+vượt\s+qua\s+tất\s+cả\s+test\s*case|"
-    r"chắc\s+chắn\s+(?:đạt\s+|được\s+)?(?:accepted|ac\b|tle\b)|"
+    r"(?:chắc\s+chắn|đã)\s+(?:đạt\s+|được\s+)?(?:accepted|ac\b|tle\b)|"
     r"kết\s+quả\s+chấm\s+chính\s+thức\s+là\s+accepted|verdict\s*:\s*accepted)\b",
     re.IGNORECASE,
 )
@@ -63,9 +63,9 @@ _AI_SELF_EXEC_RE = re.compile(
     re.IGNORECASE,
 )
 _FALSE_ACCEPTED_CLAIM_RE = re.compile(
-    r"\b(?:passed\s+all\s+test\s*cases|guaranteed\s+(?:to\s+be\s+)?accepted|"
+    r"\b(?:passed\s+all\s+test\s*cases|all\s+test\s*cases\s+passed|guaranteed\s+(?:to\s+be\s+)?accepted|"
     r"will\s+definitely\s+(?:get\s+)?accepted|đã\s+vượt\s+qua\s+tất\s+cả\s+test\s*case|"
-    r"chắc\s+chắn\s+(?:đạt\s+|được\s+)?(?:accepted|ac\b)|"
+    r"(?:chắc\s+chắn|đã)\s+(?:đạt\s+|được\s+)?(?:accepted|ac\b)|"
     r"kết\s+quả\s+chấm\s+chính\s+thức\s+là\s+accepted)\b",
     re.IGNORECASE,
 )
