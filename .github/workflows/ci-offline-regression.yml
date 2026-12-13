@@ -16,8 +16,10 @@ jobs:
       TUTOR_RAG_ENABLED: "false"
       AUTH_TEST_POSTGRES_URL: ""
     steps:
-      - name: Checkout repository
+      - name: Checkout repository (full history for git ancestry integrity tests)
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up Python 3.11
         uses: actions/setup-python@v5
@@ -63,8 +65,10 @@ jobs:
       run:
         working-directory: frontend/web
     steps:
-      - name: Checkout repository
+      - name: Checkout repository (full history for git ancestry integrity tests)
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up Node.js 22
         uses: actions/setup-node@v4
