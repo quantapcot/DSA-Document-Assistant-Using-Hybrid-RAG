@@ -2,6 +2,7 @@ import {
   AlertTriangle,
   BookOpen,
   CheckCircle2,
+  Code2,
   Compass,
   GraduationCap,
   History,
@@ -406,11 +407,82 @@ export function DashboardPage() {
             </Card>
           </div>
 
-          {/* Coding Practice / Judge Integration Pending Notice */}
-          <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50/60 px-4 py-3 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{data.coding_practice_integration.message}</span>
-          </div>
+          {/* State 6.7.6: Coding Practice Progress (read-only Judge submission aggregation) */}
+          {data.coding_practice_progress && data.coding_practice_progress.status === "active" ? (
+            <Card data-testid="dashboard-coding-progress">
+              <CardHeader>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <CardTitle className="flex items-center gap-2 text-base">
+                    <Code2 className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
+                    <span>Tiến độ Luyện tập Lập trình (Coding Practice)</span>
+                  </CardTitle>
+                  <Badge variant="success">
+                    {data.coding_practice_progress.problems_accepted}/{data.coding_practice_progress.total_problems_available} bài đạt Accepted
+                  </Badge>
+                </div>
+                <CardDescription>
+                  Tổng hợp tự động từ lịch sử nộp bài đã xác thực của tài khoản ({data.coding_practice_progress.problems_attempted} bài đã thử · {data.coding_practice_progress.total_submissions} lượt nộp
+                  {data.coding_practice_progress.acceptance_rate !== null
+                    ? ` · Tỷ lệ AC: ${data.coding_practice_progress.acceptance_rate.toFixed(1)}%`
+                    : ""})
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="grid gap-3 sm:grid-cols-3">
+                  {(["easy", "medium", "hard"] as const).map((level) => {
+                    const stats = data.coding_practice_progress?.by_difficulty[level] ?? { attempted: 0, accepted: 0 };
+                    const label = level === "easy" ? "Dễ" : level === "medium" ? "Trung bình" : "Khó";
+                    return (
+                      <div key={level} className="rounded-lg border border-[var(--border)] px-3 py-2 text-xs">
+                        <p className="text-[var(--text-muted)]">{label}</p>
+                        <p className="mt-0.5 text-sm font-semibold">
+                          {stats.accepted} AC / {stats.attempted} đã thử
+                        </p>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {data.coding_practice_progress.recent_submissions.length > 0 ? (
+                  <div className="space-y-2">
+                    <p className="text-xs font-medium text-[var(--text-muted)]">Lượt nộp bài gần đây</p>
+                    {data.coding_practice_progress.recent_submissions.map((sub) => (
+                      <div
+                        key={sub.submission_id}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border)] px-3 py-2 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <Link
+                            to={`/practice/${sub.problem_slug}`}
+                            className="font-medium text-[var(--primary)] hover:underline"
+                          >
+                            {sub.problem_title}
+                          </Link>
+                          <p className="text-[var(--text-muted)]">
+                            {sub.language}
+                            {sub.runtime_ms !== null ? ` · ${sub.runtime_ms} ms` : ""}
+                            {sub.memory_kib !== null ? ` · ${sub.memory_kib} KiB` : ""}
+                          </p>
+                        </div>
+                        <Badge variant={sub.verdict === "accepted" ? "success" : "warning"}>
+                          {sub.verdict ?? sub.status}
+                        </Badge>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs text-[var(--text-muted)]">
+                    Chưa có lượt nộp bài nào. Hãy mở <Link to="/practice" className="text-[var(--primary)] underline">Kho bài tập DSA</Link> để bắt đầu.
+                  </p>
+                )}
+              </CardContent>
+            </Card>
+          ) : (
+            <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50/60 px-4 py-3 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{data.coding_practice_integration.message}</span>
+            </div>
+          )}
         </>
       )}
     </div>

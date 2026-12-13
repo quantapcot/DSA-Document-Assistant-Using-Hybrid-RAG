@@ -233,4 +233,70 @@ describe("State 6.7.5: Personal Dashboard Page", () => {
 
     expect(await screen.findByText("Đăng nhập để xem tiến độ & lịch sử học tập")).toBeInTheDocument();
   });
+
+  it("renders State 6.7.6 Coding Practice Progress card when execution integration is active", async () => {
+    const withCoding = {
+      ...POPULATED_DASHBOARD,
+      coding_practice_progress: {
+        status: "active",
+        reason: null,
+        message: "Đã tích hợp tiến độ Coding Practice & Judge.",
+        total_problems_available: 8,
+        problems_attempted: 2,
+        problems_accepted: 1,
+        total_submissions: 3,
+        accepted_submissions: 1,
+        acceptance_rate: 33.3,
+        verdict_breakdown: { accepted: 1, wrong_answer: 2 },
+        by_difficulty: {
+          easy: { attempted: 1, accepted: 1 },
+          medium: { attempted: 1, accepted: 0 },
+          hard: { attempted: 0, accepted: 0 },
+        },
+        problem_statuses: [],
+        recent_submissions: [
+          {
+            submission_id: "sub-1",
+            problem_id: "prob-1",
+            problem_slug: "two-sum",
+            problem_title: "Two Sum",
+            difficulty: "easy",
+            language: "cpp17",
+            status: "completed",
+            verdict: "accepted",
+            runtime_ms: 14,
+            memory_kib: 4096,
+            accepted_at: "2026-12-13T16:00:00Z",
+          },
+        ],
+      },
+      coding_practice_integration: {
+        status: "active",
+        message: "Đã tích hợp tiến độ Coding Practice & Judge.",
+      },
+    };
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(JSON.stringify(withCoding), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const store = makeAuthStore(true);
+    render(
+      <QueryClientProvider client={qc}>
+        <AuthProvider store={store}>
+          <MemoryRouter>
+            <DashboardPage />
+          </MemoryRouter>
+        </AuthProvider>
+      </QueryClientProvider>,
+    );
+
+    const codingCard = await screen.findByTestId("dashboard-coding-progress");
+    expect(codingCard).toHaveTextContent("1/8 bài đạt Accepted");
+    expect(codingCard).toHaveTextContent("Two Sum");
+    expect(codingCard).toHaveTextContent("accepted");
+  });
 });

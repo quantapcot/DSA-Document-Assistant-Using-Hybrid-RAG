@@ -8,6 +8,7 @@ from uuid import UUID
 
 from sqlalchemy.engine import Engine
 
+from app.learning.coding_progress import unavailable_coding_progress
 from app.learning.history import (
     list_conversations,
     list_quiz_attempt_history,
@@ -22,6 +23,7 @@ def build_rule_based_recommendations(
     *,
     progress: dict[str, Any],
     roadmaps: list[dict[str, Any]],
+    coding_progress: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     """Deterministic, rule-based study recommendations from real persisted data (0 LLM calls).
 
@@ -134,19 +136,52 @@ def build_rule_based_recommendations(
             }
         )
 
+    # Rule 5 (State 6.7.6): Coding practice problems attempted but not yet accepted
+    if coding_progress and coding_progress.get("status") == "active":
+        for prob in coding_progress.get("problem_statuses", []):
+            if prob.get("status") != "attempted":
+                continue
+            key = f"coding:{prob['problem_id']}"
+            if key in seen_keys:
+                continue
+            seen_keys.add(key)
+            recommendations.append(
+                {
+                    "rule_code": "unsolved_coding_problem",
+                    "priority": "high",
+                    "topic": prob["title"],
+                    "canonical_topic": None,
+                    "title": f"Hoàn thiện bài lập trình: {prob['title']}",
+                    "reason": (
+                        f"Bạn đã nộp {prob['attempts_count']} lần "
+                        f"(kết quả gần nhất: {prob.get('last_verdict') or 'chưa đạt'}) nhưng chưa đạt Accepted."
+                    ),
+                    "suggested_action": "retry_coding_problem",
+                    "problem_slug": prob["slug"],
+                }
+            )
+
     return recommendations[:8]
 
 
-def get_personal_dashboard(engine: Engine, *, user_id: UUID) -> dict[str, Any]:
-    """Aggregate real account learning data for the Personal Dashboard (0 LLM calls)."""
+def get_personal_dashboard(
+    engine: Engine,
+    *,
+    user_id: UUID,
+    coding_progress: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Aggregate real account learning data + State 6.7.6 Coding Practice Progress (0 LLM calls)."""
     progress = get_learning_progress(engine, user_id=user_id, recent_limit=10)
     quiz_history = list_quiz_attempt_history(engine, user_id=user_id, limit=10, offset=0)
     roadmaps_page = list_roadmaps(engine, user_id=user_id, limit=10, offset=0)
     conversations_page = list_conversations(engine, user_id=user_id, limit=10, offset=0)
     tutor_page = list_tutor_interactions(engine, user_id=user_id, limit=10, offset=0)
+    coding = coding_progress if coding_progress is not None else unavailable_coding_progress()
 
     roadmaps = roadmaps_page["items"]
-    recommendations = build_rule_based_recommendations(progress=progress, roadmaps=roadmaps)
+    recommendations = build_rule_based_recommendations(
+        progress=progress, roadmaps=roadmaps, coding_progress=coding
+    )
 
     is_empty = (
         progress["summary"]["tracked_topics_count"] == 0
@@ -154,6 +189,7 @@ def get_personal_dashboard(engine: Engine, *, user_id: UUID) -> dict[str, Any]:
         and roadmaps_page["total"] == 0
         and conversations_page["total"] == 0
         and tutor_page["total"] == 0
+        and int(coding.get("total_submissions", 0)) == 0
     )
 
     return {
@@ -163,6 +199,9 @@ def get_personal_dashboard(engine: Engine, *, user_id: UUID) -> dict[str, Any]:
             "saved_roadmaps_count": roadmaps_page["total"],
             "conversations_count": conversations_page["total"],
             "tutor_interactions_count": tutor_page["total"],
+            "coding_problems_accepted": int(coding.get("problems_accepted", 0)),
+            "coding_problems_attempted": int(coding.get("problems_attempted", 0)),
+            "coding_total_submissions": int(coding.get("total_submissions", 0)),
         },
         "metric_definitions": progress["metric_definitions"],
         "recent_quiz_attempts": quiz_history["items"],
@@ -173,9 +212,10 @@ def get_personal_dashboard(engine: Engine, *, user_id: UUID) -> dict[str, Any]:
         "recent_tutor_interactions": tutor_page["items"],
         "recent_activities": progress["recent_activities"],
         "recommendations": recommendations,
+        "coding_practice_progress": coding,
         "coding_practice_integration": {
-            "status": "blocked_pending_state_6_5",
-            "message": "Tiến độ Coding Practice & Judge sẽ được tích hợp sau khi State 6.4/6.5 bàn giao.",
+            "status": coding["status"],
+            "message": coding["message"],
         },
     }
 

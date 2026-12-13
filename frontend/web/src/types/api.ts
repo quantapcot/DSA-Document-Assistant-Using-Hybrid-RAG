@@ -404,6 +404,49 @@ export interface LearningRecommendation {
   item_key?: string;
 }
 
+export interface CodingProblemStatusItem {
+  problem_id: string;
+  slug: string;
+  title: string;
+  difficulty: string;
+  topics: string[];
+  status: "accepted" | "attempted";
+  attempts_count: number;
+  best_runtime_ms: number | null;
+  last_verdict: string | null;
+  last_submitted_at: string | null;
+}
+
+export interface CodingSubmissionItem {
+  submission_id: string;
+  problem_id: string;
+  problem_slug: string;
+  problem_title: string;
+  difficulty: string;
+  language: string;
+  status: string;
+  verdict: string | null;
+  runtime_ms: number | null;
+  memory_kib: number | null;
+  accepted_at: string;
+}
+
+export interface CodingPracticeProgress {
+  status: "active" | "unavailable";
+  reason?: string | null;
+  message: string;
+  total_problems_available: number;
+  problems_attempted: number;
+  problems_accepted: number;
+  total_submissions: number;
+  accepted_submissions: number;
+  acceptance_rate: number | null;
+  verdict_breakdown: Record<string, number>;
+  by_difficulty: Record<string, { attempted: number; accepted: number }>;
+  problem_statuses: CodingProblemStatusItem[];
+  recent_submissions: CodingSubmissionItem[];
+}
+
 export interface PersonalDashboardResponse {
   is_empty: boolean;
   overview: {
@@ -419,6 +462,9 @@ export interface PersonalDashboardResponse {
     saved_roadmaps_count: number;
     conversations_count: number;
     tutor_interactions_count: number;
+    coding_problems_accepted?: number;
+    coding_problems_attempted?: number;
+    coding_total_submissions?: number;
   };
   metric_definitions: Record<string, unknown>;
   recent_quiz_attempts: QuizHistoryItem[];
@@ -434,6 +480,7 @@ export interface PersonalDashboardResponse {
     created_at: string;
   }>;
   recommendations: LearningRecommendation[];
+  coding_practice_progress?: CodingPracticeProgress;
   coding_practice_integration: {
     status: string;
     message: string;

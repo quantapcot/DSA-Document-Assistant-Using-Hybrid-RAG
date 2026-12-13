@@ -11,6 +11,10 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.auth.dependencies import get_current_user
 from app.auth.service import Principal
 from app.generation.quiz_generator import generate_quiz
+from app.learning.coding_progress import (
+    aggregate_coding_practice_progress,
+    unavailable_coding_progress,
+)
 from app.learning.dashboard import get_personal_dashboard
 from app.learning.history import (
     HistoryForbiddenError,
@@ -578,6 +582,30 @@ async def delete_tutor_history_endpoint(
 # STATE 6.7.4 — LEARNING PROGRESS
 # ==========================================
 
+def _collect_coding_progress(request: Request, user_id: UUID, *, recent_limit: int = 10) -> dict[str, Any]:
+    """Read-only State 6.7.6 aggregation using least-privilege Practice Catalog + ExecutionAPIStore."""
+    execution_api = getattr(request.app.state, "execution_api", None)
+    if execution_api is None or not getattr(execution_api, "enabled", False) or getattr(execution_api, "store", None) is None:
+        return unavailable_coding_progress()
+    practice_engine = getattr(request.app.state, "practice_engine", None)
+    if practice_engine is None:
+        return unavailable_coding_progress(
+            reason="catalog_unavailable",
+            message="Danh mục bài tập công khai chưa được cấu hình cho tổng hợp tiến độ Coding Practice.",
+        )
+    from sqlalchemy.orm import Session
+    from app.practice.catalog import CatalogService
+
+    with Session(practice_engine) as session:
+        catalog = CatalogService(session)
+        return aggregate_coding_practice_progress(
+            user_id=user_id,
+            catalog=catalog,
+            execution_store=execution_api.store,
+            recent_limit=recent_limit,
+        )
+
+
 @router.get("/api/learning/progress")
 async def get_learning_progress_endpoint(
     request: Request,
@@ -585,8 +613,24 @@ async def get_learning_progress_endpoint(
     recent_limit: int = 15,
 ):
     engine = _require_db_engine(request)
-    return await run_in_threadpool(
+    progress = await run_in_threadpool(
         get_learning_progress, engine, user_id=principal.user.id, recent_limit=recent_limit
+    )
+    progress["coding_practice_progress"] = await run_in_threadpool(
+        _collect_coding_progress, request, principal.user.id, recent_limit=recent_limit
+    )
+    return progress
+
+
+@router.get("/api/learning/coding-progress")
+async def get_coding_practice_progress_endpoint(
+    request: Request,
+    principal: Annotated[Principal, Depends(get_current_user)],
+    recent_limit: int = 10,
+):
+    """State 6.7.6: Account-scoped accepted/attempted coding submissions (read-only, zero duplicate schema)."""
+    return await run_in_threadpool(
+        _collect_coding_progress, request, principal.user.id, recent_limit=recent_limit
     )
 
 
@@ -696,4 +740,7 @@ async def get_personal_dashboard_endpoint(
     principal: Annotated[Principal, Depends(get_current_user)],
 ):
     engine = _require_db_engine(request)
-    return await run_in_threadpool(get_personal_dashboard, engine, user_id=principal.user.id)
+    coding = await run_in_threadpool(_collect_coding_progress, request, principal.user.id, recent_limit=10)
+    return await run_in_threadpool(
+        get_personal_dashboard, engine, user_id=principal.user.id, coding_progress=coding
+    )
