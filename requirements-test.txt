@@ -1,7 +1,9 @@
 # Reproducible offline test & evaluation test dependencies (CI + local verification).
-# Production backend Docker image uses backend/requirements.txt only (no eval bloat).
+# Production backend Docker image uses backend/requirements.txt only (no eval/legacy bloat).
 -r backend/requirements.txt
 -r evaluation/requirements.txt
 pandas>=2.0,<3
+streamlit>=1.35,<2
+requests>=2.31,<3
 pytest>=8.0,<10
 pytest-asyncio>=0.23,<2

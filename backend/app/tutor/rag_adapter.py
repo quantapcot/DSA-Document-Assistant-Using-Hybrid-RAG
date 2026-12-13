@@ -85,7 +85,14 @@ def validate_approved_system_manifest(
         doc_file = base_dir / fname
         if not fname or not doc_file.is_file():
             raise ValueError(f"Document file missing: {fname}")
-        actual_hash = hashlib.sha256(doc_file.read_bytes()).hexdigest()
+        raw_bytes = doc_file.read_bytes()
+        actual_hash = hashlib.sha256(raw_bytes).hexdigest()
+        if actual_hash != expected_hash and doc_file.suffix.lower() in {".md", ".txt"}:
+            # Cross-platform Git EOL compatibility (Windows CRLF vs Linux LF) without relaxing content integrity
+            alt_bytes = raw_bytes.replace(b"\r\n", b"\n") if b"\r\n" in raw_bytes else raw_bytes.replace(b"\n", b"\r\n")
+            alt_hash = hashlib.sha256(alt_bytes).hexdigest()
+            if alt_hash == expected_hash:
+                actual_hash = alt_hash
         if actual_hash != expected_hash:
             raise ValueError(f"SHA-256 mismatch for document {fname}")
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from evaluation.path_resolver import verify_file_sha256
 from evaluation.state4.run_manifest import compute_file_sha256
 
 REPO = Path(__file__).resolve().parents[1]
@@ -91,7 +92,7 @@ def test_dataset_manifest_and_option_b_freeze_integrity():
     assert manifest["heldout_contamination_disclosure"]["preliminary_offline_retrieval_observed"] is True
     assert manifest["heldout_contamination_disclosure"]["used_for_candidate_tuning"] is False
     for fname, meta in manifest["active_files"].items():
-        assert compute_file_sha256(DS_DIR / fname) == meta["sha256"]
+        assert verify_file_sha256(DS_DIR / fname, meta["sha256"], allow_crlf_text_fallback=True)["matches"] is True
 
     opt_b = json.loads((S4_DIR / "option_b_manifest.json").read_text(encoding="utf-8"))
     assert opt_b["live_execution_authorized"] is True

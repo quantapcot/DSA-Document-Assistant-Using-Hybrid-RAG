@@ -160,6 +160,10 @@ def verify_file_sha256(
             lf_sha = hashlib.sha256(raw_bytes.replace(b"\r\n", b"\n")).hexdigest()
             if lf_sha == expected_sha256:
                 return {"matches": True, "actual_sha256": lf_sha, "raw_sha256": raw_sha, "eol_normalized": True}
+        elif b"\n" in raw_bytes:
+            crlf_sha = hashlib.sha256(raw_bytes.replace(b"\n", b"\r\n")).hexdigest()
+            if crlf_sha == expected_sha256:
+                return {"matches": True, "actual_sha256": crlf_sha, "raw_sha256": raw_sha, "eol_normalized": True}
     return {"matches": False, "actual_sha256": raw_sha, "eol_normalized": False}
 
 
