@@ -73,6 +73,22 @@ _ALIASES = (
     ("Open Addressing", "địa chỉ mở"),
     ("Amortized Analysis", "phân tích khấu hao"),
     ("A* Search", "a star search", "a star", "thuật toán a star", "tìm kiếm a star"),
+    (
+        "Disjoint Set",
+        "disjoint sets",
+        "disjoint set union",
+        "disjoint-set union",
+        "disjoint-set-union",
+        "DSU",
+        "union find",
+        "union-find",
+        "tập hợp không giao nhau",
+        "tập không giao nhau",
+        "tập hợp rời nhau",
+        "hệ thống các tập không giao nhau",
+    ),
+    ("Pseudopolynomial Time", "pseudopolynomial", "pseudo-polynomial", "thời gian giả đa thức"),
+    ("Subset Sum", "bài toán tổng tập con"),
 )
 _COMPARISON = re.compile(
     r"^(?:please\s+|hãy\s+)?(?:so sánh|phân biệt|compare|khác nhau giữa|"

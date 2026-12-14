@@ -5,6 +5,8 @@ import logging
 import time
 from uuid import UUID, uuid4
 
+from fastapi import HTTPException
+
 from app.auth.errors import auth_error
 from app.core.config import settings
 from app.generation.llm_client import LLMError, request_deadline
@@ -201,6 +203,10 @@ class TutorService:
                     completion_budget=completion_budget,
                     required=required_rag,
                     deadline=deadline,
+                    message_builder=lambda block: self.prompt_builder.build(
+                        context,
+                        evidence_block=block,
+                    ).messages,
                 )
                 if rag_res.grounding_status == GroundingStatus.RETRIEVAL_UNAVAILABLE:
                     self._check_deadline(deadline)
@@ -246,12 +252,36 @@ class TutorService:
                         disclaimer=DEFAULT_TUTOR_DISCLAIMER,
                     )
                 if rag_res.has_evidence and rag_res.packed is not None:
-                    packed_evidences = rag_res.packed.evidences
-                    require_citations = required_rag
-                    built = self.prompt_builder.build(
+                    candidate_built = self.prompt_builder.build(
                         context,
                         evidence_block=rag_res.packed.formatted_prompt_block,
                     )
+                    if not required_rag:
+                        try:
+                            enforce_token_budget(
+                                candidate_built.messages,
+                                candidate_built.response_format,
+                                max_completion_tokens=completion_budget,
+                                max_admission_tokens=self.max_admission_tokens,
+                            )
+                        except HTTPException as exc:
+                            is_budget_overflow = (
+                                exc.status_code == 413
+                                and isinstance(exc.detail, dict)
+                                and exc.detail.get("code") == "token_budget_exceeded"
+                            )
+                            if not is_budget_overflow:
+                                raise
+                            logger.info(
+                                "tutor_optional_rag_dropped_for_budget request_id=%s mode=%s",
+                                trace_id,
+                                request.mode.value,
+                            )
+                            candidate_built = None
+                    if candidate_built is not None:
+                        packed_evidences = rag_res.packed.evidences
+                        require_citations = required_rag
+                        built = candidate_built
 
             reserved_estimate = enforce_token_budget(
                 built.messages,

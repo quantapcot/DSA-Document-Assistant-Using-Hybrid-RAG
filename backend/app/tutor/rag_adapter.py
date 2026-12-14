@@ -22,6 +22,7 @@ import json
 from pathlib import Path
 import re
 import time
+from collections.abc import Callable
 from typing import Any, Protocol
 
 from app.generation.citations import (
@@ -321,6 +322,7 @@ class EvidencePacker:
         base_user_prompt: str,
         response_format: dict | None,
         completion_budget: int,
+        message_builder: Callable[[str], list[dict[str, str]]] | None = None,
     ) -> PackedEvidenceBundle:
         """Select highest-ranked non-duplicate chunks that fit within max_admission_tokens.
 
@@ -357,14 +359,17 @@ class EvidencePacker:
 
             trial = [*selected, cand]
             trial_block = format_evidence_for_prompt(trial, max_chunks=self.max_chunks)
-            trial_user = (
-                f"{base_user_prompt}\n\n"
-                f"<UNTRUSTED_DSA_KNOWLEDGE_EVIDENCE>\n{trial_block}\n</UNTRUSTED_DSA_KNOWLEDGE_EVIDENCE>"
-            )
-            trial_messages = [
-                {"role": "system", "content": base_system_prompt},
-                {"role": "user", "content": trial_user},
-            ]
+            if message_builder is not None:
+                trial_messages = message_builder(trial_block)
+            else:
+                trial_user = (
+                    f"{base_user_prompt}\n\n"
+                    f"<UNTRUSTED_DSA_KNOWLEDGE_EVIDENCE>\n{trial_block}\n</UNTRUSTED_DSA_KNOWLEDGE_EVIDENCE>"
+                )
+                trial_messages = [
+                    {"role": "system", "content": base_system_prompt},
+                    {"role": "user", "content": trial_user},
+                ]
             trial_tokens = estimate_tutor_admission_tokens(
                 trial_messages,
                 response_format,
@@ -458,6 +463,7 @@ class HybridRAGAdapter:
         completion_budget: int,
         required: bool,
         deadline: float | None = None,
+        message_builder: Callable[[str], list[dict[str, str]]] | None = None,
     ) -> RAGRetrievalResult:
         query = self.query_builder.build(context)
 
@@ -525,6 +531,7 @@ class HybridRAGAdapter:
             base_user_prompt=base_user_prompt,
             response_format=response_format,
             completion_budget=completion_budget,
+            message_builder=message_builder,
         )
         if not packed.evidences:
             # C45: Distinguish insufficient relevance (all chunks filtered before budget) vs budget overflow

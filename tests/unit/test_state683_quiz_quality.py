@@ -68,7 +68,7 @@ def test_build_deterministic_questions_covers_stack_binary_search_and_sorting():
         _ev("e3", "Thuật toán sắp xếp chèn Insertion Sort chèn từng phần tử key vào đoạn đã sắp xếp ở mỗi lượt pass."),
     ]
     qs_stack = build_deterministic_questions("Stack", evs, [1, 2, 3], max_count=2)
-    assert len(qs_stack) == 1 and qs_stack[0]["correct_index"] in range(4)
+    assert len(qs_stack) == 2 and all(q["correct_index"] in range(4) for q in qs_stack)
 
     qs_bs = build_deterministic_questions("Binary Search", evs, [1, 2], max_count=1)
     assert len(qs_bs) == 1 and "[3, 5]" in qs_bs[0]["options"][qs_bs[0]["correct_index"]]

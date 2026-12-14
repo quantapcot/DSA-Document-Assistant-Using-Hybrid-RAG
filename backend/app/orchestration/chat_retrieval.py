@@ -5,7 +5,6 @@ import logging
 import re
 
 from app.generation.abstention import SCORE_THRESHOLDS, evidence_score
-from app.generation.citations import MAX_EVIDENCES
 from .intent_router import ChatQueryPlan, MAX_CHAT_RETRIEVALS, SearchTarget, concept_targets, match_text
 
 logger = logging.getLogger(__name__)

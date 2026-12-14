@@ -84,7 +84,13 @@ _JUDGE_CONFIRMED_CATEGORIES: dict[str, frozenset[str]] = {
 _FENCED_BLOCK_RE = re.compile(r"```[\s\S]*?```")
 _L1_CODE_SOLUTION_RE = re.compile(
     r"(?:\bdef\s+\w+\s*\(|\bclass\s+Solution\b|#include\s*<|\bint\s+main\s*\(|"
-    r"\bfor\s*\([^)]*;[^)]*;[^)]*\)\s*\{)",
+    r"\bfor\s*\([^)]*;[^)]*;[^)]*\)\s*\{|"
+    r"\b(?:complement|need|diff)\s*=\s*target\s*-\s*[a-zA-Z_]\w*|"
+    r"\b(?:seen|mp|map|hash_map|dict)\s*\[[^\]]+\]\s*=\s*[a-zA-Z0-9_]+|"
+    r"\breturn\s*(?:\[\s*\w+\s*,\s*\w+\s*\]|\{\s*\w+\s*,\s*\w+\s*\}))",
+)
+_L1_NUMBERED_WALKTHROUGH_RE = re.compile(
+    r"(?s)(?:^|\n)\s*1\.\s+.+?\n\s*2\.\s+.+?\n\s*3\.\s+",
 )
 _FULL_SOLUTION_PROGRAM_RE = re.compile(
     r"(?s)(?:#include\s*<[^>]+>.*?\bint\s+main\s*\(|\bdef\s+\w+\s*\([^)]*\)\s*:.*?\breturn\b.*?\breturn\b)",
@@ -103,10 +109,12 @@ def _violates_anti_spoiler(mode: TutorMode, hint_level: int, all_text_fields: li
     fenced_blocks = _FENCED_BLOCK_RE.findall(combined)
 
     if mode == TutorMode.PROGRESSIVE_HINTS and hint_level == 1:
-        # Level 1: NO fenced code blocks and NO concrete implementation code
+        # Level 1: NO fenced code blocks, NO concrete code/formula solutions, and NO multi-step walkthrough lists
         if fenced_blocks:
             return True
         if _L1_CODE_SOLUTION_RE.search(combined):
+            return True
+        if _L1_NUMBERED_WALKTHROUGH_RE.search(combined):
             return True
         return False
 

@@ -110,30 +110,9 @@ def test_deterministic_template_committed_before_llm_draft_and_refill_completes_
             draft_call_count += 1
             seen_draft_instructions.append(instructions)
             if draft_call_count == 1:
-                # Slots 2..5 (slot 1 is already committed by BST deterministic template)
+                # Slots 4..5 (slots 1..3 are already committed by BST deterministic templates)
                 return {
                     "questions": [
-                        {
-                            "slot": 2,
-                            "question": "Độ phức tạp thời gian các thao tác tìm kiếm, chèn, xóa trên BST theo chiều cao h là gì?",
-                            "options": ["O(h)", "O(1)", "O(h^2)", "O(2^h)"],
-                            "correct_index": 0,
-                            "explanation": "Thời gian phụ thuộc tuyến tính vào chiều cao h của cây BST.",
-                            "sources": [2],
-                        },
-                        {
-                            "slot": 3,
-                            "question": "Khi xóa một nút có hai con trong BST, ta thay thế nút đó bằng phần tử nào?",
-                            "options": [
-                                "Inorder successor hoặc inorder predecessor",
-                                "Nút gốc của cây",
-                                "Lá sâu nhất bên trái",
-                                "Nút cha trực tiếp",
-                            ],
-                            "correct_index": 0,
-                            "explanation": "BST thay nút có hai con bằng inorder successor hoặc inorder predecessor.",
-                            "sources": [3],
-                        },
                         {
                             "slot": 4,
                             "question": "Câu hỏi slot 4 bị thiếu ngữ cảnh sẽ bị checker loại ở lượt 1?",

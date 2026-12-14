@@ -139,12 +139,55 @@ _BOILERPLATE_HEADING = re.compile(
     r"(?:chương trình\s+\d+|demo\b|bài tập\b|solve hard computational))", re.I,
 )
 _OCR_CORRUPTED_HEADING = re.compile(
-    r"^(?:Ồ\s+THỊ|G\s+NGHỆ|[A-ZÀ-Ỹ]\s+[A-ZÀ-Ỹ]{3,})|^\w+\s*\(\w+$",
+    r"^(?:Ồ\s+THỊ|G\s+NGHỆ|[A-ZÀ-Ỹ]\s+[A-ZÀ-Ỹ]{3,})|^\w+\s*\(\w+$|"
+    r"[∈∀∃∑∏]|^(?:Và|Hoặc|Nhưng|Nếu|Khi)\s+|"
+    r"\b(?:có|của|là|và|hoặc|nào|từ|cho)\s*$|^[A-Z]\s+và\s+",
 )
 _TOC_CHUNK = re.compile(
     r"(?:\.{4,}\s*\d+|^\s*(?:table of contents|contents|mục lục)\b|error!\s*bookmark not defined)",
     re.I | re.M,
 )
+_LECTURE_INDEX_TAG_RE = re.compile(r"\(L\d{1,2}\)", re.I)
+_SUBSTANTIVE_EXPLANATION_RE = re.compile(
+    r"(?:\b(?:definition|algorithm|complexity|property|properties|operation|operations|invariant|"
+    r"travers|insert|delete|search|sort|shortest|spanning|queue|stack|heap|balance|rotation|"
+    r"định nghĩa|thuật toán|giải thuật|độ phức tạp|tính chất|thao tác|duyệt|chèn|xóa|tìm kiếm|cân bằng)\b|O\s*\()",
+    re.I,
+)
+_SPECIALIZED_AUTOMATA_RE = re.compile(r"(?:suffix\s+automaton|ô\s*tô\s*mát\s+hậu\s*tố|automaton|finite\s+state)", re.I)
+
+
+def _is_syllabus_or_heading_only(text: str) -> bool:
+    """Reject lecture-schedule indexes (e.g., multiple '(L08)/(L09)' tags) or heading-only stubs."""
+    stripped = re.sub(r"\s+", " ", text or "").strip()
+    if len(stripped) < 20 or len(stripped.split()) < 4:
+        return True
+    lecture_tags = _LECTURE_INDEX_TAG_RE.findall(stripped)
+    if len(lecture_tags) >= 2 and len(stripped) < 420:
+        return True
+    if len(lecture_tags) == 1 and len(stripped.split()) <= 8:
+        return True
+    return False
+
+
+def _score_passage_for_concept(item: dict, title: str) -> int:
+    """Rank candidate passages by direct concept-evidence alignment (Phase B2)."""
+    text = str(item.get("text") or "")
+    section = str(item.get("section") or "")
+    first_line = text.strip().partition("\n")[0]
+    score = 0
+    if _heading(section) == title or _heading(first_line) == title:
+        score += 4
+    if _SUBSTANTIVE_EXPLANATION_RE.search(text):
+        score += 2
+    if len(text.strip()) >= 120:
+        score += 1
+    if _LECTURE_INDEX_TAG_RE.search(text) and len(text.strip()) < 300:
+        score -= 3
+    # Penalize unrelated specialized automata passages when grounding general graph/tree concepts
+    if _SPECIALIZED_AUTOMATA_RE.search(text) and not _SPECIALIZED_AUTOMATA_RE.search(title):
+        score -= 6
+    return score
 _CODE_OR_FRAGMENT = re.compile(
     r"(?://|#pragma|->|::|==|!=|<=|>=|[\[\]{}=<>]|"
     r"\b(?:int|void|char|bool|float|double|vector|def|return|if|for|while|else|import|include)\s+[A-Za-z_]\w*\s*[(\[<]|"
@@ -177,7 +220,7 @@ def _heading(raw):
     words = normalized_text(title)
     if not words or words in _PLACEHOLDERS or len(title) > 85 or len(words.split()) > 10:
         return None
-    if _OCR_CORRUPTED_HEADING.search(title):
+    if _OCR_CORRUPTED_HEADING.search(title) or title.count("(") != title.count(")"):
         return None
     if _SENTENCE.search(title) or _BOILERPLATE_HEADING.match(title) or _CODE_OR_FRAGMENT.search(title):
         return None
@@ -312,6 +355,8 @@ def build_curriculum(evidence, topic):
         section = item.get("section") or ""
         if _TOC_CHUNK.search(raw_text) or (section and re.search(r"\b(?:table of contents|contents|mục lục)\b", section, re.I)):
             continue
+        if _is_syllabus_or_heading_only(raw_text):
+            continue
         if not matches(raw_text):
             continue
         fingerprint = normalized_text(raw_text)
@@ -323,17 +368,27 @@ def build_curriculum(evidence, topic):
                 continue
             key = _canonical_topic_key(title)
             titles.setdefault(key, title)
-            if len(grouped[key]) < 2:
-                grouped[key].append((fingerprint, item))
+            grouped[key].append((fingerprint, item))
     catalog, passages, labels = [], [], {}
-    for key, items in grouped.items():
+    for key, raw_items in grouped.items():
+        concept_title = titles[key]
+        ranked = sorted(
+            raw_items,
+            key=lambda pair: _score_passage_for_concept(pair[1], concept_title),
+            reverse=True,
+        )
+        # Drop passages with strongly negative concept alignment (e.g., Suffix Automaton for Directed Graph)
+        aligned = [pair for pair in ranked if _score_passage_for_concept(pair[1], concept_title) >= 0]
+        chosen_items = (aligned or ranked)[:2]
+        if not aligned and _SPECIALIZED_AUTOMATA_RE.search(str(chosen_items[0][1].get("text") or "")):
+            continue
         sources = []
-        for fingerprint, item in items:
+        for fingerprint, item in chosen_items:
             if fingerprint not in labels:
                 passages.append({**item, "text": item["text"][:_PASSAGE_CHARS]})
                 labels[fingerprint] = len(passages)
             sources.append(labels[fingerprint])
-        catalog.append(Topic(f"T{len(catalog) + 1}", titles[key], tuple(sources)))
+        catalog.append(Topic(f"T{len(catalog) + 1}", concept_title, tuple(sources)))
     logger.info("roadmap catalog input=%d topics=%d passages=%d", len(evidence), len(catalog), len(passages))
     return catalog, passages
 
@@ -465,21 +520,24 @@ def order_topics(catalog, graph):
 def select_roadmap_topics(ordered, graph, topic: str | None = None, *, max_topics: int | None = None):
     """Prioritize exact canonical goal subtopics and their prerequisites before applying ROADMAP_MAX_TOPICS cutoff."""
     cap = max_topics if max_topics is not None else settings.ROADMAP_MAX_TOPICS
-    if len(ordered) <= cap or not topic:
+    if not topic:
+        return list(ordered[:cap])
+    canonical_in_ordered = [t for t in ordered if t.title in _CONCEPTS]
+    if len(ordered) <= cap and len(canonical_in_ordered) < 6:
         return list(ordered[:cap])
     priority_names = set(priority_subtopics_for_goal(topic))
     by_id = {t.id: t for t in ordered}
-    must_keep: set[str] = set()
+    selected_ids: set[str] = set()
 
     def include_with_ancestors(tid: str) -> None:
         stack = [tid]
         while stack:
             cur = stack.pop()
-            if cur in must_keep or cur not in by_id:
+            if cur in selected_ids or cur not in by_id:
                 continue
-            must_keep.add(cur)
+            selected_ids.add(cur)
             for dep in graph.get(cur, ()):
-                if dep not in must_keep:
+                if dep not in selected_ids:
                     stack.append(dep)
 
     # Priority 0: Exact canonical goal subtopics + their prerequisite ancestors
@@ -487,16 +545,26 @@ def select_roadmap_topics(ordered, graph, topic: str | None = None, *, max_topic
         if entry.title in priority_names:
             include_with_ancestors(entry.id)
 
-    selected_ids = set(must_keep)
-    # Priority 1: Remaining canonical DSA concepts; Priority 2: Free-form headings (pedagogical tier order)
-    ranked_rest = sorted(
-        (t for t in ordered if t.id not in selected_ids),
-        key=lambda t: (t.title not in _CONCEPTS, pedagogical_tier(t.title)),
+    # Priority 1: Remaining canonical DSA concepts (with their prerequisite ancestors)
+    ranked_canonical = sorted(
+        (t for t in canonical_in_ordered if t.id not in selected_ids),
+        key=lambda t: pedagogical_tier(t.title),
     )
-    for entry in ranked_rest:
+    for entry in ranked_canonical:
         if len(selected_ids) >= cap:
             break
-        selected_ids.add(entry.id)
+        include_with_ancestors(entry.id)
+    # Priority 2: Free-form headings ONLY when canonical concepts are scarce (< min(6, cap)),
+    # preventing granular slide fragments (e.g. "Tạo một cây rỗng") from diluting concept-driven roadmaps.
+    if len(selected_ids) < min(6, cap):
+        ranked_freeform = sorted(
+            (t for t in ordered if t.id not in selected_ids and t.title not in _CONCEPTS),
+            key=lambda t: pedagogical_tier(t.title),
+        )
+        for entry in ranked_freeform:
+            if len(selected_ids) >= min(6, cap):
+                break
+            selected_ids.add(entry.id)
     # Preserve strict topological order; if must_keep itself exceeds cap, prioritize priority_names first
     chosen = [entry for entry in ordered if entry.id in selected_ids]
     if len(chosen) > cap:
@@ -508,15 +576,19 @@ def select_roadmap_topics(ordered, graph, topic: str | None = None, *, max_topic
 def roadmap_batches(ordered, passages, *, graph=None, topic: str | None = None):
     """Batch roadmap topics so each draft/review call fits comfortably inside the TPM quota."""
     max_batch_topics = 4
-    budget = min(settings.ROADMAP_SOURCE_BUDGET, 4200)
+    budget = min(settings.ROADMAP_SOURCE_BUDGET, 6500)
     chosen = select_roadmap_topics(ordered, graph or {}, topic)
-    batch, cost = [], 0
+    batch, batch_labels, cost = [], set(), 0
     for topic_entry in chosen:
-        size = sum(len(passages[label - 1]["text"].encode("utf-8")) + 200 for label in topic_entry.sources)
+        new_labels = [label for label in topic_entry.sources if label not in batch_labels]
+        size = sum(len(passages[label - 1]["text"].encode("utf-8")) + 200 for label in new_labels)
         if batch and (len(batch) >= max_batch_topics or cost + size > budget):
             yield batch
-            batch, cost = [], 0
+            batch, batch_labels, cost = [], set(), 0
+            new_labels = list(topic_entry.sources)
+            size = sum(len(passages[label - 1]["text"].encode("utf-8")) + 200 for label in new_labels)
         batch.append(topic_entry)
+        batch_labels.update(new_labels)
         cost += size
     if batch:
         yield batch

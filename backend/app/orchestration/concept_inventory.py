@@ -7,7 +7,6 @@ and caches per (workspace_id, corpus_id, fingerprint) with explicit invalidation
 """
 from __future__ import annotations
 
-from collections import defaultdict
 import hashlib
 import logging
 import re

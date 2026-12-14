@@ -17,7 +17,7 @@ from app.orchestration.intent_router import MAX_CHAT_RETRIEVALS, plan_chat_query
     ("AVL và BST khác nhau như thế nào?", "comparison", ["AVL", "Binary Search Tree"]),
     ("Compare AVL, BST and splay tree", "comparison", ["AVL", "Binary Search Tree", "splay tree"]),
     ("Độ phức tạp của Merge Sort", "explanation", ["Merge Sort"]),
-    ("How does union-find work?", "explanation", ["union-find"]),
+    ("How does union-find work?", "explanation", ["Disjoint Set"]),
     ("What is a splay tree?", "explanation", ["splay tree"]),
 ])
 def test_chat_query_intents_and_targets(query, intent, names):

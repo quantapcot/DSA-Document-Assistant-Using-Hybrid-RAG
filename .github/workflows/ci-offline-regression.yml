@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main, integration/state-6-final]
   push:
-    branches: [integration/state-6-final]
+    branches: [main, integration/state-6-final, "feat/**", "chore/**"]
 
 jobs:
   backend-offline:

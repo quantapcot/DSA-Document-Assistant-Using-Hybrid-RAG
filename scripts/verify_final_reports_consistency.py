@@ -38,9 +38,11 @@ AUTHORITATIVE_GATE_KEYWORDS: dict[str, str] = {
 
 
 def check_final_docs_consistency(repo_root: Path) -> dict[str, Any]:
-    """Check tracked docs/FINAL_*.md for gate, path, PR, and release-classification consistency."""
+    """Check tracked docs/final/FINAL_*.md (fallback docs/FINAL_*.md) for gate, path, PR, and release consistency."""
     errors: list[str] = []
-    docs_dir = repo_root / "docs"
+    docs_dir = repo_root / "docs" / "final"
+    if not (docs_dir / "FINAL_EVALUATION_CLOSURE_REPORT.md").is_file():
+        docs_dir = repo_root / "docs"
     eval_doc = (docs_dir / "FINAL_EVALUATION_CLOSURE_REPORT.md").read_text(encoding="utf-8")
     checklist_doc = (docs_dir / "FINAL_RELEASE_READINESS_CHECKLIST.md").read_text(encoding="utf-8")
 
@@ -130,12 +132,52 @@ def check_autonomous_closure_artifacts(run_dir: Path) -> dict[str, Any]:
     return {"ok": len(errors) == 0, "errors": errors}
 
 
-def main() -> int:
+def check_strict_evidence_inventory(repo_root: Path) -> dict[str, Any]:
+    """Fail-closed check for mandatory tracked GT/KB manifests and local v5-v8.2 evidence artifacts."""
+    required_paths = [
+        "evaluation/state7/ground_truth/ground_truth_manifest.json",
+        "data/corpus/system_dsa_v1/manifest.json",
+        "artifacts/state7_autonomous_closure/20261214_state7_autonomous_v1/run_manifest.json",
+        "artifacts/state7_live_eval_v5/wave1_chat/checkpoint_live.json",
+        "artifacts/state7_live_eval_v6/wave3_roadmap/checkpoint_live.json",
+        "artifacts/state7_live_eval_v7/wave2_quiz_core8_v7/checkpoint_live.json",
+        "artifacts/state7_live_eval_v8/wave2_quiz_core8_v8/checkpoint_live.json",
+        "artifacts/state7_live_eval_v8_2/batch1_roadmap/checkpoint_live.json",
+    ]
+    missing = [rel for rel in required_paths if not (repo_root / rel).is_file()]
+    return {"ok": len(missing) == 0, "checked_count": len(required_paths), "missing": missing}
+
+
+def main(argv: list[str] | None = None) -> int:
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Verify Final Reports & State 7 Evidence Consistency.")
+    parser.add_argument(
+        "--strict",
+        action="store_true",
+        help="Fail closed if local untracked evaluation artifacts (autonomous closure, v5-v8.2) are missing.",
+    )
+    args = parser.parse_args(argv)
     root = Path(__file__).resolve().parents[1]
     doc_res = check_final_docs_consistency(root)
     run_dir = root / "artifacts" / "state7_autonomous_closure" / "20261214_state7_autonomous_v1"
-    art_res = check_autonomous_closure_artifacts(run_dir) if run_dir.is_dir() else {"ok": True, "skipped": "untracked_artifacts_absent"}
-    out = {"docs_consistency": doc_res, "artifacts_consistency": art_res, "overall_ok": doc_res["ok"] and art_res["ok"]}
+    if run_dir.is_dir():
+        art_res = check_autonomous_closure_artifacts(run_dir)
+    elif args.strict:
+        art_res = {"ok": False, "errors": ["missing_mandatory_autonomous_closure_dir"]}
+    else:
+        art_res = {"ok": True, "skipped": "untracked_artifacts_absent"}
+    out: dict[str, Any] = {
+        "mode": "strict" if args.strict else "ci_compatible",
+        "docs_consistency": doc_res,
+        "artifacts_consistency": art_res,
+    }
+    overall_ok = doc_res["ok"] and art_res["ok"]
+    if args.strict:
+        inv_res = check_strict_evidence_inventory(root)
+        out["strict_evidence_inventory"] = inv_res
+        overall_ok = overall_ok and inv_res["ok"]
+    out["overall_ok"] = overall_ok
     print(json.dumps(out, indent=2))
     return 0 if out["overall_ok"] else 1
 

@@ -56,7 +56,7 @@ from app.orchestration.request_flow import (
     run_in_threadpool,
     study_request_budget,
 )
-from app.schemas.contracts import Citation, QuizRequest
+from app.schemas.contracts import QuizRequest
 
 router = APIRouter(tags=["Learning Integration"])
 
