@@ -465,21 +465,24 @@ def order_topics(catalog, graph):
 def select_roadmap_topics(ordered, graph, topic: str | None = None, *, max_topics: int | None = None):
     """Prioritize exact canonical goal subtopics and their prerequisites before applying ROADMAP_MAX_TOPICS cutoff."""
     cap = max_topics if max_topics is not None else settings.ROADMAP_MAX_TOPICS
-    if len(ordered) <= cap or not topic:
+    if not topic:
+        return list(ordered[:cap])
+    canonical_in_ordered = [t for t in ordered if t.title in _CONCEPTS]
+    if len(ordered) <= cap and len(canonical_in_ordered) < 6:
         return list(ordered[:cap])
     priority_names = set(priority_subtopics_for_goal(topic))
     by_id = {t.id: t for t in ordered}
-    must_keep: set[str] = set()
+    selected_ids: set[str] = set()
 
     def include_with_ancestors(tid: str) -> None:
         stack = [tid]
         while stack:
             cur = stack.pop()
-            if cur in must_keep or cur not in by_id:
+            if cur in selected_ids or cur not in by_id:
                 continue
-            must_keep.add(cur)
+            selected_ids.add(cur)
             for dep in graph.get(cur, ()):
-                if dep not in must_keep:
+                if dep not in selected_ids:
                     stack.append(dep)
 
     # Priority 0: Exact canonical goal subtopics + their prerequisite ancestors
@@ -487,16 +490,26 @@ def select_roadmap_topics(ordered, graph, topic: str | None = None, *, max_topic
         if entry.title in priority_names:
             include_with_ancestors(entry.id)
 
-    selected_ids = set(must_keep)
-    # Priority 1: Remaining canonical DSA concepts; Priority 2: Free-form headings (pedagogical tier order)
-    ranked_rest = sorted(
-        (t for t in ordered if t.id not in selected_ids),
-        key=lambda t: (t.title not in _CONCEPTS, pedagogical_tier(t.title)),
+    # Priority 1: Remaining canonical DSA concepts (with their prerequisite ancestors)
+    ranked_canonical = sorted(
+        (t for t in canonical_in_ordered if t.id not in selected_ids),
+        key=lambda t: pedagogical_tier(t.title),
     )
-    for entry in ranked_rest:
+    for entry in ranked_canonical:
         if len(selected_ids) >= cap:
             break
-        selected_ids.add(entry.id)
+        include_with_ancestors(entry.id)
+    # Priority 2: Free-form headings ONLY when canonical concepts are scarce (< min(6, cap)),
+    # preventing granular slide fragments (e.g. "Tạo một cây rỗng") from diluting concept-driven roadmaps.
+    if len(selected_ids) < min(6, cap):
+        ranked_freeform = sorted(
+            (t for t in ordered if t.id not in selected_ids and t.title not in _CONCEPTS),
+            key=lambda t: pedagogical_tier(t.title),
+        )
+        for entry in ranked_freeform:
+            if len(selected_ids) >= min(6, cap):
+                break
+            selected_ids.add(entry.id)
     # Preserve strict topological order; if must_keep itself exceeds cap, prioritize priority_names first
     chosen = [entry for entry in ordered if entry.id in selected_ids]
     if len(chosen) > cap:
@@ -507,16 +520,20 @@ def select_roadmap_topics(ordered, graph, topic: str | None = None, *, max_topic
 
 def roadmap_batches(ordered, passages, *, graph=None, topic: str | None = None):
     """Batch roadmap topics so each draft/review call fits comfortably inside the TPM quota."""
-    max_batch_topics = 4
-    budget = min(settings.ROADMAP_SOURCE_BUDGET, 4200)
+    max_batch_topics = 6
+    budget = min(settings.ROADMAP_SOURCE_BUDGET, 8000)
     chosen = select_roadmap_topics(ordered, graph or {}, topic)
-    batch, cost = [], 0
+    batch, batch_labels, cost = [], set(), 0
     for topic_entry in chosen:
-        size = sum(len(passages[label - 1]["text"].encode("utf-8")) + 200 for label in topic_entry.sources)
+        new_labels = [label for label in topic_entry.sources if label not in batch_labels]
+        size = sum(len(passages[label - 1]["text"].encode("utf-8")) + 200 for label in new_labels)
         if batch and (len(batch) >= max_batch_topics or cost + size > budget):
             yield batch
-            batch, cost = [], 0
+            batch, batch_labels, cost = [], set(), 0
+            new_labels = list(topic_entry.sources)
+            size = sum(len(passages[label - 1]["text"].encode("utf-8")) + 200 for label in new_labels)
         batch.append(topic_entry)
+        batch_labels.update(new_labels)
         cost += size
     if batch:
         yield batch

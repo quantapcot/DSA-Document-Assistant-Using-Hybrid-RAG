@@ -249,7 +249,7 @@ def _check_answers(topic, candidates, evidence, calls, *, slot_reasons=None):
             reason = "missing_report"
         elif not report.unique_answer:
             reason = "answer_not_unique"
-        elif not report.on_topic:
+        elif not report.on_topic or not check_quiz_topic_alignment(topic, question.question)[0]:
             reason = "off_topic"
         elif not report.self_contained:
             reason = "missing_question_context"
@@ -508,7 +508,7 @@ def _verified_questions(topic, evidence, count, calls, *, concept_names=None):
             if attempt == 0 and len(pending) >= 2:
                 det_items = build_deterministic_questions(
                     topic, evidence, pending, concept_names=concept_names,
-                    max_count=min(2, len(pending) // 2),
+                    max_count=min(3, max(2, len(pending) - 2)),
                 )
                 det_slots = set()
                 for item in det_items:

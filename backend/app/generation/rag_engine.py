@@ -68,9 +68,12 @@ _CHAT_GUIDANCE = {
                   "Khi có nguồn riêng cho từng đối tượng, hãy trích dẫn các nguồn riêng đó.",
     "overview": "Tổng hợp các định nghĩa, loại hoặc phương pháp có trong ngữ cảnh theo câu hỏi. "
                 "Giữ cách phân biệt thuật ngữ và phân loại của tài liệu. Không chuyển thuộc tính từ "
-                "loại này sang loại khác. Gắn trích dẫn ngay sau từng định nghĩa hoặc đặc điểm. "
+                "loại này sang loại khác; phân biệt rõ định nghĩa tổng quát với ràng buộc riêng của "
+                "một biến thể cụ thể (ví dụ cân bằng tổng quát h = O(log n) khác điều kiện riêng của AVL). "
+                "Gắn trích dẫn ngay sau từng định nghĩa hoặc đặc điểm. "
                 "Mục lục chỉ chứng minh một tên mục xuất hiện, không chứng minh cách thuật toán hoạt động.",
-    "explanation": "Tập trung vào nguyên lý, ví dụ hoặc độ phức tạp theo đúng câu hỏi và bằng chứng.",
+    "explanation": "Tập trung vào nguyên lý, ví dụ hoặc độ phức tạp theo đúng câu hỏi và bằng chứng. "
+                   "Phân biệt rõ định nghĩa tổng quát với ràng buộc riêng của từng biến thể thuật toán/cấu trúc dữ liệu.",
 }
 _CHAT_REFUSALS = {
     "no_results": "Chưa tìm thấy đoạn tài liệu phù hợp trong lượt truy xuất này.",

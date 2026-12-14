@@ -224,6 +224,8 @@ _CANONICAL_COMPLEXITY: dict[tuple[str, str], str] = {
     ("bfs", "time"): "O(V + E)",
     ("dfs", "time"): "O(V + E)",
     ("avl_search", "worst_time"): "O(log n)",
+    ("bst_search", "worst_time"): "O(n)",
+    ("quick_sort", "space_avg"): "O(log n)",
     ("dijkstra", "time"): "O((V + E) log V)",
     ("bellman_ford", "time"): "O(V * E)",
     ("hash_table", "expected"): "O(1)",
@@ -441,6 +443,26 @@ def build_deterministic_questions(
                 source_label=lbl,
                 quote=quote,
             )
+            keys2 = [40, 20, 60, 10, 30, 50]
+            pre2 = solve_bst_traversal(keys2, "preorder")
+            in2 = solve_bst_traversal(keys2, "inorder")
+            post2 = solve_bst_traversal(keys2, "postorder")
+            _try_emit(
+                spec={"solver_kind": "bst_traversal", "keys": keys2, "order": "preorder"},
+                question=(
+                    "Xét một BST được xây dựng bằng cách thêm tuần tự các giá trị 40, 20, 60, 10, 30, 50 "
+                    "(nhánh trái nhỏ hơn gốc, nhánh phải lớn hơn gốc). Khi áp dụng phép duyệt tiền tự "
+                    "(Preorder: Gốc -> Trái -> Phải), dãy nút thu được là dãy nào?"
+                ),
+                correct_opt=_format_list(pre2),
+                distractors=[_format_list(in2), _format_list(post2), _format_list(list(reversed(pre2)))],
+                explanation=(
+                    f"Duyệt Preorder (Gốc - Trái - Phải) thăm gốc 40 trước, tiếp theo toàn bộ cây con trái [20, 10, 30] "
+                    f"rồi cây con phải [60, 50], cho kết quả {_format_list(pre2)}."
+                ),
+                source_label=lbl,
+                quote=quote,
+            )
 
     # 2. Hash Table Linear Probing template
     if any(k in topic_and_concepts for k in ("hash", "băm", "probing", "chaining")):
@@ -463,7 +485,7 @@ def build_deterministic_questions(
                 ),
                 correct_opt=str(ans),
                 distractors=[
-                    str([None, 22, 15, 10, 31, 4, None]),
+                    str([None, 22, 31, 10, 4, 15, None]),
                     str([15, 22, None, 10, 31, 4, None]),
                     str([None, 15, 22, 10, 4, 31, None]),
                 ],
@@ -733,6 +755,69 @@ def build_deterministic_questions(
             "Độ phức tạp thời gian trường hợp xấu nhất của thuật toán tìm kiếm nhị phân (Binary Search) trên mảng đã sắp xếp gồm n phần tử là bao nhiêu?",
             "O(log n)", ["O(n)", "O(1)", "O(n log n)"],
             "Mỗi bước tìm kiếm nhị phân loại bỏ một nửa không gian tìm kiếm, nên số phép so sánh tối đa là O(log n).",
+        ),
+        (
+            ("bst", "binary search tree", "nhị phân tìm kiếm"),
+            "bst_search", "worst_time",
+            re.compile(r"\b(?:bst|binary search tree|nhị phân tìm kiếm)\b", re.I),
+            re.compile(r"O\s*\(\s*n\s*\)|suy biến|lệch|skewed", re.I),
+            "Độ phức tạp thời gian tìm kiếm trong trường hợp xấu nhất của cây nhị phân tìm kiếm (BST) không cân bằng gồm n nút là bao nhiêu?",
+            "O(n)", ["O(log n)", "O(1)", "O(n log n)"],
+            "Khi các khóa được chèn theo thứ tự tăng/giảm dần, BST không cân bằng suy biến thành danh sách liên kết có chiều cao O(n), nên tìm kiếm mất O(n).",
+        ),
+        (
+            ("quick sort", "quicksort", "sắp xếp nhanh"),
+            "quick_sort", "space_avg",
+            re.compile(r"\bquick\s*sort\b|sắp xếp nhanh", re.I),
+            re.compile(r"bộ nhớ|memory|space|đệ quy|recursion|in-place", re.I),
+            "Độ phức tạp không gian phụ (ngăn xếp đệ quy) trung bình của thuật toán Quick Sort in-place trên mảng n phần tử là bao nhiêu?",
+            "O(log n)", ["O(1)", "O(n^2)", "O(n log n)"],
+            "Quick Sort in-place không cần mảng phụ O(n) như Merge Sort nhưng vẫn sử dụng ngăn xếp đệ quy có độ sâu trung bình O(log n) (và O(n) trong trường hợp xấu nhất).",
+        ),
+        (
+            ("dijkstra",),
+            "dijkstra", "time",
+            re.compile(r"\bdijkstra\b", re.I),
+            re.compile(r"priority queue|heap|O\s*\(", re.I),
+            "Độ phức tạp thời gian của thuật toán Dijkstra trên đồ thị trọng số không âm biểu diễn bằng danh sách kề khi dùng Binary Min-Heap là bao nhiêu?",
+            "O((V + E) log V)", ["O(V + E)", "O(V^3)", "O(log V)"],
+            "Với Binary Min-Heap và danh sách kề, mỗi đỉnh rút min O(log V) và mỗi cạnh cập nhật khóa O(log V), cho tổng thời gian O((V + E) log V).",
+        ),
+        (
+            ("bfs", "dfs", "breadth", "depth"),
+            "bfs", "time",
+            re.compile(r"\b(?:bfs|dfs|breadth-?first|depth-?first)\b", re.I),
+            re.compile(r"O\s*\(\s*\|?V\|?\s*\+\s*\|?E\|?\s*\)", re.I),
+            "Độ phức tạp thời gian của Full-BFS và Full-DFS khi duyệt đồ thị biểu diễn bằng danh sách kề có V đỉnh và E cạnh là bao nhiêu?",
+            "O(V + E)", ["O(V * E)", "O(V^2)", "O(E log V)"],
+            "Khi dùng danh sách kề, mỗi đỉnh và mỗi cạnh được duyệt tối đa một lần, nên cả Full-BFS và Full-DFS chạy trong O(V + E).",
+        ),
+        (
+            ("hash", "băm"),
+            "hash_table", "expected",
+            re.compile(r"\b(?:hash\s*table|bảng băm)\b", re.I),
+            re.compile(r"O\s*\(\s*1\s*\)", re.I),
+            "Với hàm băm phân bố đều và hệ số tải (load factor) bị chặn hằng số, độ phức tạp thời gian trung bình kỳ vọng cho thao tác tìm kiếm/chèn/xóa trên Hash Table là bao nhiêu?",
+            "O(1)", ["O(log n)", "O(n)", "O(n log n)"],
+            "Dưới giả định hàm băm đều và load factor O(1), độ dài chuỗi va chạm trung bình là hằng số nên tìm kiếm/chèn/xóa đạt kỳ vọng O(1).",
+        ),
+        (
+            ("hash", "băm"),
+            "hash_table", "worst_time",
+            re.compile(r"\b(?:hash\s*table|bảng băm)\b", re.I),
+            re.compile(r"collision|đụng độ|va chạm|O\s*\(\s*n\s*\)", re.I),
+            "Độ phức tạp thời gian trường hợp xấu nhất của thao tác tìm kiếm trong Hash Table (khi tất cả n khóa đều bị đụng độ vào cùng một ô) là bao nhiêu?",
+            "O(n)", ["O(1)", "O(log n)", "O(n log n)"],
+            "Khi mọi khóa băm vào cùng một bucket/chuỗi, việc tìm kiếm phải duyệt tuyến tính qua toàn bộ n phần tử, mất O(n).",
+        ),
+        (
+            ("stack", "ngăn xếp"),
+            "stack_push_pop", "time",
+            re.compile(r"\b(?:stack|ngăn xếp)\b", re.I),
+            re.compile(r"lifo|push|pop|O\s*\(\s*1\s*\)", re.I),
+            "Độ phức tạp thời gian của các thao tác push và pop trên Stack (cài đặt bằng danh sách liên kết hoặc mảng cố định) là bao nhiêu?",
+            "O(1)", ["O(log n)", "O(n)", "O(n log n)"],
+            "Thao tác push và pop chỉ cập nhật trực tiếp phần tử ở đỉnh ngăn xếp (top), nên tốn thời gian hằng số O(1).",
         ),
     ]
     for triggers, alg_key, facet, alg_re, val_re, stem, corr, dists, expl in complexity_templates:
