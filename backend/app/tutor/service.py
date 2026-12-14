@@ -5,6 +5,8 @@ import logging
 import time
 from uuid import UUID, uuid4
 
+from fastapi import HTTPException
+
 from app.auth.errors import auth_error
 from app.core.config import settings
 from app.generation.llm_client import LLMError, request_deadline
