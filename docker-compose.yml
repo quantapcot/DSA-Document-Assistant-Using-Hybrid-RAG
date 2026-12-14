@@ -125,6 +125,7 @@ services:
       QDRANT_URL: http://qdrant:6333
       RETRIEVAL_CONFIG_PATH: /app/configs/retrieval.mvp.yaml
       SESSION_RUNTIME_DIR: /app/data/runtime
+      TUTOR_SYSTEM_MANIFEST_PATH: /app/data/corpus/system_dsa_v1/manifest.json
       HF_HOME: /root/.cache/huggingface
       ENV: ${DSA_BACKEND_ENV:-docker-local}
       FORWARDED_ALLOW_IPS: ${WEB_PROXY_IP:-172.31.250.2}
@@ -132,6 +133,7 @@ services:
     volumes:
       # Keep session registry and temporary uploads across backend restarts.
       - ./data/runtime:/app/data/runtime
+      - ./data/corpus/system_dsa_v1:/app/data/corpus/system_dsa_v1:ro
       - ./configs:/app/configs:ro
       - hf_cache:/root/.cache/huggingface
     healthcheck:

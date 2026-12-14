@@ -1,12 +1,13 @@
 # FINAL RELEASE READINESS CHECKLIST (20 RELEASE GATES: RG-01 – RG-20)
 
 **Evaluation Date:** `2026-12-14`  
-**Final Consolidated `main` SHA:** `2db915300be9fe6529e7010375bd5d6bda7aa5e6` *(PR #33 CLOSED / MERGED; CI Run `#49265396396` SUCCESS; 0 open PRs)*  
-**Academic Baseline Tag (`academic-rc-v1`):** `f1e6468d6bbc4dd5ab8019368bbca5ee9f850411` *(PR #31 merged; untouched)*  
+**Consolidation Baseline (`main`):** `2db915300be9fe6529e7010375bd5d6bda7aa5e6` *(PR #31 & PR #33 CLOSED / MERGED; 0 open PRs)*  
+**Latest Verified CI:** Run `#49271756708` (`841fedd`) — **SUCCESS**  
+**Academic Baseline Tag (`academic-rc-v1`):** `f1e6468d6bbc4dd5ab8019368bbca5ee9f850411` *(already exists on `origin`; no re-creation needed)*  
 **Frozen State 4 Tag:** `state-4-evaluation-closed-v1` → `b37e13c59c69d6f42ff48d34e6b389fdbde4060e` *(untouched)*  
-**Canonical Workspace:** `D:\Intelligent-Document-Workspace\DSA-Document-Assistant-Using-Hybrid-RAG` *(old `D:\DSA-*` locations verified `SAFE_TO_RETIRE` pending explicit PO approval)*  
-**Autonomous Closure Artifacts:** `artifacts/state7_autonomous_closure/20261214_state7_autonomous_v1/` (`human_verified=false`; `96/96` archived files SHA-256 verified, `verify_final_reports_consistency.py --strict` PASS)  
-**Cumulative PO Non-Judge Live Ledger (`v5` + `G4-11` + `v6`):** `110/119` calls, `347,544/348,000` reserved tokens (`0` live calls in Cleanup & Final Runtime Acceptance; `> 177k` fresh-day TPD preserved for Final Demo)
+**Canonical Workspace:** `D:\Intelligent-Document-Workspace\DSA-Document-Assistant-Using-Hybrid-RAG` *(sole active workspace; 8 legacy `D:\DSA-*` paths retired to Recycle Bin & legacy repo archived to `backups/repository/`)*  
+**Autonomous Closure Artifacts:** `artifacts/state7_autonomous_closure/20261214_state7_autonomous_v1/` (`human_verified=false`; `96/96` archived files SHA-256 verified, `verify_final_reports_consistency.py --strict` PASS; `v8.1`/`v8.2` live reruns stopped by Groq TPD quota)  
+**Cumulative PO Non-Judge Live Ledger (`v5` + `G4-11` + `v6`):** `110/119` calls, `347,544/348,000` reserved tokens (`0` live calls in Cleanup & Final Closure; `> 177k` fresh-day TPD preserved for Final Demo)
 
 ---
 
@@ -24,8 +25,8 @@
 
 | Gate | Requirement | Status | Evidence Level | Evidence / Known Limitations | Remaining Action |
 | :--- | :--- | :---: | :--- | :--- | :--- |
-| **RG-01** | Git baseline & integration consistency | **`PASS`** | `MACHINE_VERIFIED` | Only `PR #31` open (`PR #14, #16, #17, #30, #32` closed); `main` & State 4 tag untouched; clean tracked tree | None |
-| **RG-02** | Clean installation (`docker compose` full-stack smoke) | **`PASS`** *(Core stack)* | `REAL INFRASTRUCTURE` | `docker_smoke.py --full-backend` PASS (`EXIT 0`, `14m49s`, `7/7` containers Healthy, Nginx `/ready 200`, model warmup) | Judge0 VM optional stack under RG-12 |
+| **RG-01** | Git baseline & integration consistency | **`PASS`** | `MACHINE_VERIFIED` | PR `#31` & PR `#33` CLOSED / MERGED (`0` open PRs); `academic-rc-v1` & State 4 tags intact; clean canonical tree | None |
+| **RG-02** | Clean installation (`docker compose` full-stack smoke) | **`PASS`** *(Core stack + Tutor RAG)* | `REAL INFRASTRUCTURE` | Canonical `docker compose up -d` PASS (`7/7` services up/healthy, `/ready 200` with `tutor_rag_enabled=true`, `6a04`+`6c02`, model warmup, System KB manifest mounted `:ro`) | Judge0 VM optional stack under RG-12 |
 | **RG-03** | Database migration & persistence | **`PASS`** | `REAL INFRASTRUCTURE` | Distinct non-superuser migrator vs runtime PG16 `6c02` PASS (`test_phase_b_migration_roles_pg16.py`) + `alembic check` PASS | None |
 | **RG-04** | Auth & account isolation | **`PASS`** | `REAL FULL-STACK E2E` | Mailpit/CSRF/refresh + `pre_integration.real.spec.ts` (Alice vs Bob `403`) + `auth.test.tsx` (`16/16`) | None |
 | **RG-05** | Document ingestion & management | **`PASS`** | `OFFLINE UNIT` | Cleaner, source quality guard, orphan cleanup, System KB `403` guard; PR `#14` OCR `DEFERRED` | None |
@@ -38,7 +39,7 @@
 | **RG-12** | Live Judge0 CE execution (`6` live tests + real E2E) | **`SCOPED ACADEMIC ACCEPTANCE`** *(Prod: `BLOCKED`)* | `HISTORICAL PASS` + `ZERO-DIFF PROOF` | **PO Approved Academic Scope:** State 6.5 Impl `COMPLETED`, Historical Qual `PASS` (`0f34b16`), `0` lines modified in Execution Engine/Worker/API (`0f34b16..9acf905`), PG16 `68/68` PASS; Current Live `DEFERRED — ENVIRONMENT UNAVAILABLE` | Not required before Academic Final; required before Production |
 | **RG-13** | Tutor-Judge integration (`6.6.2B` / `6.6.6`) | **`PARTIAL`** | `AI_JUDGED` | Offline Tutor PASS + **Phase D `TUT_12` query-leakage fixed**; historical non-Judge `7/12` (`3` `truncated_json`, `TUT_09`, `TUT_12` FAIL); `wave4_tutor_judge` (`6` ca) `BLOCKED` by RG-12 | Live rerun on VM + PO budget |
 | **RG-14** | Learning History, Progress & Dashboard (`6.7.0–6.7.6`) | **`PASS`** | `REAL FULL-STACK E2E` | Distinct-role PG16 `6c02` PASS + `pre_integration.real.spec.ts` full persistence PASS | None |
-| **RG-15** | Full Backend/Frontend Regression & GitHub CI | **`PASS`** | `MACHINE_VERIFIED` | **GitHub Actions CI 100% GREEN** on `0041789` (Push [`49163243314`](https://github.com/quantapcot/DSA-Document-Assistant-Using-Hybrid-RAG/actions/runs/49163243314), PR #31 [`49163249849`](https://github.com/quantapcot/DSA-Document-Assistant-Using-Hybrid-RAG/actions/runs/49163249849)) + `81/81` Frontend + `verify_final_reports_consistency.py` PASS | None |
+| **RG-15** | Full Backend/Frontend Regression & GitHub CI | **`PASS`** | `MACHINE_VERIFIED` | **GitHub Actions CI 100% GREEN** (Run `#49271756708`); canonical offline **`873 passed, 90 skipped, 0 failed`** (`834 passed, 7 skipped` CI-scope) + `81/81` Frontend Vitest + `verify_final_reports_consistency.py --strict` PASS | None |
 | **RG-16** | Real browser E2E | **`PARTIAL`** | `REAL FULL-STACK E2E` | Real non-Judge `pre_integration.real.spec.ts`: `1/1 PASS` (`9.8s`) + Mock `app.spec.ts`: `18/18 PASS`; live `workspace-execution.real.spec.ts` `BLOCKED` by RG-12 | Run live Judge0 E2E on VM host |
 | **RG-17** | Security verification | **`PASS`** *(non-VM scope)* | `REAL FULL-STACK E2E` | Non-superuser DB roles, `practice_database_role_rejected`, CSRF `403`, cross-account `403`, hidden testcase guard, Tutor anti-spoiler & false-Accepted `503` | Live VM sandbox isolation under RG-12 |
 | **RG-18** | State 7 evaluation closure | **`FAIL`** | `AI_JUDGED` | **`57/57` active units + `5` exceptions automated semantic evaluation COMPLETE** (`49/57` = `85.96%` blinded cross-check agreement; `human_verified=false`); `G4-07/10/12/13` & Roadmap FAIL | PO scope/waiver decision or live rerun budget |
@@ -47,16 +48,7 @@
 
 ---
 
-## 3. Post-Approval Release Tagging Procedure (Execute ONLY After Explicit PO Merge Approval)
+## 3. Release Tagging Status
 
-```powershell
-# A. Academic Project Release Candidate Tag (distinct from Production Release; DO NOT conflate with Production GO):
-#    After PO approves merging PR #31 (integration/state-6-final -> main) for Academic Final submission:
-git fetch origin
-git checkout main
-git pull --ff-only origin main
-git tag -a academic-rc-v1 -m "Academic Project Final Release Candidate (State 1-7; Scoped State 6.5; known LLM quality limitations documented)"
-git push origin academic-rc-v1
-
-# B. Production Release Tag (`final-release-v1`) remains BLOCKED until RG-07, RG-08, RG-09, RG-12, RG-18 meet Production thresholds.
-```
+- **Academic Release Candidate Tag (`academic-rc-v1` → `f1e6468`):** Already created and pushed on `origin`; do **NOT** recreate or move.
+- **Production Release Tag (`final-release-v1`):** Remains **BLOCKED** until `RG-07`, `RG-08`, `RG-09`, `RG-12`, and `RG-18` meet Production thresholds.
