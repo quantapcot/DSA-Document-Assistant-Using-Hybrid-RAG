@@ -31,7 +31,7 @@ _HIDDEN_REFERENCE = re.compile(
     r"\b(?:according to (?:the )?(?:provided |above )?(?:text|document|passage|source)|"
     r"based on (?:the )?(?:provided |above )?(?:text|document|passage|source)|"
     r"(?:shown|mentioned|described) (?:above|in the (?:document|text|passage))|"
-    r"theo (?:tài liệu|văn bản|đoạn trích|đoạn văn|nguồn)\b|"
+    r"(?:theo|trong) (?:tài liệu|văn bản|đoạn trích|đoạn văn|nguồn)\b|"
     r"dựa (?:vào|trên) (?:tài liệu|đoạn trích|văn bản)|"
     r"(?:như|được) (?:trình bày|minh họa|nêu) (?:ở |phía )?trên|(?:hình|bảng|đoạn) (?:ở )?trên)\b"
 )
@@ -535,15 +535,19 @@ def _commit_verified_question(
     # Keep ONLY the checker-verified supporting source label to prevent secondary over-citation (Phase A3)
     verified_labels = [report.source] if report.source in question.sources else list(question.sources[:1])
     verified_set = set(verified_labels)
-    # Remove any dangling inline [k] citation markers in explanation whose source label was trimmed out
-    # (negative lookbehind (?<!\w) ensures array indexing like a[0] or nums[2] is never touched).
-    cleaned_explanation = re.sub(
-        r"(?:\s*\((?:và\s+)?\[\d+\]\)|\s*(?:và|,)\s*\[\d+\]|(?<!\w)\[\d+\])",
-        lambda m: m.group(0)
-        if any(int(num) in verified_set for num in re.findall(r"\d+", m.group(0)))
-        else "",
-        question.explanation,
-    )
+    trimmed_labels = set(question.sources) - verified_set
+    # Remove ONLY dangling inline [k] citation markers whose source label was actually trimmed out,
+    # preserving array indexing (a[0]) and single-element list literals (e.g. [7] in queue trace).
+    if trimmed_labels:
+        cleaned_explanation = re.sub(
+            r"(?:\s*\((?:và\s+)?\[\d+\]\)|\s*(?:và|,)\s*\[\d+\]|(?<!\w)\[\d+\])",
+            lambda m: ""
+            if any(int(num) in trimmed_labels for num in re.findall(r"\d+", m.group(0)))
+            else m.group(0),
+            question.explanation,
+        )
+    else:
+        cleaned_explanation = question.explanation
     cleaned_explanation = re.sub(r"\s{2,}", " ", cleaned_explanation).strip()
     if not cleaned_explanation:
         cleaned_explanation = f"Đáp án được hỗ trợ trực tiếp bởi nguồn [{verified_labels[0]}]."
