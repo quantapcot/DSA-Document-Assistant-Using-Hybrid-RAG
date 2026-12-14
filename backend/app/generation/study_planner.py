@@ -139,7 +139,9 @@ _BOILERPLATE_HEADING = re.compile(
     r"(?:chương trình\s+\d+|demo\b|bài tập\b|solve hard computational))", re.I,
 )
 _OCR_CORRUPTED_HEADING = re.compile(
-    r"^(?:Ồ\s+THỊ|G\s+NGHỆ|[A-ZÀ-Ỹ]\s+[A-ZÀ-Ỹ]{3,})|^\w+\s*\(\w+$",
+    r"^(?:Ồ\s+THỊ|G\s+NGHỆ|[A-ZÀ-Ỹ]\s+[A-ZÀ-Ỹ]{3,})|^\w+\s*\(\w+$|"
+    r"[∈∀∃∑∏]|^(?:Và|Hoặc|Nhưng|Nếu|Khi)\s+|"
+    r"\b(?:có|của|là|và|hoặc|nào|từ|cho)\s*$|^[A-Z]\s+và\s+",
 )
 _TOC_CHUNK = re.compile(
     r"(?:\.{4,}\s*\d+|^\s*(?:table of contents|contents|mục lục)\b|error!\s*bookmark not defined)",
@@ -177,7 +179,7 @@ def _heading(raw):
     words = normalized_text(title)
     if not words or words in _PLACEHOLDERS or len(title) > 85 or len(words.split()) > 10:
         return None
-    if _OCR_CORRUPTED_HEADING.search(title):
+    if _OCR_CORRUPTED_HEADING.search(title) or title.count("(") != title.count(")"):
         return None
     if _SENTENCE.search(title) or _BOILERPLATE_HEADING.match(title) or _CODE_OR_FRAGMENT.search(title):
         return None

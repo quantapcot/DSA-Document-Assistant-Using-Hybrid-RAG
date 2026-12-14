@@ -203,6 +203,10 @@ class TutorService:
                     completion_budget=completion_budget,
                     required=required_rag,
                     deadline=deadline,
+                    message_builder=lambda block: self.prompt_builder.build(
+                        context,
+                        evidence_block=block,
+                    ).messages,
                 )
                 if rag_res.grounding_status == GroundingStatus.RETRIEVAL_UNAVAILABLE:
                     self._check_deadline(deadline)
@@ -260,7 +264,14 @@ class TutorService:
                                 max_completion_tokens=completion_budget,
                                 max_admission_tokens=self.max_admission_tokens,
                             )
-                        except HTTPException:
+                        except HTTPException as exc:
+                            is_budget_overflow = (
+                                exc.status_code == 413
+                                and isinstance(exc.detail, dict)
+                                and exc.detail.get("code") == "token_budget_exceeded"
+                            )
+                            if not is_budget_overflow:
+                                raise
                             logger.info(
                                 "tutor_optional_rag_dropped_for_budget request_id=%s mode=%s",
                                 trace_id,

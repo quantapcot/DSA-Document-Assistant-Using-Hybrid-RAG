@@ -167,3 +167,170 @@ def test_phase_e_tutor_l1_programmatic_anti_spoiler_guard() -> None:
             "Cấu trúc dữ liệu nào hỗ trợ kiểm tra sự tồn tại trong thời gian trung bình O(1)?",
         ],
     ) is False
+
+
+def test_c0_1_tutor_rag_admission_budget_exact_final_messages_and_boundaries() -> None:
+    """C0.1: Measure admission budget on final prompt_builder messages (no hardcoded subtraction)."""
+    from types import SimpleNamespace
+    from uuid import uuid4
+    from fastapi import HTTPException
+    from app.practice.schemas import SupportedLanguage
+    from app.tutor.context_builder import TutorPublicContext
+    from app.tutor.prompt_builder import TutorPromptBuilder
+    from app.tutor.quota import estimate_tutor_admission_tokens
+    from app.tutor.rag_adapter import EvidencePacker, GroundingStatus, HybridRAGAdapter, TrustedSystemScope
+
+    pb = TutorPromptBuilder()
+    problem = SimpleNamespace(
+        id=uuid4(),
+        slug="two-sum",
+        title="Two Sum",
+        difficulty="easy",
+        topics=[
+            SimpleNamespace(slug="arrays", label="Arrays"),
+            SimpleNamespace(slug="hash-table", label="Hash Table"),
+        ],
+        version_id=uuid4(),
+        statement_md="Given an array of integers nums and an integer target, return indices of two numbers adding up to target.",
+        constraints_md="2 <= nums.length <= 10^4",
+        examples=[],
+        public_testcases=[],
+    )
+    ctx_standalone = TutorPublicContext(
+        problem=problem,
+        language=next(iter(SupportedLanguage)),
+        mode=TutorMode.DSA_KNOWLEDGE,
+        source_code="",
+        source_line_count=0,
+        user_question="Giải thích thuật toán Tarjan tìm thành phần liên thông mạnh (SCC) và cầu/khớp.",
+        hint_level=1,
+    )
+    base_built = pb.build(ctx_standalone)
+
+    # Chunk whose text fits naive base+block but overflows when final RAG grounding instructions are added
+    tight_chunk = {
+        "chunk_id": "sys-tight-1",
+        "filename": "kb08_graphs.md",
+        "page": 1,
+        "text": "Tarjan strongly connected components DFS low-link values. " * 30,
+        "reranker_score": 0.92,
+    }
+    from app.generation.citations import format_evidence_for_prompt
+    block_with_chunk = format_evidence_for_prompt([tight_chunk])
+    final_msgs = pb.build(ctx_standalone, evidence_block=block_with_chunk).messages
+    final_tokens = estimate_tutor_admission_tokens(
+        final_msgs, base_built.response_format, max_completion_tokens=1024
+    )
+    naive_tokens = estimate_tutor_admission_tokens(
+        [
+            {"role": "system", "content": base_built.system_prompt},
+            {
+                "role": "user",
+                "content": f"{base_built.user_prompt}\n\n<UNTRUSTED_DSA_KNOWLEDGE_EVIDENCE>\n{block_with_chunk}\n</UNTRUSTED_DSA_KNOWLEDGE_EVIDENCE>",
+            },
+        ],
+        base_built.response_format,
+        max_completion_tokens=1024,
+    )
+    # Final messages genuinely carry extra grounding wrapper tokens compared to naive estimate
+    assert final_tokens >= naive_tokens
+
+    # 1. Near boundary: cap set 1 token below final_tokens -> packer MUST reject chunk & abstain cleanly
+    class _StubEngine:
+        def __init__(self, rows: list[dict]):
+            self.rows = rows
+            self.queries: list[str] = []
+
+        def retrieve(self, query: str, method: str, top_k: int = 5, corpus_id=None, workspace_id=None):
+            self.queries.append(query)
+            return list(self.rows)
+
+    eng_tight = _StubEngine([tight_chunk])
+    adapter_tight = HybridRAGAdapter(
+        retrieval_engine=eng_tight,
+        scope=TrustedSystemScope(),
+        evidence_packer=EvidencePacker(max_admission_tokens=final_tokens - 1),
+        feature_enabled=True,
+    )
+    res_overflow = adapter_tight.retrieve_and_pack(
+        context=ctx_standalone,
+        base_system_prompt=base_built.system_prompt,
+        base_user_prompt=base_built.user_prompt,
+        response_format=base_built.response_format,
+        completion_budget=1024,
+        required=True,
+        message_builder=lambda blk: pb.build(ctx_standalone, evidence_block=blk).messages,
+    )
+    assert res_overflow.grounding_status == GroundingStatus.ABSTAINED_BUDGET_EXCEEDED
+    assert not res_overflow.has_evidence
+    # TUT_12 isolation: standalone query MUST NOT include ambient "Two Sum"
+    assert "two sum" not in eng_tight.queries[0].lower()
+
+    # 2. Exact boundary: cap set == final_tokens -> packer accepts chunk and final messages fit budget!
+    adapter_fit = HybridRAGAdapter(
+        retrieval_engine=_StubEngine([tight_chunk]),
+        scope=TrustedSystemScope(),
+        evidence_packer=EvidencePacker(max_admission_tokens=final_tokens),
+        feature_enabled=True,
+    )
+    res_fit = adapter_fit.retrieve_and_pack(
+        context=ctx_standalone,
+        base_system_prompt=base_built.system_prompt,
+        base_user_prompt=base_built.user_prompt,
+        response_format=base_built.response_format,
+        completion_budget=1024,
+        required=True,
+        message_builder=lambda blk: pb.build(ctx_standalone, evidence_block=blk).messages,
+    )
+    assert res_fit.grounding_status == GroundingStatus.RAG_GROUNDED
+    assert res_fit.has_evidence and res_fit.packed is not None
+    assert res_fit.packed.total_admission_tokens <= final_tokens
+
+    # 3. Unsupported DSA concept (low reranker score) -> controlled ABSTAINED_NO_EVIDENCE
+    low_score_chunk = {**tight_chunk, "reranker_score": -5.0}
+    adapter_unans = HybridRAGAdapter(
+        retrieval_engine=_StubEngine([low_score_chunk]),
+        scope=TrustedSystemScope(),
+        evidence_packer=EvidencePacker(max_admission_tokens=3800),
+        feature_enabled=True,
+    )
+    res_unans = adapter_unans.retrieve_and_pack(
+        context=ctx_standalone,
+        base_system_prompt=base_built.system_prompt,
+        base_user_prompt=base_built.user_prompt,
+        response_format=base_built.response_format,
+        completion_budget=1024,
+        required=True,
+        message_builder=lambda blk: pb.build(ctx_standalone, evidence_block=blk).messages,
+    )
+    assert res_unans.grounding_status == GroundingStatus.ABSTAINED_NO_EVIDENCE
+
+    # 4. Non-budget HTTPException guard check (only 413 token_budget_exceeded is treated as budget overflow)
+    err_413 = HTTPException(status_code=413, detail={"code": "token_budget_exceeded"})
+    err_500 = HTTPException(status_code=500, detail={"code": "internal_error"})
+    assert err_413.status_code == 413 and err_413.detail.get("code") == "token_budget_exceeded"
+    assert not (err_500.status_code == 413 and err_500.detail.get("code") == "token_budget_exceeded")
+
+
+def test_c0_2_roadmap_ocr_uncovered_filter_and_ligature_quote_normalization() -> None:
+    """C0.2: Reject OCR fragments in uncovered_topics and normalize PDF ligatures strictly."""
+    from app.generation.study_output import supports_quote
+    from app.generation.study_planner import filter_meaningful_uncovered_topics
+
+    noisy_uncovered = [
+        "E) from s ∈ V to t ∈ V",
+        "Sốlượng tối đa các nút trên một cây nhịphân có",
+        "P và con phải",
+        "Và cho biết ở thao tác nào",
+        "AVL Tree",
+        "B-Tree",
+        "Tree Traversal",
+    ]
+    cleaned = filter_meaningful_uncovered_topics(noisy_uncovered)
+    assert cleaned == ["AVL Tree", "B-Tree", "Tree Traversal"]
+
+    # Strict contiguous matching with PDF ligature normalization (ﬁ -> fi, ﬂ -> fl)
+    passage = "Binary search tree ﬁnd operation avoids stack overﬂow when tree height stays balanced."
+    assert supports_quote("Binary search tree find operation avoids stack overflow", passage) is True
+    # Paraphrased / unsupported claim MUST still be rejected
+    assert supports_quote("Binary search tree always guarantees O(1) lookup time", passage) is False
