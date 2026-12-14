@@ -410,8 +410,13 @@ def collect_preflight_status(
         ground_truth_manifest_path=ground_truth_manifest_path,
         system_kb_manifest_path=system_kb_manifest_path,
     )
+    from app.generation.llm_client import groq_credential_status
+
+    cred_status = groq_credential_status()
     key = settings.GROQ_API_KEY
-    key_configured = bool(key and key.get_secret_value().strip())
+    key_configured = bool(key and key.get_secret_value().strip()) or any(
+        v["configured"] for v in cred_status.values()
+    )
     return {
         "live_llm_calls": 0,
         "candidate_identity_verified": True,
@@ -422,6 +427,7 @@ def collect_preflight_status(
         },
         "effective_groq_quota_config": {
             "groq_api_key_configured": key_configured,
+            "groq_task_credential_groups": cred_status,
             "groq_model": str(settings.GROQ_MODEL),
             "groq_requests_per_minute": int(settings.GROQ_REQUESTS_PER_MINUTE),
             "groq_tokens_per_minute": int(settings.GROQ_TOKENS_PER_MINUTE),

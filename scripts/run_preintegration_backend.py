@@ -10,8 +10,9 @@ from uuid import uuid4
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "backend"))
 
-# C70: Unconditionally forbid live Groq calls even when local .env defines GROQ_API_KEY
-os.environ["GROQ_API_KEY"] = ""
+# C70: Unconditionally forbid live Groq calls even when local .env defines GROQ_API_KEY*
+for _k in ("GROQ_API_KEY", "GROQ_API_KEY_CHAT", "GROQ_API_KEY_QUIZ", "GROQ_API_KEY_ROADMAP", "GROQ_API_KEY_TUTOR"):
+    os.environ[_k] = ""
 os.environ.setdefault("ENV", "test")
 
 from alembic import command
@@ -140,6 +141,10 @@ def _install_mocked_llm() -> None:
     import json
 
     cfg_mod.settings.GROQ_API_KEY = ""
+    cfg_mod.settings.GROQ_API_KEY_CHAT = None
+    cfg_mod.settings.GROQ_API_KEY_QUIZ = None
+    cfg_mod.settings.GROQ_API_KEY_ROADMAP = None
+    cfg_mod.settings.GROQ_API_KEY_TUTOR = None
 
     def _forbid_live_groq(*_args, **_kwargs):
         raise RuntimeError("Live Groq provider calls are strictly blocked in pre-integration E2E runner.")

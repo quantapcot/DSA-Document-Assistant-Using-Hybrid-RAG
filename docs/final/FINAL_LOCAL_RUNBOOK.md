@@ -26,7 +26,7 @@
    - `AUTH_DATABASE_URL=postgresql+psycopg://dsa_auth:<url-encoded-password>@postgres:5432/dsa_auth`
    - `AUTH_SECRET_KEY` (`python -c "import secrets; print(secrets.token_hex(32))"`)
    - `AUTH_EMAIL_OUTBOX_KEY` (`python -c "import base64,secrets; print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())"`)
-   - `GROQ_API_KEY` (valid Groq key; set `GROQ_REQUESTS_PER_MINUTE`, `GROQ_TOKENS_PER_MINUTE`, `GROQ_TOKENS_PER_DAY` per verified quota)
+   - `GROQ_API_KEY` (valid Groq key; optional task-specific overrides `GROQ_API_KEY_CHAT`, `GROQ_API_KEY_QUIZ`, `GROQ_API_KEY_ROADMAP`, `GROQ_API_KEY_TUTOR` map fixed tasks to credentials with legacy fallback only when unset and zero cross-key retry; set `GROQ_REQUESTS_PER_MINUTE`, `GROQ_TOKENS_PER_MINUTE`, `GROQ_TOKENS_PER_DAY` per verified quota)
    - Set `TUTOR_RAG_ENABLED=true` once System KB v1.1.0 is indexed into `dsa_chunks_v2_e5`.
 3. Build and start the Core Learning Stack (runs unified `auth-migrate`: **Alembic `6a04` + Learning `6c02`** under `AUTH_MIGRATION_DATABASE_URL` if set, with optional `LEARNING_RUNTIME_ROLE` least-privilege grants):
    ```powershell

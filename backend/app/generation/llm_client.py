@@ -12,6 +12,57 @@ from .provider_budget import BudgetError, estimate_tokens, provider_budget
 
 logger = logging.getLogger(__name__)
 _RETRY_DELAYS = (1, 2)
+TASK_CREDENTIAL_GROUPS: dict[str, tuple[str, str]] = {
+    "chat": ("CHAT", "GROQ_API_KEY_CHAT"),
+    "quiz_generation": ("QUIZ", "GROQ_API_KEY_QUIZ"),
+    "quiz_verification": ("QUIZ", "GROQ_API_KEY_QUIZ"),
+    "revision": ("ROADMAP", "GROQ_API_KEY_ROADMAP"),
+    "tutor": ("TUTOR", "GROQ_API_KEY_TUTOR"),
+}
+
+
+def _extract_secret(value) -> str | None:
+    if value is None:
+        return None
+    raw = value.get_secret_value() if hasattr(value, "get_secret_value") else str(value)
+    stripped = raw.strip()
+    return stripped or None
+
+
+def resolve_groq_credential(task: str) -> tuple[str | None, str, str]:
+    """Select fixed task-specific Groq API key, falling back ONLY if unset to legacy GROQ_API_KEY.
+
+    Returns ``(api_key_or_none, credential_group_label, credential_source)``.
+    Never performs cross-key fallback on provider errors and never logs raw secrets.
+    """
+    group, attr_name = TASK_CREDENTIAL_GROUPS.get(task, ("LEGACY", ""))
+    if attr_name:
+        dedicated = _extract_secret(getattr(settings, attr_name, None))
+        if dedicated:
+            return dedicated, group, "dedicated"
+    legacy = _extract_secret(getattr(settings, "GROQ_API_KEY", None))
+    if legacy:
+        return legacy, "LEGACY", "legacy"
+    return None, group, "unconfigured"
+
+
+def groq_credential_status() -> dict[str, dict[str, object]]:
+    """Return safe, secret-free configuration status for the four task credential groups."""
+    legacy_ok = _extract_secret(getattr(settings, "GROQ_API_KEY", None)) is not None
+    status: dict[str, dict[str, object]] = {}
+    for group, attr_name in (
+        ("CHAT", "GROQ_API_KEY_CHAT"),
+        ("QUIZ", "GROQ_API_KEY_QUIZ"),
+        ("ROADMAP", "GROQ_API_KEY_ROADMAP"),
+        ("TUTOR", "GROQ_API_KEY_TUTOR"),
+    ):
+        dedicated_ok = _extract_secret(getattr(settings, attr_name, None)) is not None
+        status[group] = {
+            "configured": dedicated_ok or legacy_ok,
+            "source": "dedicated" if dedicated_ok else ("legacy" if legacy_ok else "unconfigured"),
+            "env_var": attr_name,
+        }
+    return status
 request_deadline: ContextVar[float | None] = ContextVar("llm_request_deadline", default=None)
 quiz_provider_calls: ContextVar[int | None] = ContextVar("quiz_provider_calls", default=None)
 provider_stage: ContextVar[str] = ContextVar("provider_stage", default="chat")
@@ -194,9 +245,9 @@ def _retry_after(error):
 def generate_answer(system_prompt, user_prompt, *, temperature=0.3, max_tokens=1024,
                     task="chat", raise_errors=False, response_format=None, stage=None):
     """Generate text, returning an empty string when extraction is needed."""
-    key = settings.GROQ_API_KEY
+    api_key, credential_group, credential_source = resolve_groq_credential(task)
     payload = [{"role": "system", "content": system_prompt}, {"role": "user", "content": user_prompt}]
-    if not key or not key.get_secret_value().strip():
+    if not api_key:
         if raise_errors:
             raise LLMError("not_configured")
         return ""
@@ -207,7 +258,7 @@ def generate_answer(system_prompt, user_prompt, *, temperature=0.3, max_tokens=1
             raise
         return ""
     if settings.GROQ_TOKENS_PER_MINUTE <= 0 and not settings.GROQ_ALLOW_UNCONFIGURED_QUOTA:
-        logger.warning("LLM call blocked task=%s reason=tpm_quota_unconfigured", task)
+        logger.warning("LLM call blocked task=%s group=%s reason=tpm_quota_unconfigured", task, credential_group)
         if raise_errors:
             raise LLMError("not_configured")
         return ""
@@ -216,6 +267,8 @@ def generate_answer(system_prompt, user_prompt, *, temperature=0.3, max_tokens=1
     failure = "timeout"
     last_error_meta: tuple[str | None, int | None, str | None] = (None, None, None)
     metrics = study_metrics.get()
+    # Shared provider/model admission scope so multiple task keys never multiply organization quota.
+    budget_scope = f"{settings.GROQ_BASE_URL}|{settings.GROQ_MODEL}"
     for attempt in range(len(_RETRY_DELAYS) + 1):
         remaining = _remaining(deadline)
         if remaining <= 0:
@@ -227,7 +280,7 @@ def generate_answer(system_prompt, user_prompt, *, temperature=0.3, max_tokens=1
                 budget_guard(estimated_prompt + max_tokens, stage or task)
             admission_started = time.monotonic()
             reservation = provider_budget.acquire(
-                f"{settings.GROQ_BASE_URL}|{key.get_secret_value()}|{settings.GROQ_MODEL}",
+                budget_scope,
                 estimated_prompt + max_tokens,
                 rpm=settings.GROQ_REQUESTS_PER_MINUTE, tpm=settings.GROQ_TOKENS_PER_MINUTE,
                 rpd=settings.GROQ_REQUESTS_PER_DAY, tpd=settings.GROQ_TOKENS_PER_DAY,
@@ -239,6 +292,8 @@ def generate_answer(system_prompt, user_prompt, *, temperature=0.3, max_tokens=1
                 metrics.provider_call_records.append({
                     "stage": stage or task,
                     "task": task,
+                    "credential_group": credential_group,
+                    "credential_source": credential_source,
                     "attempt": attempt + 1,
                     "is_retry": attempt > 0,
                     "reserved_prompt_tokens": estimated_prompt if "estimated_prompt" in locals() else None,
@@ -255,8 +310,9 @@ def generate_answer(system_prompt, user_prompt, *, temperature=0.3, max_tokens=1
             totals = metrics.token_usage.setdefault(stage or task, {})
             for name, count in (("reserved_prompt_tokens", estimated_prompt), ("reserved_completion_tokens", max_tokens)):
                 totals[name] = totals.get(name, 0) + count
-        logger.info("groq admission stage=%s reserved_prompt=%d reserved_completion=%d wait_ms=%.1f",
-                    stage or task, estimated_prompt, max_tokens, (time.monotonic() - admission_started) * 1000)
+        logger.info("groq admission stage=%s group=%s reserved_prompt=%d reserved_completion=%d wait_ms=%.1f",
+                    stage or task, credential_group, estimated_prompt, max_tokens,
+                    (time.monotonic() - admission_started) * 1000)
         remaining = _remaining(deadline)
         if remaining <= 0:
             provider_budget.finish(reservation)
@@ -278,7 +334,7 @@ def generate_answer(system_prompt, user_prompt, *, temperature=0.3, max_tokens=1
             try:
                 result = _call_groq(
                     payload, model=settings.GROQ_MODEL,
-                    api_key=key.get_secret_value(), temperature=temperature, max_tokens=max_tokens,
+                    api_key=api_key, temperature=temperature, max_tokens=max_tokens,
                     timeout=min(timeout, remaining), response_format=response_format,
                 ).strip()
             except Exception as call_err:
@@ -303,6 +359,8 @@ def generate_answer(system_prompt, user_prompt, *, temperature=0.3, max_tokens=1
                         rec = {
                             "stage": stage or task,
                             "task": task,
+                            "credential_group": credential_group,
+                            "credential_source": credential_source,
                             "attempt": attempt + 1,
                             "is_retry": attempt > 0,
                             "reserved_prompt_tokens": estimated_prompt,
@@ -319,7 +377,8 @@ def generate_answer(system_prompt, user_prompt, *, temperature=0.3, max_tokens=1
                         if call_provider_code is not None:
                             rec["provider_code"] = call_provider_code
                         metrics.provider_call_records.append(rec)
-                logger.info("groq task=%s attempt=%d elapsed_ms=%.1f", task, attempt + 1, elapsed)
+                logger.info("groq task=%s group=%s attempt=%d elapsed_ms=%.1f",
+                            task, credential_group, attempt + 1, elapsed)
             if _remaining(deadline) <= 0:
                 raise LLMError("timeout")
             return result
@@ -334,12 +393,12 @@ def generate_answer(system_prompt, user_prompt, *, temperature=0.3, max_tokens=1
             if _remaining(deadline) <= delay:
                 failure = "timeout"
                 break
-            logger.info("Retrying LLM task=%s reason=%s", task, failure)
+            logger.info("Retrying LLM task=%s group=%s reason=%s", task, credential_group, failure)
             time.sleep(delay)
     err_type, err_status, err_code = last_error_meta
     logger.warning(
-        "LLM task failed task=%s reason=%s error_type=%s http_status=%s provider_code=%s",
-        task, failure, err_type, err_status, err_code,
+        "LLM task failed task=%s group=%s reason=%s error_type=%s http_status=%s provider_code=%s",
+        task, credential_group, failure, err_type, err_status, err_code,
     )
     if raise_errors:
         raise LLMError("provider" if failure == "provider_unavailable" else failure)

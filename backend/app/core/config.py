@@ -22,6 +22,10 @@ class Settings(BaseSettings):
     PRACTICE_EXECUTION_WORKER_ROLE: str = ""
 
     GROQ_API_KEY: SecretStr | None = None
+    GROQ_API_KEY_CHAT: SecretStr | None = None
+    GROQ_API_KEY_QUIZ: SecretStr | None = None
+    GROQ_API_KEY_ROADMAP: SecretStr | None = None
+    GROQ_API_KEY_TUTOR: SecretStr | None = None
     GROQ_BASE_URL: str = "https://api.groq.com/openai/v1"
     GROQ_MODEL: str = "openai/gpt-oss-120b"
     # Set these to verified account/model limits. A positive GROQ_TOKENS_PER_MINUTE is
