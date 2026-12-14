@@ -147,6 +147,47 @@ _TOC_CHUNK = re.compile(
     r"(?:\.{4,}\s*\d+|^\s*(?:table of contents|contents|mục lục)\b|error!\s*bookmark not defined)",
     re.I | re.M,
 )
+_LECTURE_INDEX_TAG_RE = re.compile(r"\(L\d{1,2}\)", re.I)
+_SUBSTANTIVE_EXPLANATION_RE = re.compile(
+    r"(?:\b(?:definition|algorithm|complexity|property|properties|operation|operations|invariant|"
+    r"travers|insert|delete|search|sort|shortest|spanning|queue|stack|heap|balance|rotation|"
+    r"định nghĩa|thuật toán|giải thuật|độ phức tạp|tính chất|thao tác|duyệt|chèn|xóa|tìm kiếm|cân bằng)\b|O\s*\()",
+    re.I,
+)
+_SPECIALIZED_AUTOMATA_RE = re.compile(r"(?:suffix\s+automaton|ô\s*tô\s*mát\s+hậu\s*tố|automaton|finite\s+state)", re.I)
+
+
+def _is_syllabus_or_heading_only(text: str) -> bool:
+    """Reject lecture-schedule indexes (e.g., multiple '(L08)/(L09)' tags) or heading-only stubs."""
+    stripped = re.sub(r"\s+", " ", text or "").strip()
+    if len(stripped) < 20 or len(stripped.split()) < 4:
+        return True
+    lecture_tags = _LECTURE_INDEX_TAG_RE.findall(stripped)
+    if len(lecture_tags) >= 2 and len(stripped) < 420:
+        return True
+    if len(lecture_tags) == 1 and len(stripped.split()) <= 8:
+        return True
+    return False
+
+
+def _score_passage_for_concept(item: dict, title: str) -> int:
+    """Rank candidate passages by direct concept-evidence alignment (Phase B2)."""
+    text = str(item.get("text") or "")
+    section = str(item.get("section") or "")
+    first_line = text.strip().partition("\n")[0]
+    score = 0
+    if _heading(section) == title or _heading(first_line) == title:
+        score += 4
+    if _SUBSTANTIVE_EXPLANATION_RE.search(text):
+        score += 2
+    if len(text.strip()) >= 120:
+        score += 1
+    if _LECTURE_INDEX_TAG_RE.search(text) and len(text.strip()) < 300:
+        score -= 3
+    # Penalize unrelated specialized automata passages when grounding general graph/tree concepts
+    if _SPECIALIZED_AUTOMATA_RE.search(text) and not _SPECIALIZED_AUTOMATA_RE.search(title):
+        score -= 6
+    return score
 _CODE_OR_FRAGMENT = re.compile(
     r"(?://|#pragma|->|::|==|!=|<=|>=|[\[\]{}=<>]|"
     r"\b(?:int|void|char|bool|float|double|vector|def|return|if|for|while|else|import|include)\s+[A-Za-z_]\w*\s*[(\[<]|"
@@ -314,6 +355,8 @@ def build_curriculum(evidence, topic):
         section = item.get("section") or ""
         if _TOC_CHUNK.search(raw_text) or (section and re.search(r"\b(?:table of contents|contents|mục lục)\b", section, re.I)):
             continue
+        if _is_syllabus_or_heading_only(raw_text):
+            continue
         if not matches(raw_text):
             continue
         fingerprint = normalized_text(raw_text)
@@ -325,17 +368,27 @@ def build_curriculum(evidence, topic):
                 continue
             key = _canonical_topic_key(title)
             titles.setdefault(key, title)
-            if len(grouped[key]) < 2:
-                grouped[key].append((fingerprint, item))
+            grouped[key].append((fingerprint, item))
     catalog, passages, labels = [], [], {}
-    for key, items in grouped.items():
+    for key, raw_items in grouped.items():
+        concept_title = titles[key]
+        ranked = sorted(
+            raw_items,
+            key=lambda pair: _score_passage_for_concept(pair[1], concept_title),
+            reverse=True,
+        )
+        # Drop passages with strongly negative concept alignment (e.g., Suffix Automaton for Directed Graph)
+        aligned = [pair for pair in ranked if _score_passage_for_concept(pair[1], concept_title) >= 0]
+        chosen_items = (aligned or ranked)[:2]
+        if not aligned and _SPECIALIZED_AUTOMATA_RE.search(str(chosen_items[0][1].get("text") or "")):
+            continue
         sources = []
-        for fingerprint, item in items:
+        for fingerprint, item in chosen_items:
             if fingerprint not in labels:
                 passages.append({**item, "text": item["text"][:_PASSAGE_CHARS]})
                 labels[fingerprint] = len(passages)
             sources.append(labels[fingerprint])
-        catalog.append(Topic(f"T{len(catalog) + 1}", titles[key], tuple(sources)))
+        catalog.append(Topic(f"T{len(catalog) + 1}", concept_title, tuple(sources)))
     logger.info("roadmap catalog input=%d topics=%d passages=%d", len(evidence), len(catalog), len(passages))
     return catalog, passages
 
@@ -522,8 +575,8 @@ def select_roadmap_topics(ordered, graph, topic: str | None = None, *, max_topic
 
 def roadmap_batches(ordered, passages, *, graph=None, topic: str | None = None):
     """Batch roadmap topics so each draft/review call fits comfortably inside the TPM quota."""
-    max_batch_topics = 6
-    budget = min(settings.ROADMAP_SOURCE_BUDGET, 8000)
+    max_batch_topics = 4
+    budget = min(settings.ROADMAP_SOURCE_BUDGET, 6500)
     chosen = select_roadmap_topics(ordered, graph or {}, topic)
     batch, batch_labels, cost = [], set(), 0
     for topic_entry in chosen:
