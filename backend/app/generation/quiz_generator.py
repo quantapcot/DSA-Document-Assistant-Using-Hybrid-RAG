@@ -429,10 +429,11 @@ def _draft_batch(
         "Write in Vietnamese, retaining standard English DSA terms. Distinguish theoretical questions "
         "from calculation/trace questions. Include all inputs, conventions, and algorithm preconditions "
         "(e.g., sorted input for Binary Search, non-negative weights for Dijkstra, average vs worst case, "
-        "load-factor/collision assumptions for Hashing). Never refer to a source, hidden passage, figure "
+        "load-factor/collision assumptions for Hashing). Define every symbol or variable (such as Q, B, M, D, h, V, E) "
+        "explicitly inside the question stem before using it. Never refer to a source, hidden passage, figure "
         "or example not shown in the stem. Use four mutually exclusive, plausible options with exactly one "
-        "correct answer (never write two equivalent restatements). Cite one to three source labels and explain "
-        "why the answer is correct based on those sources without unsupported claims. Use concise wording and "
+        "correct answer (never write two equivalent restatements). Cite ONLY the exact 1–2 source labels that "
+        "directly support the stem and explanation (never pad with loosely related secondary sources). Use concise wording and "
         "avoid fill-in-the-blank questions. Return slot, question, options, correct_index, explanation and sources. "
         "Copy slot numbers exactly. correct_index is zero-based. "
         f"Ask about different facts than these accepted questions: "
@@ -473,11 +474,16 @@ def _commit_verified_question(
         reject("quiz.final", "duplicate_question", slot=question.slot)
         record_verification_trace("quiz.final", slot=question.slot, status="rejected", reason="duplicate_question")
         return False
-    sources = citations_for_labels(evidence, question.sources)
+    # Keep ONLY the checker-verified supporting source label to prevent secondary over-citation (Phase A3)
+    verified_labels = [report.source] if report.source in question.sources else list(question.sources[:1])
+    sources = citations_for_labels(evidence, verified_labels)
     sources = [source.model_copy(update={"snippet": report.quote}) if source.label == report.source
                else source for source in sources]
     built = QuizQuestion(
-        **question.model_dump(exclude={"slot", "problem_spec"}), topic=topic, evidence=sources,
+        **question.model_dump(exclude={"slot", "problem_spec", "sources"}),
+        sources=verified_labels,
+        topic=topic,
+        evidence=sources,
     )
     if not _is_structurally_valid_question(built):
         reject("quiz.final", "structural_guard_failed", slot=question.slot)
@@ -505,7 +511,7 @@ def _verified_questions(topic, evidence, count, calls, *, concept_names=None):
         logger.info("quiz pass=%d pending=%d", attempt + 1, len(pending))
         try:
             llm_pending = pending
-            if attempt == 0 and len(pending) >= 2:
+            if attempt == 0 and len(pending) >= 3:
                 det_items = build_deterministic_questions(
                     topic, evidence, pending, concept_names=concept_names,
                     max_count=min(3, max(2, len(pending) - 2)),
@@ -583,6 +589,55 @@ def _verified_questions(topic, evidence, count, calls, *, concept_names=None):
         for slot in llm_pending:
             if slot not in approved and slot in bp_by_slot:
                 failed_attributes.setdefault(slot, set()).add(bp_by_slot[slot])
+
+    # Phase A1: Deterministic refill for any remaining missing slots after LLM passes (0 extra LLM calls;
+    # `_commit_verified_question` deduplicates strictly against `fingerprints`).
+    missing_slots = [slot for slot in range(1, count + 1) if slot not in approved]
+    if missing_slots and count >= 3:
+        all_det = build_deterministic_questions(
+            topic,
+            evidence,
+            list(range(1, count + 5)),
+            concept_names=concept_names,
+            max_count=count + 4,
+        )
+        slot_iter = iter(missing_slots)
+        next_slot = next(slot_iter, None)
+        for item in all_det:
+            if next_slot is None:
+                break
+            cand = Candidate(
+                slot=next_slot,
+                question=item["question"],
+                options=item["options"],
+                correct_index=item["correct_index"],
+                explanation=item["explanation"],
+                sources=item["sources"],
+            )
+            ver = Verification(
+                slot=next_slot,
+                correct_index=item["correct_index"],
+                unique_answer=True,
+                on_topic=True,
+                self_contained=True,
+                vietnamese=True,
+                source=item["sources"][0],
+                quote=item["quote"],
+            )
+            if _commit_verified_question(approved, fingerprints, topic, evidence, cand, ver):
+                if metrics := study_metrics.get():
+                    metrics.deterministic_verified += 1
+                record_verification_trace(
+                    "quiz.deterministic_refill",
+                    slot=next_slot,
+                    status="verified",
+                    solver_kind=(item.get("problem_spec") or {}).get("solver_kind"),
+                    problem_spec=item.get("problem_spec"),
+                )
+                next_slot = next(slot_iter, None)
+        if len(approved) == count:
+            failure = None
+
     return [approved[slot] for slot in sorted(approved)], failure
 
 

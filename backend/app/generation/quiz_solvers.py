@@ -208,6 +208,98 @@ def solve_insertion_sort_pass(arr: Sequence[int], passes: int) -> list[int]:
     return nums
 
 
+def solve_avl_rotation(left_height: int, right_height: int, child_left_height: int, child_right_height: int) -> str:
+    """Determine the required AVL rebalancing rotation (LL, RR, LR, RL, or Balanced)."""
+    lh = _require_int(left_height, "left_height")
+    rh = _require_int(right_height, "right_height")
+    clh = _require_int(child_left_height, "child_left_height")
+    crh = _require_int(child_right_height, "child_right_height")
+    bf = lh - rh
+    if bf > 1:
+        return "LL" if (clh - crh) >= 0 else "LR"
+    if bf < -1:
+        return "RR" if (clh - crh) <= 0 else "RL"
+    return "Balanced"
+
+
+def solve_dijkstra_distances(edges: Sequence[Sequence[Any]], start: str) -> dict[str, int]:
+    """Compute exact shortest-path distances on a non-negative weighted directed graph via Dijkstra."""
+    adj: dict[str, list[tuple[str, int]]] = {str(start): []}
+    for row in edges:
+        if len(row) < 3:
+            raise ValueError("Dijkstra edge must be (u, v, w)")
+        u, v, w = str(row[0]), str(row[1]), _require_int(row[2], "weight")
+        if w < 0:
+            raise ValueError("Dijkstra requires non-negative edge weights")
+        adj.setdefault(u, []).append((v, w))
+        adj.setdefault(v, [])
+    dist: dict[str, int] = {str(start): 0}
+    pq: list[tuple[int, str]] = [(0, str(start))]
+    while pq:
+        d, u = heapq.heappop(pq)
+        if d > dist.get(u, 10**18):
+            continue
+        for v, w in adj.get(u, ()):
+            nd = d + w
+            if nd < dist.get(v, 10**18):
+                dist[v] = nd
+                heapq.heappush(pq, (nd, v))
+    return dict(sorted(dist.items()))
+
+
+def solve_bfs_distances(adj: Mapping[str, Sequence[str]], start: str) -> dict[str, int]:
+    """Compute exact shortest unweighted hop counts from `start` via BFS."""
+    dist: dict[str, int] = {str(start): 0}
+    q: deque[str] = deque([str(start)])
+    while q:
+        u = q.popleft()
+        for v in adj.get(u, ()):
+            sv = str(v)
+            if sv not in dist:
+                dist[sv] = dist[u] + 1
+                q.append(sv)
+    return dict(sorted(dist.items()))
+
+
+def solve_merge_step(left: Sequence[int], right: Sequence[int]) -> list[int]:
+    """Merge two ascending sorted arrays deterministically."""
+    a = _require_int_seq(left, "left")
+    b = _require_int_seq(right, "right")
+    if a != sorted(a) or b != sorted(b):
+        raise ValueError("solve_merge_step requires sorted inputs")
+    out: list[int] = []
+    i = j = 0
+    while i < len(a) and j < len(b):
+        if a[i] <= b[j]:
+            out.append(a[i])
+            i += 1
+        else:
+            out.append(b[j])
+            j += 1
+    out.extend(a[i:])
+    out.extend(b[j:])
+    return out
+
+
+def solve_min_heap_extract(heap_arr: Sequence[int]) -> list[int]:
+    """Return 0-based Min-Heap array after removing the minimum root via sift-down."""
+    h = _require_int_seq(heap_arr, "heap_arr")
+    if not h:
+        raise ValueError("Heap cannot be empty")
+    heapq.heapify(h)
+    heapq.heappop(h)
+    return h
+
+
+def solve_load_factor(num_keys: int, table_size: int) -> str:
+    """Return exact load factor alpha = n / m formatted to 2 decimal places."""
+    n = _require_int(num_keys, "num_keys")
+    m = _require_int(table_size, "table_size")
+    if n < 0 or m <= 0:
+        raise ValueError("Invalid load factor parameters")
+    return f"{n / m:.2f}"
+
+
 # Canonical complexity facts under standard textbook assumptions (C54):
 # - dijkstra: binary min-heap on non-negative edge weights with adjacency list
 # - bellman_ford: adjacency/edge list, V vertices and E edges
@@ -224,7 +316,9 @@ _CANONICAL_COMPLEXITY: dict[tuple[str, str], str] = {
     ("bfs", "time"): "O(V + E)",
     ("dfs", "time"): "O(V + E)",
     ("avl_search", "worst_time"): "O(log n)",
+    ("bst_search", "avg_time"): "O(log n)",
     ("bst_search", "worst_time"): "O(n)",
+    ("build_heap", "time"): "O(n)",
     ("quick_sort", "space_avg"): "O(log n)",
     ("dijkstra", "time"): "O((V + E) log V)",
     ("bellman_ford", "time"): "O(V * E)",
@@ -249,6 +343,12 @@ SUPPORTED_SOLVERS = {
     "queue_ops",
     "binary_search_trace",
     "insertion_sort_pass",
+    "avl_rotation",
+    "dijkstra_distances",
+    "bfs_distances",
+    "merge_step",
+    "min_heap_extract",
+    "load_factor",
     "complexity_fact",
 }
 
@@ -291,6 +391,24 @@ def verify_deterministic_problem(spec: Mapping[str, Any]) -> dict[str, Any]:
             ans = solve_binary_search_trace(spec["arr"], _require_int(spec["target"], "target"))
         elif kind == "insertion_sort_pass":
             ans = solve_insertion_sort_pass(spec["arr"], _require_int(spec["passes"], "passes"))
+        elif kind == "avl_rotation":
+            ans = solve_avl_rotation(
+                spec["left_height"], spec["right_height"], spec["child_left_height"], spec["child_right_height"]
+            )
+        elif kind == "dijkstra_distances":
+            dist_map = solve_dijkstra_distances(spec["edges"], str(spec["start"]))
+            ans = dist_map[str(spec["target"])] if spec.get("target") is not None else dist_map
+        elif kind == "bfs_distances":
+            start = str(spec["start"])
+            adj = spec["adj"] if spec.get("adj") is not None else _edges_to_adj(spec["edges"], start)
+            dist_map = solve_bfs_distances(adj, start)
+            ans = dist_map[str(spec["target"])] if spec.get("target") is not None else dist_map
+        elif kind == "merge_step":
+            ans = solve_merge_step(spec["left"], spec["right"])
+        elif kind == "min_heap_extract":
+            ans = solve_min_heap_extract(spec["heap"])
+        elif kind == "load_factor":
+            ans = solve_load_factor(spec["num_keys"], spec["table_size"])
         else:
             ans = verify_complexity_fact(str(spec["algorithm"]), str(spec["facet"]))
             if ans is None:
@@ -819,6 +937,24 @@ def build_deterministic_questions(
             "O(1)", ["O(log n)", "O(n)", "O(n log n)"],
             "Thao tác push và pop chỉ cập nhật trực tiếp phần tử ở đỉnh ngăn xếp (top), nên tốn thời gian hằng số O(1).",
         ),
+        (
+            ("heap", "đống", "priority queue", "hàng đợi ưu tiên"),
+            "build_heap", "time",
+            re.compile(r"\b(?:heap|đống|build[_ -]?heap|heapify)\b", re.I),
+            re.compile(r"O\s*\(\s*n\s*\)|bottom[- ]?up|tuyến tính|linear", re.I),
+            "Độ phức tạp thời gian xây dựng một Binary Heap từ mảng n phần tử chưa sắp xếp theo phương pháp bottom-up (build-heap dùng sift-down) là bao nhiêu?",
+            "O(n)", ["O(n log n)", "O(log n)", "O(n^2)"],
+            "Phân tích tổng chiều cao các nút theo phương pháp bottom-up cho thấy phần lớn nút ở gần lá có chiều cao nhỏ, nên tổng chi phí build-heap là O(n).",
+        ),
+        (
+            ("bst", "binary search tree", "nhị phân tìm kiếm"),
+            "bst_search", "avg_time",
+            re.compile(r"\b(?:bst|binary search tree|nhị phân tìm kiếm)\b", re.I),
+            re.compile(r"O\s*\(\s*log\s*n\s*\)|cân bằng|balanced|chiều cao|height", re.I),
+            "Khi một cây nhị phân tìm kiếm (BST) gồm n nút có chiều cao cân bằng h = O(log n), độ phức tạp thời gian tìm kiếm một khóa là bao nhiêu?",
+            "O(log n)", ["O(1)", "O(n^2)", "O(n log n)"],
+            "Mỗi bước tìm kiếm trong BST đi xuống một mức của cây theo phép so sánh với khóa nút hiện tại, nên khi chiều cao h = O(log n) chi phí là O(log n).",
+        ),
     ]
     for triggers, alg_key, facet, alg_re, val_re, stem, corr, dists, expl in complexity_templates:
         if len(results) >= max_count:
@@ -840,5 +976,151 @@ def build_deterministic_questions(
                     source_label=lbl,
                     quote=quote,
                 )
+
+    # Phase A1: Additional evidence-grounded algorithmic trace templates (AVL, Dijkstra, BFS dist, Merge, Heap extract, Hash alpha)
+    if len(results) < max_count and "avl" in topic_and_concepts:
+        hit = _find_evidence_for_template(
+            evidence,
+            [re.compile(r"\bavl\b", re.I), re.compile(r"xoay|rotat|cân bằng|balance|height|chiều cao", re.I)],
+        )
+        if hit:
+            lbl, quote = hit
+            ans_rot = solve_avl_rotation(3, 1, 1, 2)
+            _try_emit(
+                spec={"solver_kind": "avl_rotation", "left_height": 3, "right_height": 1, "child_left_height": 1, "child_right_height": 2},
+                question=(
+                    "Xét một nút gốc X trong cây AVL có chiều cao cây con trái bằng 3, cây con phải bằng 1 (lệch trái). "
+                    "Con trái của X có chiều cao nhánh trái bằng 1 và nhánh phải bằng 2. Phép xoay nào cần thực hiện để tái cân bằng nút X?"
+                ),
+                correct_opt="Xoay kép Trái-Phải (LR)",
+                distractors=["Xoay đơn Phải (LL)", "Xoay đơn Trái (RR)", "Xoay kép Phải-Trái (RL)"],
+                explanation=(
+                    f"Hệ số cân bằng tại X là 3 - 1 = +2 (lệch trái), còn tại con trái là 1 - 2 = -1 (lệch phải), "
+                    f"thuộc trường hợp {ans_rot} nên cần xoay kép Trái-Phải (Left-Right)."
+                ),
+                source_label=lbl,
+                quote=quote,
+            )
+
+    if len(results) < max_count and "dijkstra" in topic_and_concepts:
+        hit = _find_evidence_for_template(
+            evidence,
+            [re.compile(r"\bdijkstra\b", re.I), re.compile(r"ngắn nhất|shortest|trọng số|weight|relax", re.I)],
+        )
+        if hit:
+            lbl, quote = hit
+            edges = [("A", "B", 2), ("A", "C", 5), ("B", "C", 1), ("B", "D", 4), ("C", "D", 1)]
+            dist = solve_dijkstra_distances(edges, "A")
+            _try_emit(
+                spec={"solver_kind": "dijkstra_distances", "edges": edges, "start": "A", "target": "D"},
+                question=(
+                    "Cho đồ thị có hướng trọng số không âm gồm các cạnh (u -> v, w): "
+                    "(A->B, 2), (A->C, 5), (B->C, 1), (B->D, 4), (C->D, 1). "
+                    "Chạy thuật toán Dijkstra từ đỉnh nguồn A, khoảng cách ngắn nhất tới đỉnh D là bao nhiêu?"
+                ),
+                correct_opt=str(dist["D"]),
+                distractors=["6", "5", "7"],
+                explanation=(
+                    f"Từ A: d(B)=2, d(C)=min(5, 2+1)=3 qua B, rồi d(D)=min(2+4, 3+1)={dist['D']} theo đường A -> B -> C -> D."
+                ),
+                source_label=lbl,
+                quote=quote,
+            )
+
+    if len(results) < max_count and any(k in topic_and_concepts for k in ("bfs", "breadth", "chiều rộng")):
+        hit = _find_evidence_for_template(
+            evidence,
+            [re.compile(r"\b(?:bfs|breadth[- ]?first|chiều rộng)\b", re.I), re.compile(r"ngắn nhất|shortest|unweighted|không trọng số", re.I)],
+        )
+        if hit:
+            lbl, quote = hit
+            adj = {"S": ["A", "B"], "A": ["C"], "B": ["C", "D"], "C": ["E"], "D": ["E"], "E": []}
+            d_bfs = solve_bfs_distances(adj, "S")
+            _try_emit(
+                spec={"solver_kind": "bfs_distances", "adj": adj, "start": "S", "target": "E"},
+                question=(
+                    "Cho đồ thị có hướng không trọng số với danh sách kề: S:[A,B], A:[C], B:[C,D], C:[E], D:[E], E:[]. "
+                    "Dùng thuật toán BFS xuất phát từ S, số cạnh ít nhất (khoảng cách ngắn nhất) từ S đến E là bao nhiêu?"
+                ),
+                correct_opt=str(d_bfs["E"]),
+                distractors=["2", "4", "5"],
+                explanation=(
+                    f"BFS duyệt theo từng lớp: lớp 0={{S}}, lớp 1={{A,B}}, lớp 2={{C,D}}, lớp 3={{E}}, nên khoảng cách ngắn nhất từ S đến E là {d_bfs['E']} cạnh."
+                ),
+                source_label=lbl,
+                quote=quote,
+            )
+
+    if len(results) < max_count and any(k in topic_and_concepts for k in ("merge sort", "mergesort", "sắp xếp trộn")):
+        hit = _find_evidence_for_template(
+            evidence,
+            [re.compile(r"\bmerge\s*sort\b|sắp xếp trộn", re.I), re.compile(r"trộn|merge|chia|divide", re.I)],
+        )
+        if hit:
+            lbl, quote = hit
+            merged = solve_merge_step([2, 7, 11], [3, 5, 9])
+            _try_emit(
+                spec={"solver_kind": "merge_step", "left": [2, 7, 11], "right": [3, 5, 9]},
+                question=(
+                    "Trong bước trộn (Merge) của thuật toán Merge Sort, khi hợp nhất hai mảng con đã sắp xếp tăng dần "
+                    "L = [2, 7, 11] và R = [3, 5, 9], mảng kết quả tăng dần thu được là gì?"
+                ),
+                correct_opt=_format_list(merged),
+                distractors=[
+                    _format_list([2, 3, 7, 5, 9, 11]),
+                    _format_list([2, 3, 5, 9, 7, 11]),
+                    _format_list([2, 7, 11, 3, 5, 9]),
+                ],
+                explanation=f"So sánh lần lượt phần tử đầu của hai mảng con tăng dần và chọn giá trị nhỏ hơn thu được {_format_list(merged)}.",
+                source_label=lbl,
+                quote=quote,
+            )
+
+    if len(results) < max_count and any(k in topic_and_concepts for k in ("heap", "đống", "priority queue", "hàng đợi ưu tiên")):
+        hit = _find_evidence_for_template(
+            evidence,
+            [re.compile(r"\b(?:heap|đống|priority queue)\b", re.I), re.compile(r"extract|delete|xóa|min|heapify|sift", re.I)],
+        )
+        if hit:
+            lbl, quote = hit
+            after_ext = solve_min_heap_extract([10, 15, 30, 25, 20])
+            _try_emit(
+                spec={"solver_kind": "min_heap_extract", "heap": [10, 15, 30, 25, 20]},
+                question=(
+                    "Cho một Binary Min-Heap biểu diễn bằng mảng 0-based [10, 15, 30, 25, 20]. "
+                    "Sau khi thực hiện một thao tác rút phần tử nhỏ nhất (extract-min: đưa phần tử cuối lên gốc rồi sift-down), "
+                    "mảng 0-based của Min-Heap trở thành gì?"
+                ),
+                correct_opt=_format_list(after_ext),
+                distractors=[
+                    _format_list([15, 25, 30, 20]),
+                    _format_list([20, 15, 30, 25]),
+                    _format_list([15, 30, 25, 20]),
+                ],
+                explanation=f"Đưa 20 lên gốc thay 10 thành [20, 15, 30, 25], sau đó hoán đổi 20 với con nhỏ hơn là 15 thu được {_format_list(after_ext)}.",
+                source_label=lbl,
+                quote=quote,
+            )
+
+    if len(results) < max_count and any(k in topic_and_concepts for k in ("hash", "băm")):
+        hit = _find_evidence_for_template(
+            evidence,
+            [re.compile(r"\b(?:hash|bảng băm)\b", re.I), re.compile(r"load factor|hệ số tải|alpha|kích thước|bucket|slot", re.I)],
+        )
+        if hit:
+            lbl, quote = hit
+            alpha = solve_load_factor(15, 20)
+            _try_emit(
+                spec={"solver_kind": "load_factor", "num_keys": 15, "table_size": 20},
+                question=(
+                    "Một bảng băm (Hash Table) có kích thước m = 20 ô đang lưu trữ n = 15 khóa. "
+                    "Hệ số tải (load factor α = n / m) của bảng băm này bằng bao nhiêu?"
+                ),
+                correct_opt=alpha,
+                distractors=["1.33", "0.50", "0.25"],
+                explanation=f"Hệ số tải được tính bằng α = n / m = 15 / 20 = {alpha}.",
+                source_label=lbl,
+                quote=quote,
+            )
 
     return results
