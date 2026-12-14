@@ -83,7 +83,7 @@ Xem danh mục tài liệu đầy đủ tại [docs/INDEX.md](docs/INDEX.md).
 - **Python:** `3.11+`
 - **Node.js:** `22+`
 - **Docker Desktop / Docker Engine** + Docker Compose v2
-- *(Tùy chọn — chỉ cho live Judge0 execution)* VirtualBox + Ubuntu 22.04 Judge0 CE VM (`docs/STATE_6_5_JUDGE0_SETUP.md`).
+- *(Tùy chọn — chỉ cho live Judge0 execution)* VirtualBox + Ubuntu 22.04 Judge0 CE VM ([docs/setup/STATE_6_5_JUDGE0_SETUP.md](docs/setup/STATE_6_5_JUDGE0_SETUP.md)).
 
 ---
 
@@ -126,7 +126,7 @@ docker compose up -d --build
 .\start-local.ps1   # Khởi chạy SSH tunnel 127.0.0.1:12358 + native practice_worker
 .\stop-local.ps1
 ```
-Xem hướng dẫn chi tiết tại [docs/FINAL_LOCAL_RUNBOOK.md](docs/FINAL_LOCAL_RUNBOOK.md).
+Xem hướng dẫn chi tiết tại [docs/final/FINAL_LOCAL_RUNBOOK.md](docs/final/FINAL_LOCAL_RUNBOOK.md).
 
 ### C. Legacy Streamlit UI (Tùy chọn)
 
@@ -164,7 +164,7 @@ Tất cả kết quả đánh giá ngữ nghĩa AI đều mang nhãn **`human_ve
 - **AI Code Tutor (`v6` targeted):** `TUT_05_HINT_L1` (Socratic không spoiler) và `TUT_06_HINT_L2` (không truncation/413) đều đạt blinded AI **`PASS`** (`human_verified=false`); `TUT_12` đã sửa exact final-message admission budgeting (xác minh offline).
 - **Quiz (`G4-12` / `G4-13`):** Đã mở rộng 7 mẫu câu hỏi xác minh Python + sửa lỗi trùng distractor Linear Probing; full Core 8 live chưa chạy lại do tôn trọng trần ngân sách PO (`110/119` calls, `347,544/348,000` reserved tokens) nên `G4-12`/`G4-13` giữ trạng thái `FAIL`.
 
-Xem chi tiết tại [docs/FINAL_EVALUATION_CLOSURE_REPORT.md](docs/FINAL_EVALUATION_CLOSURE_REPORT.md) và [docs/FINAL_RELEASE_READINESS_CHECKLIST.md](docs/FINAL_RELEASE_READINESS_CHECKLIST.md).
+Xem chi tiết tại [docs/final/FINAL_EVALUATION_CLOSURE_REPORT.md](docs/final/FINAL_EVALUATION_CLOSURE_REPORT.md) và [docs/final/FINAL_RELEASE_READINESS_CHECKLIST.md](docs/final/FINAL_RELEASE_READINESS_CHECKLIST.md).
 
 ---
 
@@ -179,9 +179,9 @@ Xem chi tiết tại [docs/FINAL_EVALUATION_CLOSURE_REPORT.md](docs/FINAL_EVALUA
 
 ## 12. Tài liệu chính thức
 
-- [docs/INDEX.md](docs/INDEX.md) — Mục lục toàn bộ tài liệu & Evidence Index tái lập.
-- [docs/FINAL_MASTER_ROADMAP.md](docs/FINAL_MASTER_ROADMAP.md) — Lộ trình State 1–7.
-- [docs/FINAL_EVALUATION_CLOSURE_REPORT.md](docs/FINAL_EVALUATION_CLOSURE_REPORT.md) — Tổng kết đánh giá State 4 & State 7 (`v5`/`v6`).
-- [docs/FINAL_INTEGRATION_VERIFICATION_REPORT.md](docs/FINAL_INTEGRATION_VERIFICATION_REPORT.md) — Kiểm chứng hệ thống & bảo mật.
-- [docs/FINAL_RELEASE_READINESS_CHECKLIST.md](docs/FINAL_RELEASE_READINESS_CHECKLIST.md) — 20 cổng phát hành (`RG-01 – RG-20`).
-- [docs/FINAL_LOCAL_RUNBOOK.md](docs/FINAL_LOCAL_RUNBOOK.md) — Hướng dẫn cài đặt, chạy local & kịch bản Demo Final.
+- [docs/INDEX.md](docs/INDEX.md) — Mục lục toàn bộ tài liệu theo State & Evidence Index tái lập.
+- [docs/final/FINAL_MASTER_ROADMAP.md](docs/final/FINAL_MASTER_ROADMAP.md) — Lộ trình State 1–7.
+- [docs/final/FINAL_EVALUATION_CLOSURE_REPORT.md](docs/final/FINAL_EVALUATION_CLOSURE_REPORT.md) — Tổng kết đánh giá State 4 & State 7 (`v5`–`v8.2`).
+- [docs/final/FINAL_INTEGRATION_VERIFICATION_REPORT.md](docs/final/FINAL_INTEGRATION_VERIFICATION_REPORT.md) — Kiểm chứng hệ thống & bảo mật.
+- [docs/final/FINAL_RELEASE_READINESS_CHECKLIST.md](docs/final/FINAL_RELEASE_READINESS_CHECKLIST.md) — 20 cổng phát hành (`RG-01 – RG-20`).
+- [docs/final/FINAL_LOCAL_RUNBOOK.md](docs/final/FINAL_LOCAL_RUNBOOK.md) — Hướng dẫn cài đặt, chạy local & kịch bản Demo Final.

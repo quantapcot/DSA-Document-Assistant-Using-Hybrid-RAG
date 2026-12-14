@@ -38,9 +38,11 @@ AUTHORITATIVE_GATE_KEYWORDS: dict[str, str] = {
 
 
 def check_final_docs_consistency(repo_root: Path) -> dict[str, Any]:
-    """Check tracked docs/FINAL_*.md for gate, path, PR, and release-classification consistency."""
+    """Check tracked docs/final/FINAL_*.md (fallback docs/FINAL_*.md) for gate, path, PR, and release consistency."""
     errors: list[str] = []
-    docs_dir = repo_root / "docs"
+    docs_dir = repo_root / "docs" / "final"
+    if not (docs_dir / "FINAL_EVALUATION_CLOSURE_REPORT.md").is_file():
+        docs_dir = repo_root / "docs"
     eval_doc = (docs_dir / "FINAL_EVALUATION_CLOSURE_REPORT.md").read_text(encoding="utf-8")
     checklist_doc = (docs_dir / "FINAL_RELEASE_READINESS_CHECKLIST.md").read_text(encoding="utf-8")
 
