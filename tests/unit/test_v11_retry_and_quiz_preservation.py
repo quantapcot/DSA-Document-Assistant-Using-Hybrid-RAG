@@ -211,3 +211,20 @@ def test_v13_quiz_solvers_match_unicode_log2_avl_and_ordered_sequence_options() 
     assert not quiz_generator._options_semantically_overlapping(
         ["[A, B, C, D, E, F]", "[A, B, D, E, C, F]", "[A, C, B, F, E, D]", "[A, B, D, C, E, F]"]
     )
+
+
+
+def test_v13_phase2_citation_before_parenthetical_and_quiz_synonym_guard() -> None:
+    from app.generation.citations import cited_labels
+
+    # Citation followed by space + parenthetical note must be recognized, while Markdown link [1](url) is ignored
+    text = "Cân bằng [1] (xem thêm) và global rebalance – [3] (hỗ trợ hiểu) nhưng không bắt [2](https://example.com)."
+    assert cited_labels(text, 3) == [1, 3]
+
+    # Exact DSA synonym pairs (LIFO vs FILO, FIFO vs LILO) must be rejected as overlapping distractors
+    assert quiz_generator._options_semantically_overlapping(
+        ["First In First Out (FIFO)", "Last In First Out (LIFO)", "First In Last Out (FILO)", "Random Access"]
+    )
+    assert quiz_generator._options_semantically_overlapping(
+        ["First In First Out (FIFO)", "Last In Last Out (LILO)", "Last In First Out (LIFO)", "Priority Queue"]
+    )

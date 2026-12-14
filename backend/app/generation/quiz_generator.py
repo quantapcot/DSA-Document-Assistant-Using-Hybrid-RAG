@@ -153,6 +153,11 @@ def _options_semantically_overlapping(options: list[str]) -> bool:
                 return True
             if a == b:
                 return True
+            # Reject exact DSA acronym synonym pairs across two distinct options (e.g. LIFO vs FILO, FIFO vs LILO)
+            low_a, low_b = f" {a} ", f" {b} "
+            for s1, s2 in (("lifo", "filo"), ("fifo", "lilo")):
+                if (f" {s1} " in low_a and f" {s2} " in low_b) or (f" {s2} " in low_a and f" {s1} " in low_b):
+                    return True
             # Distinct ordered list/sequence options (e.g. [A, B, C, D, E, F] vs [A, B, D, E, C, F]) are order-sensitive
             if options[i].strip().startswith("[") and options[j].strip().startswith("["):
                 continue

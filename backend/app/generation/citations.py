@@ -7,8 +7,8 @@ from app.schemas.contracts import Citation
 
 SNIPPET_MAX_CHARS = 250
 MAX_EVIDENCES = 5
-_CITATION = re.compile(r"(?<![A-Za-z0-9_\)])\[([1-9][0-9]{0,8})\](?!\s*\()")
-_NUMERIC_BRACKET = re.compile(r"(?<![A-Za-z0-9_\)])\[(\s*-?\d+(?:\s*[,;\-–]\s*-?\d+)*\s*)\](?!\s*\()")
+_CITATION = re.compile(r"(?<![A-Za-z0-9_\)])\[([1-9][0-9]{0,8})\](?!\()")
+_NUMERIC_BRACKET = re.compile(r"(?<![A-Za-z0-9_\)])\[(\s*-?\d+(?:\s*[,;\-–]\s*-?\d+)*\s*)\](?!\()")
 _CODE_SPAN = re.compile(r"```[\s\S]*?```|`[^`\n]+`")
 _ESCAPED_BRACKET = re.compile(r"\\\[|\\\]")
 _TASK_CHECKBOX = re.compile(r"(?:^|\n)\s*[-*+]\s+\[\s*[xX ]?\s*\]")
