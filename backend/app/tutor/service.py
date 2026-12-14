@@ -246,12 +246,29 @@ class TutorService:
                         disclaimer=DEFAULT_TUTOR_DISCLAIMER,
                     )
                 if rag_res.has_evidence and rag_res.packed is not None:
-                    packed_evidences = rag_res.packed.evidences
-                    require_citations = required_rag
-                    built = self.prompt_builder.build(
+                    candidate_built = self.prompt_builder.build(
                         context,
                         evidence_block=rag_res.packed.formatted_prompt_block,
                     )
+                    if not required_rag:
+                        try:
+                            enforce_token_budget(
+                                candidate_built.messages,
+                                candidate_built.response_format,
+                                max_completion_tokens=completion_budget,
+                                max_admission_tokens=self.max_admission_tokens,
+                            )
+                        except HTTPException:
+                            logger.info(
+                                "tutor_optional_rag_dropped_for_budget request_id=%s mode=%s",
+                                trace_id,
+                                request.mode.value,
+                            )
+                            candidate_built = None
+                    if candidate_built is not None:
+                        packed_evidences = rag_res.packed.evidences
+                        require_citations = required_rag
+                        built = candidate_built
 
             reserved_estimate = enforce_token_budget(
                 built.messages,
