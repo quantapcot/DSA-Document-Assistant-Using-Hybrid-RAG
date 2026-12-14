@@ -761,7 +761,7 @@ def build_deterministic_questions(
         edges = [["A", "B"], ["A", "C"], ["B", "D"], ["B", "E"], ["C", "F"]]
         bfs_hit = _find_evidence_for_template(
             evidence,
-            [re.compile(r"\b(?:bfs|breadth[- ]first|chiều rộng)\b", re.I),
+            [re.compile(r"\b(?:bfs|breadth[- ]?first|chiều rộng)\b", re.I),
              re.compile(r"\b(?:queue|hàng đợi|fifo|lớp|tầng|level)\b", re.I)],
         )
         if bfs_hit:
@@ -790,7 +790,7 @@ def build_deterministic_questions(
             )
         dfs_hit = _find_evidence_for_template(
             evidence,
-            [re.compile(r"\b(?:dfs|depth[- ]first|chiều sâu)\b", re.I),
+            [re.compile(r"\b(?:dfs|depth[- ]?first|chiều sâu)\b", re.I),
              re.compile(r"\b(?:stack|ngăn xếp|đệ quy|recursion|quay lui|backtrack)\b", re.I)],
         )
         if dfs_hit:
@@ -824,7 +824,7 @@ def build_deterministic_questions(
             ("avl",),
             "avl_search", "worst_time",
             re.compile(r"\bavl\b", re.I),
-            re.compile(r"O\s*\(\s*log\s*n\s*\)", re.I),
+            re.compile(r"O\s*\(\s*log(?:[_\s₂2]*)\s*n\s*\)", re.I),
             "Độ phức tạp thời gian tìm kiếm trong trường hợp xấu nhất của cây AVL có n nút là bao nhiêu?",
             "O(log n)", ["O(1)", "O(n)", "O(n log n)"],
             "Do cây AVL luôn tự cân bằng chiều cao O(log n) bằng các phép quay, tìm kiếm trường hợp xấu nhất đạt O(log n).",

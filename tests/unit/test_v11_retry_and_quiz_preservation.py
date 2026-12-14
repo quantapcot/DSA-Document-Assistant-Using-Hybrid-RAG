@@ -197,3 +197,17 @@ def test_v11_a2_quiz_preserves_accepted_slots_on_mid_run_provider_error_and_prot
     assert "[7]" in queue_qs[0].explanation
     # Hidden source reference "trong tài liệu [1]" in stem is now rejected
     assert quiz_generator._HIDDEN_REFERENCE.search("theo mô tả trong tài liệu [1] và [3], merge sort")
+
+
+
+def test_v13_quiz_solvers_match_unicode_log2_avl_and_ordered_sequence_options() -> None:
+    from app.generation.quiz_solvers import build_deterministic_questions
+
+    avl_ev = [{"text": "Cây AVL luôn cân bằng nên tìm kiếm đạt O(log₂n) trong trường hợp xấu nhất.", "filename": "t.pdf", "page": 1}]
+    avl_qs = build_deterministic_questions("AVL Tree", avl_ev, [1, 2, 3, 4, 5])
+    assert any("O(log n)" in q["options"] for q in avl_qs)
+
+    # Distinct ordered traversal sequences must NOT be rejected as bag-of-words duplicates
+    assert not quiz_generator._options_semantically_overlapping(
+        ["[A, B, C, D, E, F]", "[A, B, D, E, C, F]", "[A, C, B, F, E, D]", "[A, B, D, C, E, F]"]
+    )

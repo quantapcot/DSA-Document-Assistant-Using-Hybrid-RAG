@@ -153,6 +153,9 @@ def _options_semantically_overlapping(options: list[str]) -> bool:
                 return True
             if a == b:
                 return True
+            # Distinct ordered list/sequence options (e.g. [A, B, C, D, E, F] vs [A, B, D, E, C, F]) are order-sensitive
+            if options[i].strip().startswith("[") and options[j].strip().startswith("["):
+                continue
             # Distinct numeric / Big-O expressions are legitimately contrasting options (e.g. O(n) vs O(log n))
             nums_a = _COMPLEXITY_TOKEN_RE.findall(options[i])
             nums_b = _COMPLEXITY_TOKEN_RE.findall(options[j])
