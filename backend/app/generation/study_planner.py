@@ -170,6 +170,14 @@ def _is_syllabus_or_heading_only(text: str) -> bool:
     return False
 
 
+_WATERMARK_NOISE_RE = re.compile(r"(?:lOMoARcPSD\|\d+|Scan to open on Studeersnel|Downloaded by\s+\w+)", re.I)
+_TRIE_TEXT_RE = re.compile(r"\b(?:trie|retrieval|ký tự của xâu|xâu ký tự)\b", re.I)
+_BINARY_TRAVERSAL_RE = re.compile(
+    r"\b(?:pre-?order|in-?order|post-?order|level-?order|duyệt trước|duyệt giữa|duyệt sau|nlr|lnr|lrn)\b",
+    re.I,
+)
+
+
 def _score_passage_for_concept(item: dict, title: str) -> int:
     """Rank candidate passages by direct concept-evidence alignment (Phase B2)."""
     text = str(item.get("text") or "")
@@ -178,12 +186,27 @@ def _score_passage_for_concept(item: dict, title: str) -> int:
     score = 0
     if _heading(section) == title or _heading(first_line) == title:
         score += 4
+    concept_pat = _CONCEPTS.get(title)
+    if concept_pat:
+        pat_re = re.compile(rf"\b(?:{concept_pat})\b", re.I)
+        if pat_re.search(section) or pat_re.search(first_line):
+            score += 3
+        hits = len(pat_re.findall(text))
+        if hits >= 2:
+            score += 2
+        elif hits == 0:
+            score -= 3
     if _SUBSTANTIVE_EXPLANATION_RE.search(text):
         score += 2
     if len(text.strip()) >= 120:
         score += 1
     if _LECTURE_INDEX_TAG_RE.search(text) and len(text.strip()) < 300:
         score -= 3
+    if _WATERMARK_NOISE_RE.search(text):
+        score -= 2
+    # Prevent Trie string-matching passages from misgrounding Binary Tree Traversal
+    if title == "Tree Traversal" and _TRIE_TEXT_RE.search(text) and not _BINARY_TRAVERSAL_RE.search(text):
+        score -= 6
     # Penalize unrelated specialized automata passages when grounding general graph/tree concepts
     if _SPECIALIZED_AUTOMATA_RE.search(text) and not _SPECIALIZED_AUTOMATA_RE.search(title):
         score -= 6
@@ -452,13 +475,13 @@ def curriculum_dependencies(catalog, passages):
             for match in _DEPENDENCY.finditer(clause)
             if not _NEGATION.search(clause[max(0, match.start() - 32):match.start()])
         ]
-        explicit = set().union(*(_matching_topics(part) for part in references))
+        explicit = set().union(*(_matching_topics(part) for part in references)) - tags[topic.id]
         # Free-form chapter titles can be prerequisites too.
         direct = {other.id for other in catalog if other.id != topic.id and any(
             f" {normalized_text(other.title)} " in f" {normalized_text(part)} " for part in references
         )}
         # Include canonical foundations whenever that foundation is genuinely taught in the catalog
-        related = {parent for tag in tags[topic.id] for parent in FOUNDATIONS.get(tag, ()) if parent in by_tag}
+        related = {parent for tag in tags[topic.id] for parent in FOUNDATIONS.get(tag, ()) if parent in by_tag} - tags[topic.id]
         for name in sorted(explicit | related):
             parent = next((candidate for candidate in by_tag[name] if can_depend(topic.id, candidate)), None)
             if parent:

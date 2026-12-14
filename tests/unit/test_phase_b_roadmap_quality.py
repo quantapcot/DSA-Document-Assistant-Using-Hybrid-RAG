@@ -121,3 +121,55 @@ def test_sorting_roadmap_generalization_fixture_and_uncovered_filter() -> None:
         "G NGHỆ THÔNG TIN - ĐHQG-HCM",
     ])
     assert filtered == ["AVL Tree", "BFS"]
+
+
+def test_tree_traversal_rejects_trie_misgrounding_and_prevents_self_tag_prereq() -> None:
+    from app.generation.study_planner import _score_passage_for_concept
+
+    trie_chunk = {
+        "section": "Trie",
+        "text": "Trie lưu nhãn ký tự của xâu tại các nút; tên gọi xuất phát từ Retrieval để duyệt cây theo ký tự xâu.",
+    }
+    traversal_chunk = {
+        "section": "Tree Traversal",
+        "text": "Duyệt cây (Traversal): In-order (Trái-Gốc-Phải), Pre-order (Gốc-Trái-Phải), Post-order (Trái-Phải-Gốc).",
+    }
+    assert _score_passage_for_concept(traversal_chunk, "Tree Traversal") > _score_passage_for_concept(trie_chunk, "Tree Traversal")
+
+    # Tree Fundamentals must NEVER depend on an arbitrary free-form heading sharing the "cây" tag
+    evidence = [
+        {"section": "Xử lý truy vấn trên toàn bộ cây", "text": "Bổ sung hai trường cnt và sum để xử lý truy vấn tổng trên cây con."},
+        {"section": "Tree Fundamentals", "text": "Cây là cấu trúc dữ liệu phân cấp gồm nút gốc và các nút con."},
+        {"section": "Binary Tree", "text": "Cây nhị phân là cây mà mỗi nút có tối đa hai con trái và phải."},
+    ]
+    catalog, passages = build_curriculum(evidence, "Tree")
+    graph = curriculum_dependencies(catalog, passages)
+    id_by_title = {t.title: t.id for t in catalog}
+    assert graph[id_by_title["Tree Fundamentals"]] == []
+
+
+def test_roadmap_quote_repair_recovers_verbatim_span_from_noisy_pdf() -> None:
+    from app.generation.revision_generator import RoadmapDraft, _repair_support_quote
+    from app.generation.study_output import supports_quote
+
+    passages = [
+        {
+            "text": (
+                "lOMoARcPSD|62814109 TRƯỜNG ĐẠI HỌC CÔNG NGHỆ THÔNG TIN\n"
+                "BFS tính toán đường đi ngắn nhất (ít cạnh nhất) từ s đến tất cả các đỉnh khác trong đồ thị với thời gian O(V + E)."
+            )
+        }
+    ]
+    # Slightly paraphrased/normalized quote that fails exact supports_quote
+    draft = RoadmapDraft(
+        topic_id="T1",
+        objective="Hiểu cách BFS tìm đường đi ngắn nhất theo số cạnh trong đồ thị.",
+        key_knowledge=["BFS duyệt theo tầng và tìm đường đi ít cạnh nhất trong thời gian O(V + E)."],
+        sources=[1],
+        support_quote="BFS tính toán đường đi ngắn nhất từ s đến mọi đỉnh khác với thời gian O(V+E).",
+    )
+    assert not supports_quote(draft.support_quote, passages[0]["text"])
+    repaired = _repair_support_quote(draft, passages, {1})
+    assert repaired is not None
+    assert supports_quote(repaired, passages[0]["text"])
+    assert "lOMoARcPSD" not in repaired

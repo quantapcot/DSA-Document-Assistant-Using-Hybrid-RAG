@@ -98,6 +98,56 @@ def _draft_batch(topic, batch, passages):
     return _request_rows(batch, request, "roadmap.draft", lambda entry: entry.id)
 
 
+_QUOTE_WATERMARK_RE = re.compile(
+    r"(?:lOMoARcPSD\|\d+|Scan to open on Studeersnel|Downloaded by\s+\S+|TRƯỜNG ĐẠI HỌC CÔNG NGHỆ THÔNG TIN|BAN HỌC TẬP CÔNG NGHỆ PHẦN MỀM)",
+    re.I,
+)
+_QUOTE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+|\n{1,}")
+_QUOTE_STOPWORDS = frozenset({
+    "the", "and", "for", "with", "that", "this", "from", "are", "was", "were", "have", "has", "can", "will",
+    "của", "và", "các", "một", "trong", "cho", "với", "được", "trên", "từ", "khi", "như", "này", "đó", "là", "có",
+})
+
+
+def _content_tokens(text: str) -> set[str]:
+    return {
+        tok for tok in normalized_text(text).split()
+        if len(tok) >= 3 and tok not in _QUOTE_STOPWORDS
+    }
+
+
+def _repair_support_quote(draft: RoadmapDraft, passages: list[dict], sources: set[int]) -> str | None:
+    """Deterministically find a verbatim supporting span in cited passages when LLM quote has minor layout drift."""
+    quote_tokens = _content_tokens(draft.support_quote)
+    claim_tokens = _content_tokens(" ".join((draft.objective, *draft.key_knowledge)))
+    if not quote_tokens and not claim_tokens:
+        return None
+    best_span: str | None = None
+    best_score = 0.0
+    for label in sorted(sources):
+        passage_text = str(passages[label - 1].get("text") or "")
+        for raw_seg in _QUOTE_SPLIT_RE.split(passage_text):
+            seg = raw_seg.strip()
+            if len(seg) < 24 or _QUOTE_WATERMARK_RE.search(seg):
+                continue
+            if len(seg) > 280:
+                seg = seg[:280].rsplit(" ", 1)[0].strip()
+            if not supports_quote(seg, passage_text):
+                continue
+            seg_tokens = _content_tokens(seg)
+            if not seg_tokens:
+                continue
+            q_overlap = len(quote_tokens & seg_tokens)
+            c_overlap = len(claim_tokens & seg_tokens)
+            q_recall = (q_overlap / len(quote_tokens)) if quote_tokens else 0.0
+            if q_recall >= 0.35 or (q_overlap >= 2 and c_overlap >= 3) or c_overlap >= 4:
+                score = q_recall * 4.0 + q_overlap * 0.6 + c_overlap * 0.5
+                if score > best_score:
+                    best_score = score
+                    best_span = seg
+    return best_span
+
+
 def _valid_drafts(raw_rows, batch, passages):
     allowed = {entry.id: set(entry.sources) for entry in batch}
     accepted, seen = {}, set()
@@ -115,10 +165,16 @@ def _valid_drafts(raw_rows, batch, passages):
         if len(sources) != len(draft.sources) or not sources <= allowed.get(draft.topic_id, set()):
             reject("roadmap.citation", "invalid_topic_sources")
             record_verification_trace("roadmap.draft", topic_id=draft.topic_id, status="rejected", reason="invalid_topic_sources")
-        elif not any(supports_quote(draft.support_quote, passages[label - 1]["text"]) for label in sources):
-            reject("roadmap.quote", "unsupported_excerpt")
-            record_verification_trace("roadmap.draft", topic_id=draft.topic_id, status="rejected", reason="unsupported_excerpt")
-        elif not all(normalized_text(line) and not _SOURCE_LABEL.search(line) for line in text):
+            continue
+        if not any(supports_quote(draft.support_quote, passages[label - 1]["text"]) for label in sources):
+            repaired = _repair_support_quote(draft, passages, sources)
+            if repaired is not None:
+                draft = draft.model_copy(update={"support_quote": repaired})
+            else:
+                reject("roadmap.quote", "unsupported_excerpt")
+                record_verification_trace("roadmap.draft", topic_id=draft.topic_id, status="rejected", reason="unsupported_excerpt")
+                continue
+        if not all(normalized_text(line) and not _SOURCE_LABEL.search(line) for line in text):
             reject("roadmap.content", "invalid_learning_text")
             record_verification_trace("roadmap.draft", topic_id=draft.topic_id, status="rejected", reason="invalid_learning_text")
         else:
