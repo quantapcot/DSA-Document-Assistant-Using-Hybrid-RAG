@@ -94,7 +94,7 @@ def test_phase_a_deterministic_refill_and_secondary_overcitation_trim() -> None:
                             "Mỗi nút luôn có đúng hai nút con",
                         ],
                         "correct_index": 0,
-                        "explanation": "Trong BST, khóa ở cây con trái nhỏ hơn gốc và ở cây con phải lớn hơn gốc.",
+                        "explanation": "Trong BST, khóa ở cây con trái nhỏ hơn gốc và ở cây con phải lớn hơn gốc [1] và [2].",
                         "sources": [1, 2],
                     }
                 ]
@@ -125,10 +125,11 @@ def test_phase_a_deterministic_refill_and_secondary_overcitation_trim() -> None:
     # Slots 1..3 initial det + slot 4 LLM + slot 5 deterministic refill (BST avg O(log n)) = 5/5 COMPLETE!
     assert res.generated_count == 5
     assert res.generation_error is None
-    # Secondary over-citation [2] MUST be stripped from slot 4!
+    # Secondary over-citation [2] MUST be stripped from BOTH sources AND inline explanation!
     q4 = next(q for q in res.questions if "Tính chất sắp xếp cơ bản" in q.question)
     assert q4.sources == [1]
     assert [e.label for e in q4.evidence] == [1]
+    assert "[2]" not in q4.explanation and "[1]" in q4.explanation
 
 
 def test_phase_b_roadmap_syllabus_filter_and_directed_graph_alignment() -> None:

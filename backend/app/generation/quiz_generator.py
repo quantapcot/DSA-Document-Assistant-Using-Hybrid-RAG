@@ -476,11 +476,22 @@ def _commit_verified_question(
         return False
     # Keep ONLY the checker-verified supporting source label to prevent secondary over-citation (Phase A3)
     verified_labels = [report.source] if report.source in question.sources else list(question.sources[:1])
+    verified_set = set(verified_labels)
+    # Remove any dangling inline [k] markers in explanation whose source label was trimmed out
+    cleaned_explanation = re.sub(
+        r"\s*(?:\((?:và\s+)?\[\d+\]\)|(?:và|,)\s*\[\d+\]|\[\d+\])",
+        lambda m: m.group(0)
+        if any(int(num) in verified_set for num in re.findall(r"\d+", m.group(0)))
+        else "",
+        question.explanation,
+    )
+    cleaned_explanation = re.sub(r"\s{2,}", " ", cleaned_explanation).strip()
     sources = citations_for_labels(evidence, verified_labels)
     sources = [source.model_copy(update={"snippet": report.quote}) if source.label == report.source
                else source for source in sources]
     built = QuizQuestion(
-        **question.model_dump(exclude={"slot", "problem_spec", "sources"}),
+        **question.model_dump(exclude={"slot", "problem_spec", "sources", "explanation"}),
+        explanation=cleaned_explanation or question.explanation,
         sources=verified_labels,
         topic=topic,
         evidence=sources,
