@@ -46,6 +46,7 @@
 | **State 7 Live `v5` + `G4-11`** | `5bb79bb` / `d3f5666` | `HO20`, `QZ_01..06`, `RM_02..03`, `TUT_01..12`, `G4-11` | `artifacts/state7_live_eval_v5/` | `99` calls / `~307k` res / `186,242` rep; `G4-11 4/4 PASS`; `G4-12/13 FAIL` | `LIVE PROVIDER` + `AI_JUDGED` (`human_verified=false`) |
 | **Refinement Live `v6` Targeted** | `2582dbd` / `b959c47` | `RM_02`, `TUT_05`, `TUT_06`, `QZ_01` | `artifacts/state7_live_eval_v6/` | `11` calls / `40,544` res / `22,285` rep; `RM_02` `4` calls `PARTIAL`; `TUT_05/06` `PASS` | `LIVE PROVIDER` + `AI_JUDGED` (`human_verified=false`) |
 | **Authorized Live `v7` Evaluation** | `e6132f2` | `TUT_12`, `RM_02..03`, `QZ_01..07`, `HO4-01/06/14/16/20` | `artifacts/state7_live_eval_v7/` | `65` calls / `212,213` res / `125,718` rep; `TUT_12 PASS`, `RM_02 PARTIAL`, `RM_03 FAIL`, Quiz `17/21 (80.95%)` (`G4-12/13 FAIL`), Chat residual `0/5 PASS` (`1 PARTIAL`) | `LIVE PROVIDER` + `AI_JUDGED` (`human_verified=false`) |
+| **Authorized Live `v8.1` Quiz** | `7b7e69b` | `QZ_01..06` (stopped at Groq `HTTP 429`) | `artifacts/state7_live_eval_v8/wave2_quiz_core8_v8/` | `47` calls / `144,871` res / `85,116` rep; `24/30 (80%)` yield, `12/12 (100%)` det. PASS, `17/24 (70.83%)` strict PASS (`G4-12/13 FAIL`) | `LIVE PROVIDER` + `AI_JUDGED` (`human_verified=false`) |
 | **Academic Baseline Release** | `f1e6468` (`academic-rc-v1`) | Core Stack + Non-Judge E2E | `docs/FINAL_INTEGRATION_VERIFICATION_REPORT.md` | Real Docker Smoke PASS, Real Browser E2E `1/1` PASS, PG16 roles PASS | `REAL INFRASTRUCTURE` + `REAL E2E` |
 
 ---
