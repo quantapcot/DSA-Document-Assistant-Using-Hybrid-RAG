@@ -269,7 +269,7 @@ def build_chat_response(query, evidences, intent="qa", *, method_used="hybrid_re
     try:
         answer = generate_answer(
             instructions,
-            build_user_prompt(query, context), task="chat", raise_errors=True,
+            build_user_prompt(query, context), task="chat", max_tokens=1536, raise_errors=True,
         )
     except LLMError as error:
         answer, error_code = "", error.code
