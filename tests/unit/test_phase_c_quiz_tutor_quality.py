@@ -123,3 +123,62 @@ def test_tutor_prompt_builder_tut05_l1_anti_spoiler_and_tut12_strips_ambient_pro
     assert "secret_two_sum" not in built.user_prompt
     assert "Link-Cut Tree" in built.user_prompt
 
+
+def test_quiz_contrasting_dsa_options_quote_repair_and_single_slot_refill() -> None:
+    from app.generation.quiz_generator import (
+        Candidate,
+        Verification,
+        _options_semantically_overlapping,
+        _repair_quiz_quote,
+    )
+    from app.generation.quiz_solvers import build_deterministic_questions
+    from app.generation.study_output import supports_quote
+
+    # Contrasting DSA primitives on both sides must NOT be falsely rejected
+    assert not _options_semantically_overlapping([
+        "Sử dụng hàng đợi (Queue) để duyệt các đỉnh theo từng mức trong đồ thị",
+        "Sử dụng ngăn xếp (Stack) để duyệt các đỉnh theo từng mức trong đồ thị",
+        "Sử dụng bảng băm (Hash Table) để lưu trữ các cạnh của đồ thị",
+        "Sử dụng cây nhị phân tìm kiếm để sắp xếp các đỉnh",
+    ])
+    # Subset restatement without contrasting term on both sides is still caught
+    assert _options_semantically_overlapping([
+        "Thuật toán duyệt đồ thị theo chiều rộng dùng hàng đợi",
+        "Thuật toán duyệt đồ thị theo chiều rộng dùng hàng đợi FIFO",
+        "Ngăn xếp LIFO",
+        "Bảng băm",
+    ])
+
+    # Deterministic verbatim quote recovery for minor PDF/math layout drift
+    passage = (
+        "lOMoARcPSD|62814109 TRƯỜNG ĐẠI HỌC CÔNG NGHỆ THÔNG TIN\n"
+        "Thuật toán Dijkstra sử dụng hàng đợi ưu tiên để tìm đường đi ngắn nhất từ một nguồn với trọng số không âm."
+    )
+    cand = Candidate(
+        slot=1,
+        question="Thuật toán Dijkstra yêu cầu điều kiện gì về trọng số cạnh?",
+        options=["Trọng số không âm", "Trọng số âm tùy ý", "Chỉ áp dụng cho cây", "Đồ thị đầy đủ"],
+        correct_index=0,
+        explanation="Dijkstra chỉ đúng khi mọi cạnh có trọng số không âm [1].",
+        sources=[1],
+    )
+    ver = Verification(
+        slot=1,
+        correct_index=0,
+        unique_answer=True,
+        on_topic=True,
+        self_contained=True,
+        vietnamese=True,
+        source=1,
+        quote="Dijkstra sử dụng hàng đợi ưu tiên tìm đường đi ngắn nhất từ nguồn với trọng số không âm.",
+    )
+    assert not supports_quote(ver.quote, passage)
+    repaired = _repair_quiz_quote(ver, cand, passage)
+    assert repaired is not None and supports_quote(repaired, passage)
+
+    # Single-slot deterministic refill works when len(pending_slots) == 1
+    ev = [{"text": "Binary Search Tree (BST): mọi nút cây con trái nhỏ hơn gốc, cây con phải lớn hơn gốc; duyệt inorder cho dãy tăng dần."}]
+    single = build_deterministic_questions("Binary Search Tree", ev, [5], max_count=1)
+    assert len(single) == 1 and single[0]["slot"] == 5
+
+

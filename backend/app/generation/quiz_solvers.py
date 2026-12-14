@@ -477,7 +477,7 @@ def build_deterministic_questions(
     - Is independently verified via `verify_deterministic_problem(spec)` (never exec/eval).
     - Carries a verbatim grounded quote from the cited source passage.
     """
-    if len(pending_slots) < 2 or not evidence or max_count <= 0:
+    if not pending_slots or not evidence or max_count <= 0:
         return []
 
     topic_and_concepts = " ".join([topic, *(concept_names or ())]).casefold()

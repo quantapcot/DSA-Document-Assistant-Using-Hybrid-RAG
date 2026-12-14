@@ -92,6 +92,55 @@ def _ask(calls, stage, query, evidence, instructions, **options):
 
 
 _COMPLEXITY_TOKEN_RE = re.compile(r"\b[OΘΩ]\s*\([^)]+\)|\d+", re.I)
+_CONTRASTING_DSA_TERMS = frozenset({
+    "queue", "stack", "heap", "bfs", "dfs", "fifo", "lifo", "bst", "avl", "hash",
+    "left", "right", "trái", "phải", "min", "max", "tăng", "giảm", "nhỏ", "lớn",
+    "trước", "giữa", "sau", "preorder", "inorder", "postorder", "nlr", "lnr", "lrn",
+    "âm", "dương", "không", "chỉ", "ngắn", "dài", "đầu", "cuối", "gốc", "lá",
+    "hàng", "đợi", "ngăn", "xếp", "vô", "hướng", "kề", "trận", "đơn", "kép",
+})
+_QUIZ_QUOTE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+|\n{1,}")
+_QUIZ_QUOTE_WATERMARK_RE = re.compile(
+    r"(?:lOMoARcPSD\|\d+|Scan to open on Studeersnel|Downloaded by\s+\S+|TRƯỜNG ĐẠI HỌC CÔNG NGHỆ THÔNG TIN|BAN HỌC TẬP CÔNG NGHỆ PHẦN MỀM)",
+    re.I,
+)
+_QUIZ_STOPWORDS = frozenset({
+    "the", "and", "for", "with", "that", "this", "from", "are", "was", "were", "have", "has", "can", "will",
+    "của", "và", "các", "một", "trong", "cho", "với", "được", "trên", "từ", "khi", "như", "này", "đó", "là", "có",
+})
+
+
+def _repair_quiz_quote(report: Verification, question: Candidate, passage_text: str) -> str | None:
+    """Deterministically find a verbatim supporting span in the cited passage when checker quote has layout drift."""
+    q_tokens = {t for t in normalized_text(report.quote).split() if len(t) >= 3 and t not in _QUIZ_STOPWORDS}
+    c_tokens = {
+        t for t in normalized_text(" ".join((question.question, question.options[report.correct_index], question.explanation))).split()
+        if len(t) >= 3 and t not in _QUIZ_STOPWORDS
+    }
+    if not q_tokens and not c_tokens:
+        return None
+    best_span: str | None = None
+    best_score = 0.0
+    for raw_seg in _QUIZ_QUOTE_SPLIT_RE.split(passage_text or ""):
+        seg = raw_seg.strip()
+        if len(seg) < 24 or _QUIZ_QUOTE_WATERMARK_RE.search(seg):
+            continue
+        if len(seg) > 280:
+            seg = seg[:280].rsplit(" ", 1)[0].strip()
+        if not supports_quote(seg, passage_text):
+            continue
+        seg_tokens = {t for t in normalized_text(seg).split() if len(t) >= 3 and t not in _QUIZ_STOPWORDS}
+        if not seg_tokens:
+            continue
+        q_ov = len(q_tokens & seg_tokens)
+        c_ov = len(c_tokens & seg_tokens)
+        q_rec = (q_ov / len(q_tokens)) if q_tokens else 0.0
+        if q_rec >= 0.35 or (q_ov >= 2 and c_ov >= 3) or c_ov >= 4:
+            score = q_rec * 4.0 + q_ov * 0.6 + c_ov * 0.5
+            if score > best_score:
+                best_score = score
+                best_span = seg
+    return best_span
 
 
 def _options_semantically_overlapping(options: list[str]) -> bool:
@@ -110,6 +159,9 @@ def _options_semantically_overlapping(options: list[str]) -> bool:
             if nums_a != nums_b:
                 continue
             words_a, words_b = set(a.split()), set(b.split())
+            # Distinct DSA primitives/directions on BOTH sides (e.g. Queue vs Stack, Left vs Right) are contrasting
+            if ((words_a - words_b) & _CONTRASTING_DSA_TERMS) and ((words_b - words_a) & _CONTRASTING_DSA_TERMS):
+                continue
             if len(words_a) >= 4 and len(words_b) >= 4:
                 jaccard = len(words_a & words_b) / len(words_a | words_b)
                 if jaccard >= 0.85:
@@ -260,6 +312,12 @@ def _check_answers(topic, candidates, evidence, calls, *, slot_reasons=None):
         elif report.source not in question.sources:
             reason = "uncited_source"
         elif not supports_quote(report.quote, evidence[report.source - 1]["text"]):
+            repaired = _repair_quiz_quote(report, question, evidence[report.source - 1]["text"])
+            if repaired is not None:
+                report = report.model_copy(update={"quote": repaired})
+                solved.append((question, report))
+                record_verification_trace(stage, slot=question.slot, status="accepted")
+                continue
             reject("quiz.quote", "unsupported_excerpt", slot=question.slot, source=report.source)
             record_verification_trace("quiz.quote", slot=question.slot, status="rejected", reason="unsupported_excerpt")
             if slot_reasons is not None:

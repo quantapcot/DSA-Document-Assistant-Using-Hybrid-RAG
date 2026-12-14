@@ -121,7 +121,7 @@ def classify_error(error):
         return "authentication"
     if code == 402:
         return "quota_exceeded"
-    if code in (500, 502, 503):
+    if code in (500, 502, 503) or type(error).__name__ in {"APIConnectionError", "ConnectError", "RemoteProtocolError"}:
         return "provider_unavailable"
     if code == 429 or name == "RESOURCE_EXHAUSTED":
         # Use provider error codes and quota descriptions for classification only.
