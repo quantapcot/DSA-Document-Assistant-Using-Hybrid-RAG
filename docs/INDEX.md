@@ -41,7 +41,7 @@
 | :--- | :---: | :--- | :--- | :--- | :--- |
 | **State 4 Frozen Baseline** | `b37e13c` (`state-4-evaluation-closed-v1`) | `benchmark_40_v3`, `heldout_20_v2`, `robustness_v3` | `evaluation/state4/` | Closed `QUALITY NO-GO` (immutable baseline) | `FROZEN BASELINE` |
 | **State 6.8.1 Retrieval Parity** | `48f8e10` / `f1e6468` | Frozen `Q40` + System KB `1.1.0` | `data/corpus/system_dsa_v1/manifest.json` | `nDCG@5 = 0.7129`, `CER@15 = 77.5%`, `0%` truncation | `REAL INFRASTRUCTURE` |
-| **State 7 Ground Truth V2** | `8ad4082` / `f1e6468` | `state7_v2` (`2,219` retrieval + `13` PO-signed verdicts) | `evaluation/state7_ground_truth/` | Manifest SHA-256 `6fb11dbd34d38b43` | `HUMAN_VERIFIED_GT` |
+| **State 7 Ground Truth V2** | `8ad4082` / `f1e6468` | `state7_v2` (`2,219` retrieval + `13` PO-signed verdicts) | `evaluation/state7/ground_truth/ground_truth_manifest.json` | Manifest SHA-256 `6fb11dbd34d38b43` | `HUMAN_VERIFIED_GT` |
 | **State 7 Autonomous Closure** | `67d4ff0` | `state7_v2` (`57` units) | `artifacts/state7_autonomous_closure/20261214_state7_autonomous_v1/` | `49/57` (`85.96%`) blinded agreement; `human_verified=false` | `AI_JUDGED` |
 | **State 7 Live `v5` + `G4-11`** | `5bb79bb` / `d3f5666` | `HO20`, `QZ_01..06`, `RM_02..03`, `TUT_01..12`, `G4-11` | `artifacts/state7_live_eval_v5/` | `99` calls / `~307k` res / `186,242` rep; `G4-11 4/4 PASS`; `G4-12/13 FAIL` | `LIVE PROVIDER` + `AI_JUDGED` (`human_verified=false`) |
 | **Refinement Live `v6` Targeted** | `2582dbd` / `b959c47` | `RM_02`, `TUT_05`, `TUT_06`, `QZ_01` | `artifacts/state7_live_eval_v6/` | `11` calls / `40,544` res / `22,285` rep; `RM_02` `4` calls `PARTIAL`; `TUT_05/06` `PASS` | `LIVE PROVIDER` + `AI_JUDGED` (`human_verified=false`) |
