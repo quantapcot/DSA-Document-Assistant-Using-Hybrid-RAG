@@ -1,23 +1,23 @@
 # FINAL RELEASE READINESS CHECKLIST (20 RELEASE GATES: RG-01 – RG-20)
 
 **Evaluation Date:** `2026-12-14`  
-**Consolidation Baseline (`main`):** `2db915300be9fe6529e7010375bd5d6bda7aa5e6` *(PR #31 & PR #33 CLOSED / MERGED; 0 open PRs)*  
-**Latest Verified CI:** Run `#49271756708` (`841fedd`) — **SUCCESS**  
-**Academic Baseline Tag (`academic-rc-v1`):** `f1e6468d6bbc4dd5ab8019368bbca5ee9f850411` *(already exists on `origin`; no re-creation needed)*  
+**Active `main` Baseline:** `a308e5d58f3246d4ff7c5eb6ee07d9c24dd50a72` *(PR #31 & PR #33 CLOSED / MERGED; 0 open PRs)*  
+**Latest Verified CI:** [Run #49288901131](https://github.com/quantapcot/DSA-Document-Assistant-Using-Hybrid-RAG/actions/runs/49288901131) (`a308e5d`) — **SUCCESS**  
+**Academic Baseline Tag (`academic-rc-v1`):** `f1e6468d6bbc4dd5ab8019368bbca5ee9f850411` *(existing tag on `origin`; do not recreate)*  
 **Frozen State 4 Tag:** `state-4-evaluation-closed-v1` → `b37e13c59c69d6f42ff48d34e6b389fdbde4060e` *(untouched)*  
-**Canonical Workspace:** `D:\Intelligent-Document-Workspace\DSA-Document-Assistant-Using-Hybrid-RAG` *(sole active workspace; 8 legacy `D:\DSA-*` paths retired to Recycle Bin & legacy repo archived to `backups/repository/`)*  
-**Autonomous Closure Artifacts:** `artifacts/state7_autonomous_closure/20261214_state7_autonomous_v1/` (`human_verified=false`; `96/96` archived files SHA-256 verified, `verify_final_reports_consistency.py --strict` PASS; `v8.1`/`v8.2` live reruns stopped by Groq TPD quota)  
-**Cumulative PO Non-Judge Live Ledger (`v5` + `G4-11` + `v6`):** `110/119` calls, `347,544/348,000` reserved tokens (`0` live calls in Cleanup & Final Closure; `> 177k` fresh-day TPD preserved for Final Demo)
+**Canonical Workspace:** `D:\Intelligent-Document-Workspace\DSA-Document-Assistant-Using-Hybrid-RAG` *(sole active workspace; 8 legacy `D:\DSA-*` paths & 6 Downloads copies retired to Recycle Bin; 5 historical State 7 review JSONs archived to `archive/state-07/DSA-State7-External-Review/`)*  
+**Autonomous Closure & `v9` Artifacts:** `artifacts/state7_autonomous_closure/20261214_state7_autonomous_v1/` + `artifacts/state7_live_eval_v9/` (`human_verified=false`; `verify_final_reports_consistency.py --strict` PASS)  
+**Historical Pre-v9 Budget Ledger (`v5` + `G4-11` + `v6`, historical context only):** `110/119` calls, `347,544/348,000` reserved tokens *(superseded by PO unlimited-internal-cap authorization for `v9/v10`; actual provider limit `100` RPD / `8,000` TPM reached at `99/100` RPD after `102` `v9` calls / `186,807` reported tokens)*
 
 ---
 
 ## 1. Release Classification Decision
 
 - **State 7 Formal Status:** **`EVALUATION COMPLETED WITH KNOWN LIMITATIONS — QUALITY TARGETS NOT FULLY MET`**
-- **Academic Project Final Demo & Release Candidate (`PR #31`, proposed tag `academic-rc-v1`):**
-  - **Academic Release & Controlled Demo (Dec 17, 2026):** **`GO (ACADEMIC PROJECT SCOPE)`** — Real Docker Compose clean-install, PG16 separated roles, Qdrant `v1.20.3`, Real non-Judge Browser E2E `pre_integration.real.spec.ts` (`1/1 PASS`), authorized `v5` live verification (`G4-11 4/4 PASS`, Chat `5/10` failed cases repaired + `8/8` 6-layer citations, Tutor `TUT_08`/`TUT_09` repaired + UX fixes `TUT_05/06/12` & Roadmap `Fibonacci` filter), and **PO-Approved State 6.5 Scoped Academic Acceptance** (`0f34b16` historical `PASS` + `0`-line diff proof).
-  - **Quality Gate Honesty:** Chat (`G4-07`), Quiz (`G4-12`/`G4-13`), and Roadmap (`0/2`) are **NOT** auto-waived and remain `FAIL` against strict State 4 production thresholds; `human_verified=false` preserved on all AI evaluations.
-- **Production Readiness (`main` production release / `final-release-v1`):** **`NO-GO — BLOCKING DEFECTS REMAIN`** (`RG-07, RG-08, RG-09, RG-18` remain `FAIL` vs production thresholds; `RG-12` is `SCOPED ACADEMIC ACCEPTANCE — NOT PRODUCTION VERIFIED LIVE`).
+- **Academic Project Final Demo & Release (`main` `a308e5d`; existing baseline tag `academic-rc-v1` → `f1e6468`):**
+  - **Academic Release & Controlled Demo (Dec 17, 2026):** **`GO (ACADEMIC PROJECT SCOPE)`** — Real Docker Compose (`7/7` services healthy, `/ready 200`, `tutor_rag_enabled=true`), PG16 separated roles, Qdrant `v1.20.3` (`6,518` pts), Real non-Judge Browser E2E `pre_integration.real.spec.ts` (`1/1 PASS`, `16.0s`), **`v9` live quality recoveries** (Roadmap `2/2` AI-judged PASS: `RM_02` 12 topics/21 edges, `RM_03` 6 topics/6 edges; coherent HO20 `19/20 PASS, 1/20 PARTIAL, 0/20 FAIL`, `G4-08` `0.0% PASS`, `G4-09` `100% PASS`, `G4-11` `4/4 PASS`), **`877/877` Backend + `81/81` Frontend regression PASS**, and **PO-Approved State 6.5 Scoped Academic Acceptance**.
+  - **Quality Gate Honesty:** Quiz (`G4-12` `2/8`, `G4-13` `27/40`) remains `FAIL` (retry fix merged in `llm_client.py` for next RPD window); official `Q40`, `ROB`, and `G4-10` (`n=12`) are `BLOCKED` by actual provider `100` RPD limit; `human_verified=false` preserved on all AI evaluations.
+- **Production Readiness (`main` production release / `final-release-v1`):** **`NO-GO — BLOCKING DEFECTS REMAIN`** (`RG-07` partial/RPD-blocked, `RG-08` Quiz `FAIL`, `RG-18` formal closure incomplete vs production thresholds; `RG-12` is `SCOPED ACADEMIC ACCEPTANCE — NOT PRODUCTION VERIFIED LIVE`).
 
 ---
 
@@ -39,10 +39,10 @@
 | **RG-12** | Live Judge0 CE execution (`6` live tests + real E2E) | **`SCOPED ACADEMIC ACCEPTANCE`** *(Prod: `BLOCKED`)* | `HISTORICAL PASS` + `ZERO-DIFF PROOF` | **PO Approved Academic Scope:** State 6.5 Impl `COMPLETED`, Historical Qual `PASS` (`0f34b16`), `0` lines modified in Execution Engine/Worker/API (`0f34b16..9acf905`), PG16 `68/68` PASS; Current Live `DEFERRED — ENVIRONMENT UNAVAILABLE` | Not required before Academic Final; required before Production |
 | **RG-13** | Tutor-Judge integration (`6.6.2B` / `6.6.6`) | **`PARTIAL`** | `AI_JUDGED` | Offline Tutor PASS + **Phase D `TUT_12` query-leakage fixed**; historical non-Judge `7/12` (`3` `truncated_json`, `TUT_09`, `TUT_12` FAIL); `wave4_tutor_judge` (`6` ca) `BLOCKED` by RG-12 | Live rerun on VM + PO budget |
 | **RG-14** | Learning History, Progress & Dashboard (`6.7.0–6.7.6`) | **`PASS`** | `REAL FULL-STACK E2E` | Distinct-role PG16 `6c02` PASS + `pre_integration.real.spec.ts` full persistence PASS | None |
-| **RG-15** | Full Backend/Frontend Regression & GitHub CI | **`PASS`** | `MACHINE_VERIFIED` | **GitHub Actions CI 100% GREEN** (Run `#49271756708`); canonical offline **`873 passed, 90 skipped, 0 failed`** (`834 passed, 7 skipped` CI-scope) + `81/81` Frontend Vitest + `verify_final_reports_consistency.py --strict` PASS | None |
+| **RG-15** | Full Backend/Frontend Regression & GitHub CI | **`PASS`** | `MACHINE_VERIFIED` | **GitHub Actions CI 100% GREEN** ([Run #49288901131](https://github.com/quantapcot/DSA-Document-Assistant-Using-Hybrid-RAG/actions/runs/49288901131) on `a308e5d`); canonical offline **`877 passed, 90 skipped, 0 failed`** + `81/81` Frontend Vitest + `vite build` + `verify_final_reports_consistency.py --strict` PASS | None |
 | **RG-16** | Real browser E2E | **`PARTIAL`** | `REAL FULL-STACK E2E` | Real non-Judge `pre_integration.real.spec.ts`: `1/1 PASS` (`9.8s`) + Mock `app.spec.ts`: `18/18 PASS`; live `workspace-execution.real.spec.ts` `BLOCKED` by RG-12 | Run live Judge0 E2E on VM host |
 | **RG-17** | Security verification | **`PASS`** *(non-VM scope)* | `REAL FULL-STACK E2E` | Non-superuser DB roles, `practice_database_role_rejected`, CSRF `403`, cross-account `403`, hidden testcase guard, Tutor anti-spoiler & false-Accepted `503` | Live VM sandbox isolation under RG-12 |
-| **RG-18** | State 7 evaluation closure | **`FAIL`** | `AI_JUDGED` | **`57/57` active units + `5` exceptions automated semantic evaluation COMPLETE** (`49/57` = `85.96%` blinded cross-check agreement; `human_verified=false`); `G4-07/10/12/13` & Roadmap FAIL | PO scope/waiver decision or live rerun budget |
+| **RG-18** | State 7 evaluation closure | **`FAIL`** *(Roadmap `v9_1` `2/2` & HO20 `v9` `19/20` recovered; Quiz `G4-12/13` `FAIL` & `Q40`/`ROB`/`G4-10` RPD-blocked)* | `AI_JUDGED` | `57/57` historical closure + `v9` live recoveries (`RM_02/03` `2/2` AI-judged PASS, HO20 `19/20 PASS / 1 PARTIAL`, `G4-08 0%`, `G4-09 100%`, `G4-11 4/4`; `human_verified=false`); Quiz `G4-12/13` `FAIL` (`2/8`, `27/40`) and `Q40`/`ROB`/`G4-10` pending next Groq RPD window | Resume Quiz retry + `Q40`/`ROB`/`G4-10` on next RPD window |
 | **RG-19** | Documentation & reproducible evidence | **`PASS`** | `MACHINE_VERIFIED` | `13` machine-readable closure artifacts + `verify_final_reports_consistency.py` PASS + exact State 4 gate alignment | None |
 | **RG-20** | Demo readiness (Dec 17, 2026) | **`PARTIAL`** | `REAL FULL-STACK E2E` | `13/14` demo steps verified on Real Infra (+ Mock LLM where noted); Step 14 live Judge0 `BLOCKED` | Rehearse live Groq + Judge0 on VM host |
 

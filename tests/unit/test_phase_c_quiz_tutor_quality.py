@@ -182,3 +182,23 @@ def test_quiz_contrasting_dsa_options_quote_repair_and_single_slot_refill() -> N
     assert len(single) == 1 and single[0]["slot"] == 5
 
 
+def test_llm_client_classify_error_distinguishes_transient_connection_vs_auth_and_daily_quota() -> None:
+    from app.generation.llm_client import classify_error
+
+    class APIConnectionError(Exception):
+        pass
+
+    class FakeHTTPError(Exception):
+        def __init__(self, status_code: int, body: str = ""):
+            super().__init__(body)
+            self.status_code = status_code
+            self.body = body
+
+    assert classify_error(APIConnectionError("connection reset")) == "provider_unavailable"
+    assert classify_error(FakeHTTPError(401, "invalid api key")) == "authentication"
+    assert classify_error(FakeHTTPError(400, "json_validate_failed")) == "provider"
+    assert classify_error(FakeHTTPError(429, "tokens per day daily_limit reached")) == "quota_exceeded"
+    assert classify_error(FakeHTTPError(429, "rate_limit_exceeded tokens per minute")) == "rate_limit"
+
+
+
