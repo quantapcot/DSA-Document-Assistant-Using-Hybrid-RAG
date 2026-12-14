@@ -1,6 +1,7 @@
 # FINAL LOCAL RUNBOOK & DEMO GUIDE
 
-**Target Branch:** `integration/state-6-final`  
+**Academic Baseline (`main` / `academic-rc-v1`):** `f1e6468d6bbc4dd5ab8019368bbca5ee9f850411`  
+**Active Cleanup Candidate Branch:** `chore/final-project-cleanup`  
 **Updated:** `2026-12-14`
 
 ---

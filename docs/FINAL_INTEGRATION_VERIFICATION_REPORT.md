@@ -1,9 +1,10 @@
 # FINAL INTEGRATION VERIFICATION REPORT
 
 **Verification Date:** `2026-12-14`  
-**Branch:** `integration/state-6-final`  
-**`origin/main`:** `df9cb3c33fca62edeb8e45db9b98bcc3403d6709` *(untouched)*  
-**Live Groq Calls During Verification:** `0`
+**Academic Baseline (`main` / `academic-rc-v1`):** `f1e6468d6bbc4dd5ab8019368bbca5ee9f850411`  
+**Refinement Branch (`feat/final-quality-improvement`):** `9e31406f10458f7b36c7ea2bce05c600f94036fa` (includes C0.1 `TUT_12` final-message admission budgeting & C0.2 Roadmap OCR/ligature fixes; `v6` targeted live `RM_02 PARTIAL`, `TUT_05/06 PASS` `human_verified=false`)  
+**Cleanup Branch:** `chore/final-project-cleanup`  
+**Live Groq Calls During Cleanup Verification:** `0`
 
 ---
 

@@ -1,10 +1,11 @@
 # FINAL RELEASE READINESS CHECKLIST (20 RELEASE GATES: RG-01 – RG-20)
 
 **Evaluation Date:** `2026-12-14`  
-**Release Candidate Branch:** `integration/state-6-final` (`PR #31`)  
-**`origin/main` Baseline:** `df9cb3c33fca62edeb8e45db9b98bcc3403d6709` *(untouched)*  
+**Academic Baseline (`main` / `academic-rc-v1`):** `f1e6468d6bbc4dd5ab8019368bbca5ee9f850411` *(PR #31 merged)*  
+**Refinement & Cleanup Branches:** `feat/final-quality-improvement` (`9e31406`) → `chore/final-project-cleanup` *(unmerged; awaiting PO review)*  
 **Frozen State 4 Tag:** `state-4-evaluation-closed-v1` → `b37e13c59c69d6f42ff48d34e6b389fdbde4060e` *(untouched)*  
-**Autonomous Closure Artifacts:** `artifacts/state7_autonomous_closure/20261214_state7_autonomous_v1/` (`human_verified=false`)
+**Autonomous Closure Artifacts:** `artifacts/state7_autonomous_closure/20261214_state7_autonomous_v1/` (`human_verified=false`)  
+**Cumulative PO Non-Judge Live Ledger (`v5` + `G4-11` + `v6`):** `110/119` calls, `347,544/348,000` reserved tokens (`0` live calls in Cleanup; `> 177k` fresh-day TPD preserved for Final Demo)
 
 ---
 
