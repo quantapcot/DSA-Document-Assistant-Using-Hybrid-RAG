@@ -1,7 +1,8 @@
 # Intelligent Document Workspace — DSA Document Assistant Using Hybrid RAG
 
-**Academic Release Baseline:** `academic-rc-v1` (`main` @ `f1e6468d6bbc4dd5ab8019368bbca5ee9f850411`)  
-**Status:** Academic Final Release Candidate — **NOT Production-Ready** (known live LLM quality limitations & deferred Judge0 VM live post-integration verification documented honestly below).
+**Academic Final Tag:** `academic-final-v1` (`988ef586da40315b25f3dd9e2b58e4ca123b7447`) | **Defense Final Tag:** `defense-final-v1` (Final Defense `2026-12-17`)  
+**Historical Baselines:** `academic-rc-v1` (`f1e6468`) · `state-4-evaluation-closed-v1` (`b37e13c`)  
+**Status:** Official Academic Final — **`GO (Academic Defense Scope)`** / **`NO-GO (Production Release)`** (known live LLM evaluation limits, Groq free-tier quota blocks, `human_verified=false`, and `Judge0 DEFERRED` on non-VM hosts documented honestly below).
 
 ---
 
@@ -95,8 +96,13 @@ Xem danh mục tài liệu đầy đủ tại [docs/INDEX.md](docs/INDEX.md).
    ```
    Điền các biến bắt buộc trong `.env`:
    - `AUTH_POSTGRES_PASSWORD`, `AUTH_DATABASE_URL`, `AUTH_SECRET_KEY`, `AUTH_EMAIL_OUTBOX_KEY`
-   - `GROQ_API_KEY` (và `GROQ_REQUESTS_PER_MINUTE`, `GROQ_TOKENS_PER_MINUTE`, `GROQ_TOKENS_PER_DAY`)
-   - `TUTOR_RAG_ENABLED=true` (sau khi nạp System KB v1.1.0 vào `dsa_chunks_v2_e5`)
+   - `GROQ_API_KEY` (legacy fallback) và/hoặc 4 dedicated task keys khuyến nghị (giữ nguyên model `openai/gpt-oss-120b`, không cross-key rotation):
+     - `GROQ_API_KEY_CHAT`
+     - `GROQ_API_KEY_QUIZ`
+     - `GROQ_API_KEY_ROADMAP`
+     - `GROQ_API_KEY_TUTOR`
+   - `GROQ_REQUESTS_PER_MINUTE`, `GROQ_TOKENS_PER_MINUTE`, `GROQ_TOKENS_PER_DAY`
+   - `TUTOR_RAG_ENABLED=true` (System KB v1.1.0 `data/corpus/system_dsa_v1/` được mount read-only sẵn trong `docker-compose.yml`)
 2. **Cài đặt môi trường phát triển & kiểm thử local:**
    ```powershell
    python -m venv .venv
@@ -147,41 +153,47 @@ $env:PYTHONPATH=".;backend"
 Push-Location frontend\web; npm run lint; npm test -- --run; npm run build; Pop-Location
 
 # Kiểm tra tính nhất quán tài liệu & artifacts State 7 (0 live LLM calls)
-& .\.venv\Scripts\python.exe scripts\verify_final_reports_consistency.py
+& .\.venv\Scripts\python.exe scripts\verify_final_reports_consistency.py --strict
 ```
+
+*Baseline kiểm thử trên `main` (`2026-12-14`): Backend offline **`889 passed, 90 skipped, 0 failed`**, Frontend **`81/81` Vitest + `tsc` + `vite build`**, Real non-Judge Browser E2E **`1/1 PASS`**, GitHub Actions CI **`SUCCESS`**, Qdrant `dsa_chunks_v2_e5` **`6,518` points**, PostgreSQL 16 **`33` tables (`6a04` + `6c02`)**.*
 
 ---
 
 ## 10. Evaluation Summary (Honest Academic Reporting)
 
-Tất cả kết quả đánh giá ngữ nghĩa AI đều mang nhãn **`human_verified=false`** và gắn SHA-256 output; không tự nâng FAIL thành PASS.
+Tất cả kết quả đánh giá ngữ nghĩa AI đều mang nhãn **`human_verified=false`** và gắn SHA-256 output; không tự nâng `FAIL` hoặc `BLOCKED` thành `PASS`.
 
-- **Retrieval Parity (State 6.8.1, Frozen Q40):** `nDCG@5 = 0.7129`, `CER@15 = 77.5%`, `0%` embedding truncation trên `6,366` chunks + `152` System KB v1.1.0 chunks.
+- **Retrieval Parity (State 6.8.1, Frozen Q40):** `nDCG@5 = 0.7129`, `CER@15 = 77.5%`, `0%` embedding truncation trên `6,366` chunks + `152` System KB v1.1.0 chunks (`6,518` points).
 - **Study Topics (Offline Benchmark):** `Precision = 92.86%` (`G4-14 PASS`), `Recall = 97.50%` (`G4-15 PASS`).
-- **Negative Controls (`G4-11` live `v5`):** `4/4 = 100% PASS`.
-- **Chat (`HO20` historical vs `v5`):** `v5` sửa được `5/10` ca lỗi cũ (`8/8` trích dẫn 6 lớp đạt `100%`), nhưng cổng tổng thể `G4-07` (`50%` historical) và `G4-10` chưa đạt chuẩn Production.
-- **Roadmap (`RM_02` `v6` targeted):** Giảm số lần gọi LLM từ `12 -> 4` calls (`-67%`), tạo DAG 1 gốc liên thông không còn heading nhiễu trong mục chính (`PARTIAL` `human_verified=false`; một số khái niệm bị loại bởi cổng trích dẫn chặt `unsupported_excerpt`; `RM_03` dừng ở giới hạn ngân sách).
-- **AI Code Tutor (`v6` targeted):** `TUT_05_HINT_L1` (Socratic không spoiler) và `TUT_06_HINT_L2` (không truncation/413) đều đạt blinded AI **`PASS`** (`human_verified=false`); `TUT_12` đã sửa exact final-message admission budgeting (xác minh offline).
-- **Quiz (`G4-12` / `G4-13`):** Đã mở rộng 7 mẫu câu hỏi xác minh Python + sửa lỗi trùng distractor Linear Probing; full Core 8 live chưa chạy lại do tôn trọng trần ngân sách PO (`110/119` calls, `347,544/348,000` reserved tokens) nên `G4-12`/`G4-13` giữ trạng thái `FAIL`.
+- **Negative Controls (`G4-11` live `v9`):** **`4/4 = 100% PASS`**.
+- **Roadmap (`RM_02` Tree & `RM_03` Graph, `v9_1` + `v13` live rehearsal):** **`2/2` AI-judged PASS** (`RM_02` 12 topics/21 DAG edges, `RM_03` 6 topics/6 DAG edges, `0` `unsupported_excerpt`, `dag_acyclic=true`, `human_verified=false`).
+- **Chat (`HO20`, `Q40`, `ROB`, `G4-10`):**
+  - `HO20` (`v9`): **`19/20 PASS, 1 PARTIAL (HO4-03), 0 FAIL`**, `G4-08` **`0.0%`**, `G4-09` **`100%`**.
+  - `Q40` (`v13` + Phase 2 trên `CHAT` key): Hoàn thành **`23/40`** (`Q001–Q023`: **`20/23 = 87.0%` PASS**, `2` PARTIAL, `1` FAIL, `4.3%` false abstention; lỗi trích dẫn `[3] (hỗ trợ...)` ở `Q016` đã sửa trong `citations.py`); `Q024–Q040`, `ROB` (`0/22`) và `G4-10` (`9/12` output sẵn sàng, thiếu `Q026/Q029/Q036`) ở trạng thái **`BLOCKED`** do giới hạn sliding daily TPD free-tier của Groq.
+- **Quiz (`G4-12`, `G4-13`, `R4-01` — `v13` Coherent Run 1 trên `QUIZ` key):** Generated **`35/40` (`87.5%`)**, Joint Semantic PASS **`32/40` (`80.0%` — `G4-13` đạt ngưỡng định lượng, `human_verified=false`)**, Clean 5/5 sets **`2/8` (`QZ_03`, `QZ_07` — `G4-12 FAIL`)**; **`R4-01` matched (`QZ_01..06`):** `4,887.5 → 2,788.5` tokens/verified-Q (**`-42.9%` — MET**).
+- **AI Code Tutor (`TUTOR` key):** `5/12` kịch bản Non-Judge chạy live (`TUT_01–TUT_04` `COMPLETED`, `TUT_05_HINT_L1` `FAILED` fail-closed, `TUT_06–TUT_12` `BLOCKED` do hết RPD của `TUTOR` key); Judge-aware Tutor ở trạng thái **`DEFERRED`** cùng Phase 1 Judge0.
 
-Xem chi tiết tại [docs/final/FINAL_EVALUATION_CLOSURE_REPORT.md](docs/final/FINAL_EVALUATION_CLOSURE_REPORT.md) và [docs/final/FINAL_RELEASE_READINESS_CHECKLIST.md](docs/final/FINAL_RELEASE_READINESS_CHECKLIST.md).
+Xem chi tiết tại [V13_OFFICIAL_ACADEMIC_FINAL_ACCEPTANCE_REPORT.md](docs/states/state-07/V13_OFFICIAL_ACADEMIC_FINAL_ACCEPTANCE_REPORT.md) và [FINAL_REMAINING_WORK_COMPLETION_REPORT.md](docs/states/state-07/FINAL_REMAINING_WORK_COMPLETION_REPORT.md).
 
 ---
 
 ## 11. Current Limitations
 
-- **Không phải bản Production-Ready:** Các cổng chất lượng ngữ nghĩa `G4-07`, `G4-10`, `G4-12`, `G4-13` và Roadmap tổng thể chưa đạt toàn bộ ngưỡng Production.
-- **State 6.5 Judge0 Live Verification:** Được PO chấp thuận **Scoped Academic Acceptance** (dựa trên Historical Qualification `PASS` tại `0f34b16` + bằng chứng `0` dòng thay đổi trong Execution Engine/Worker/API); xác minh live sau tích hợp đang ở trạng thái `DEFERRED — ENVIRONMENT UNAVAILABLE` trên máy thiếu Ubuntu VM.
+- **Production Release: `NO-GO`:** `G4-12` Quiz (`2/8 < 6/8`), phần còn lại của `Q40`/`ROB`/`G4-10`/Tutor (bị chặn bởi giới hạn TPD/RPD free-tier Groq), `Judge0 DEFERRED`, và `human_verified=false` chưa đáp ứng chuẩn phát hành Production.
+- **State 6.5 Judge0 Live Verification (`DEFERRED`):** Được PO chấp thuận **Scoped Academic Acceptance** (Historical Qualification `PASS` tại `0f34b16` + toàn bộ implementation/worker/migrations được bảo toàn nguyên vẹn); xác minh live đang ở trạng thái **`DEFERRED`** trên máy không có Ubuntu VM.
 - **OCR cho PDF scan** và **Admin UI (`C08`)** được hoãn ngoài phạm vi Academic Final.
-- **Đánh giá ngữ nghĩa tự động (`human_verified=false`):** Chưa thay thế cho thẩm định thủ công của chuyên gia trên toàn bộ 57 đơn vị.
+- **Đánh giá ngữ nghĩa tự động (`human_verified=false`):** Chưa thay thế cho thẩm định thủ công của chuyên gia.
 
 ---
 
 ## 12. Tài liệu chính thức
 
 - [docs/INDEX.md](docs/INDEX.md) — Mục lục toàn bộ tài liệu theo State & Evidence Index tái lập.
+- [docs/states/state-07/V13_OFFICIAL_ACADEMIC_FINAL_ACCEPTANCE_REPORT.md](docs/states/state-07/V13_OFFICIAL_ACADEMIC_FINAL_ACCEPTANCE_REPORT.md) — Báo cáo nghiệm thu Academic Final v13.
+- [docs/states/state-07/FINAL_REMAINING_WORK_COMPLETION_REPORT.md](docs/states/state-07/FINAL_REMAINING_WORK_COMPLETION_REPORT.md) — Báo cáo hoàn tất Phase 1 (`DEFERRED`) & Phase 2.
 - [docs/final/FINAL_MASTER_ROADMAP.md](docs/final/FINAL_MASTER_ROADMAP.md) — Lộ trình State 1–7.
-- [docs/final/FINAL_EVALUATION_CLOSURE_REPORT.md](docs/final/FINAL_EVALUATION_CLOSURE_REPORT.md) — Tổng kết đánh giá State 4 & State 7 (`v5`–`v8.2`).
+- [docs/final/FINAL_EVALUATION_CLOSURE_REPORT.md](docs/final/FINAL_EVALUATION_CLOSURE_REPORT.md) — Tổng kết đánh giá State 4 & State 7.
 - [docs/final/FINAL_INTEGRATION_VERIFICATION_REPORT.md](docs/final/FINAL_INTEGRATION_VERIFICATION_REPORT.md) — Kiểm chứng hệ thống & bảo mật.
 - [docs/final/FINAL_RELEASE_READINESS_CHECKLIST.md](docs/final/FINAL_RELEASE_READINESS_CHECKLIST.md) — 20 cổng phát hành (`RG-01 – RG-20`).
 - [docs/final/FINAL_LOCAL_RUNBOOK.md](docs/final/FINAL_LOCAL_RUNBOOK.md) — Hướng dẫn cài đặt, chạy local & kịch bản Demo Final.

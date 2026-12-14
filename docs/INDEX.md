@@ -1,8 +1,8 @@
 # Documentation & Reproducibility Evidence Index
 
 **Updated:** `2026-12-14`  
-**Academic Baseline Tag:** `academic-rc-v1` → `main` (`f1e6468d6bbc4dd5ab8019368bbca5ee9f850411`)  
-**Frozen State 4 Tag:** `state-4-evaluation-closed-v1` → `b37e13c59c69d6f42ff48d34e6b389fdbde4060e`
+**Academic Final Tag:** `academic-final-v1` → `988ef586da40315b25f3dd9e2b58e4ca123b7447` *(Defense Final: `defense-final-v1`)*  
+**Historical Baselines:** `academic-rc-v1` (`f1e6468`) · `state-4-evaluation-closed-v1` (`b37e13c`) · `state-1-5-unified-baseline-v1` (`c771b9c`)
 
 ---
 
@@ -15,6 +15,9 @@
 - [FINAL_LOCAL_RUNBOOK.md](final/FINAL_LOCAL_RUNBOOK.md) — Hướng dẫn cài đặt, chạy local & kịch bản Demo 14 bước.
 - [FINAL_SYSTEM_AUDIT_REPORT.md](final/FINAL_SYSTEM_AUDIT_REPORT.md) — Kiểm toán Git, PR, Workspace & Kiến trúc.
 - [CLEANUP_MANIFEST.md](final/CLEANUP_MANIFEST.md) — Phân loại kho mã nguồn & kiểm toán `.gitignore`.
+- [V12_PHASE_1_2_EXECUTION_AND_ACCEPTANCE_REPORT.md](states/state-07/V12_PHASE_1_2_EXECUTION_AND_ACCEPTANCE_REPORT.md) — Cấu hình 4 dedicated Groq API keys & kiểm chứng Phase 1–2.
+- [V13_OFFICIAL_ACADEMIC_FINAL_ACCEPTANCE_REPORT.md](states/state-07/V13_OFFICIAL_ACADEMIC_FINAL_ACCEPTANCE_REPORT.md) — Nghiệm thu Academic Final v13 (`academic-final-v1`).
+- [FINAL_REMAINING_WORK_COMPLETION_REPORT.md](states/state-07/FINAL_REMAINING_WORK_COMPLETION_REPORT.md) — Tổng kết Phase 1 (`DEFERRED`) & Phase 2 (`citations.py`, `quiz_generator.py`, `Q40` `23/40`, `Tutor` `5/12`).
 
 ## 2. Architecture, Setup, Features & Research
 
@@ -48,3 +51,4 @@
 | **Authorized Live `v7` Evaluation** | `e6132f2` | `TUT_12`, `RM_02..03`, `QZ_01..07`, `HO4-01/06/14/16/20` | `artifacts/state7_live_eval_v7/` | `65` calls / `212,213` res / `125,718` rep; `TUT_12 PASS`, `RM_02 PARTIAL`, `RM_03 FAIL`, Quiz `17/21 (80.95%)`, Chat residual `0/5 PASS` | `LIVE PROVIDER` + `AI_JUDGED` (`human_verified=false`) |
 | **Authorized Live `v8.1` Quiz** | `7b7e69b` | `QZ_01..06` (stopped at Groq `HTTP 429`) | `artifacts/state7_live_eval_v8/wave2_quiz_core8_v8/` | `47` calls / `144,871` res / `85,116` rep; `24/30 (80%)` yield, `12/12 (100%)` det. PASS, `17/24 (70.83%)` strict PASS | `LIVE PROVIDER` + `AI_JUDGED` (`human_verified=false`) |
 | **Academic Baseline Release** | `f1e6468` (`academic-rc-v1`) | Core Stack + Non-Judge E2E | [FINAL_INTEGRATION_VERIFICATION_REPORT.md](final/FINAL_INTEGRATION_VERIFICATION_REPORT.md) | Real Docker Smoke PASS, Real Browser E2E `1/1` PASS, PG16 roles PASS | `REAL INFRASTRUCTURE` + `REAL E2E` |
+| **V13 Academic Final & Phase 2 Closure** | `988ef58` (`academic-final-v1`) → `20c3624` | 4 Dedicated Groq Keys, Quiz Core-8, `Q40` (`23/40`), Tutor (`5/12`), Live Rehearsal | `artifacts/state7_live_eval_v13/` | Quiz `G4-13 32/40` numeric MET, `R4-01 -42.9%` MET, `Q40 20/23 (87.0%)`, `889/889` backend + `81/81` frontend PASS, `Judge0 DEFERRED`, `Production NO-GO` | `LIVE PROVIDER` + `REAL INFRASTRUCTURE` (`human_verified=false`) |
