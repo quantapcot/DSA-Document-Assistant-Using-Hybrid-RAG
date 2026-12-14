@@ -1,10 +1,24 @@
 # FINAL INTEGRATION VERIFICATION REPORT
 
 **Verification Date:** `2026-12-14`  
-**Academic Baseline (`main` / `academic-rc-v1`):** `f1e6468d6bbc4dd5ab8019368bbca5ee9f850411`  
-**Refinement Branch (`feat/final-quality-improvement`):** `9e31406f10458f7b36c7ea2bce05c600f94036fa` (includes C0.1 `TUT_12` final-message admission budgeting & C0.2 Roadmap OCR/ligature fixes; `v6` targeted live `RM_02 PARTIAL`, `TUT_05/06 PASS` `human_verified=false`)  
-**Cleanup Branch:** `chore/final-project-cleanup`  
-**Live Groq Calls During Cleanup Verification:** `0`
+**Final Consolidated `main` SHA:** `2db915300be9fe6529e7010375bd5d6bda7aa5e6` *(PR #33 CLOSED / MERGED; CI Run `#49265396396` SUCCESS; 0 open PRs)*  
+**Pre-Cleanup Functional Baseline:** `c804e0376ee8c0e57ed613f861439b25955344fd`  
+**Academic Baseline Tag (`academic-rc-v1`):** `f1e6468d6bbc4dd5ab8019368bbca5ee9f850411` *(untouched)*  
+**Canonical Workspace:** `D:\Intelligent-Document-Workspace\DSA-Document-Assistant-Using-Hybrid-RAG`  
+**Live Groq Calls During Final Runtime Acceptance:** `0`
+
+---
+
+## 0. Final Runtime Acceptance & Canonical Workspace Cutover (`2db9153`, `2026-12-14`)
+
+| Verification Item | Verification Level | Tested SHA | Command / Environment | Result | Evidence / Notes |
+| :--- | :--- | :---: | :--- | :---: | :--- |
+| **Canonical Fresh Clone Core Stack Startup** | `REAL INFRASTRUCTURE` | `2db9153` | `docker compose up -d --build` (project `dsa-document-assistant-using-hybrid-rag`) | **`PASS`** | `7/7` services verified: `postgres` (`16.16`, healthy), `auth-migrate` (`Exited 0`, Alembic `6a04` + Learning `6c02`, 33 tables across `public`/`practice`/`practice_execution`), `auth-email-worker` (`Up`), `mailpit` (`v1.34.1`, healthy `:8025`), `dsa_qdrant` (`v1.20.3`, healthy), `dsa_backend` (healthy, `multilingual-e5-small` + `bge-reranker-v2-m3` warmed on CPU), `frontend` (healthy `:8080`) |
+| **HTTP Readiness & Health Verification** | `REAL INFRASTRUCTURE` | `2db9153` | `GET /ready`, `/health`, `/nginx-health`, `/`, `:8025/` | **`PASS`** | `/ready` HTTP `200` (`status=ready`, `learning_schema_ready=true`, `learning_schema_version=6c02`, `collection=dsa_chunks_v2_e5`, `reranker_configured=true`); `/health` `200`; `/nginx-health` `200`; React SPA `200`; Mailpit `200`. Fail-closed `503` (`tutor_rag_unavailable`) also verified when `TUTOR_RAG_ENABLED=true` without container-mounted manifest |
+| **Runtime Data Preservation (Qdrant + Local Runtime)** | `REAL INFRASTRUCTURE` | `2db9153` | `dsa_chunks_v2_e5` in `dsa_qdrant` (`v1.20.3`) & `data/runtime/qdrant_local` | **`PASS`** | Exact `6,518` points preserved (`6,366` `default-workspace` + `152` `system_dsa_knowledge`), dim `384`, `Cosine`, status `green`; zero residual points after smoke cleanup |
+| **Live Core Stack Upload / List / Study Topics / Retrieval / Delete** | `REAL INFRASTRUCTURE` | `2db9153` | Ephemeral session on `http://127.0.0.1:8080` + `RetrievalEngine.retrieve(..., method='hybrid_rerank')` | **`PASS`** | `POST /api/sessions` `201`, `POST /api/upload` (PDF) `200`, `GET /api/documents` `200` (`count=1`), `POST /api/study-topics` `200` (`binary_search_tree` extracted), `DELETE /api/documents/{id}` `200`, `DELETE /api/sessions/current` `200`; real `hybrid_rerank` returned `3` chunks from `dsa_chunks_v2_e5` |
+| **Real Non-Judge Full-Stack Browser E2E** | `REAL FULL-STACK E2E` *(Mock LLM)* | `2db9153` | `npx playwright test e2e/pre_integration.real.spec.ts --project=real-chromium` (`PLAYWRIGHT_CHANNEL=msedge`, isolated PG16 + `practice_grants.sql` + Qdrant `v1.20.3` + FastAPI) | **`1 passed, 0 failed` (`6.7s`)** | Verified Auth, Alice/Bob `403` isolation, Account Workspace, Chat + saved conversations, Server Exam Quiz anti-leakage + grading (`33.33%`), Roadmap save + Dashboard progress + reload persistence, Problem Bank (`practice_api`), Coding Workspace, and Non-Judge Tutor (`submission_id=null`) |
+| **Canonical Regression & Strict Evidence Audit** | `OFFLINE UNIT` + `MACHINE_VERIFIED` | `2db9153` | `npx tsc -b`, `vitest run` (`81/81`), `pytest` offline (`833 passed, 7 skipped`), `verify_final_reports_consistency.py --strict`, SHA-256 archive checks | **`PASS`** | `96/96` archived State 7 artifacts SHA-256 verified (`0` mismatches) & restored to locally excluded `artifacts/`; `54/54` raw corpus files archived (`41` PDF + `13` DOCX); `1,824/1,824` files across 8 old `D:\DSA-*` locations SHA-256 verified (`0` mismatches, `SAFE_TO_RETIRE` pending PO deletion approval) |
 
 ---
 
