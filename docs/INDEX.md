@@ -1,6 +1,6 @@
 # Documentation & Reproducibility Evidence Index
 
-**Updated:** `2026-12-14`  
+**Updated:** `2026-12-16`
 **Academic Final Tag:** `academic-final-v1` → `988ef586da40315b25f3dd9e2b58e4ca123b7447` *(Defense Final: `defense-final-v1`)*  
 **Historical Baselines:** `academic-rc-v1` (`f1e6468`) · `state-4-evaluation-closed-v1` (`b37e13c`) · `state-1-5-unified-baseline-v1` (`c771b9c`)
 
@@ -35,6 +35,10 @@
 - [State 05 — React + Vite + TypeScript Frontend](states/state-05/README.md)
 - [State 06 — Full Learning Platform (6.0 – 6.9)](states/state-06/README.md)
 - [State 07 — Ground Truth V2 & Autonomous/Live Evaluation](states/state-07/README.md)
+- **State 08 — Product Expansion (`docs/states/state-08/`):**
+  - [State 8.1 — Bilingual OCR Integration (`COMPLETED / PASS`)](states/state-08/state-8.1/STATE_8_1_OCR_INTEGRATION_REPORT.md)
+  - [State 8.2 — Conversational RAG (`COMPLETED / PASS`)](states/state-08/state-8.2/STATE_8_2_EVALUATION_REPORT.md)
+  - [State 8.3 — Coding Workspace Content Expansion & 2 MiB Sandbox Output Limit (`COMPLETED / PASS`)](states/state-08/state-8.3/STATE_8_3_PRACTICE_CONTENT_REPORT.md)
 
 ---
 
@@ -52,3 +56,4 @@
 | **Authorized Live `v8.1` Quiz** | `7b7e69b` | `QZ_01..06` (stopped at Groq `HTTP 429`) | `artifacts/state7_live_eval_v8/wave2_quiz_core8_v8/` | `47` calls / `144,871` res / `85,116` rep; `24/30 (80%)` yield, `12/12 (100%)` det. PASS, `17/24 (70.83%)` strict PASS | `LIVE PROVIDER` + `AI_JUDGED` (`human_verified=false`) |
 | **Academic Baseline Release** | `f1e6468` (`academic-rc-v1`) | Core Stack + Non-Judge E2E | [FINAL_INTEGRATION_VERIFICATION_REPORT.md](final/FINAL_INTEGRATION_VERIFICATION_REPORT.md) | Real Docker Smoke PASS, Real Browser E2E `1/1` PASS, PG16 roles PASS | `REAL INFRASTRUCTURE` + `REAL E2E` |
 | **V13 Academic Final & Phase 2 Closure** | `988ef58` (`academic-final-v1`) → `20c3624` | 4 Dedicated Groq Keys, Quiz Core-8, `Q40` (`23/40`), Tutor (`5/12`), Live Rehearsal | `artifacts/state7_live_eval_v13/` | Quiz `G4-13 32/40` numeric MET, `R4-01 -42.9%` MET, `Q40 20/23 (87.0%)`, `889/889` backend + `81/81` frontend PASS, `Judge0 DEFERRED`, `Production NO-GO` | `LIVE PROVIDER` + `REAL INFRASTRUCTURE` (`human_verified=false`) |
+| **State 8.3 — Practice Content Expansion** | `575a1a6` | 18 DSA Problems (`54` public + `164` hidden), 2 MiB internal / 3 MiB HTTP / 64 KiB public cap | [STATE_8_3_PRACTICE_CONTENT_REPORT.md](states/state-08/state-8.3/STATE_8_3_PRACTICE_CONTENT_REPORT.md) | **`36/36` Live Judge0 Accepted** (`18` bài × Python 3/C++17), `19/19` wrong-solution rejections, `921/921` backend + `83/83` frontend PASS, Independent Review **PASS** | `REAL JUDGE0 VM` + `REAL E2E` (`COMPLETED / PASS`) |

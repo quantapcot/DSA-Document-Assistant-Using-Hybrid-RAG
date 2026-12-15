@@ -158,6 +158,8 @@ Push-Location frontend\web; npm run lint; npm test -- --run; npm run build; Pop-
 
 *Baseline kiểm thử trên `main` (`2026-12-14`): Backend offline **`889 passed, 90 skipped, 0 failed`**, Frontend **`81/81` Vitest + `tsc` + `vite build`**, Real non-Judge Browser E2E **`1/1 PASS`**, GitHub Actions CI **`SUCCESS`**, Qdrant `dsa_chunks_v2_e5` **`6,518` points**, PostgreSQL 16 **`33` tables (`6a04` + `6c02`)**.*
 
+*Cập nhật sau State 8.1–8.3 (`2026-12-16`): OCR song ngữ (`State 8.1`), Conversational RAG (`State 8.2`) và **State 8.3 Coding Workspace Content Expansion (`COMPLETED / PASS`)** — 18 bài tập DSA (`54` public + `164` hidden), giới hạn chấm bài nội bộ `2 MiB` / hiển thị public `64 KiB`, **`36/36` Live Judge0 Accepted** (Python 3 & C++17), Backend offline **`921 passed, 92 skipped, 0 failed`**, Frontend **`83/83` Vitest + `tsc` + `vite build`**.*
+
 ---
 
 ## 10. Evaluation Summary (Honest Academic Reporting)
@@ -193,6 +195,7 @@ Xem chi tiết tại [V13_OFFICIAL_ACADEMIC_FINAL_ACCEPTANCE_REPORT.md](docs/sta
 - [docs/states/state-07/V13_OFFICIAL_ACADEMIC_FINAL_ACCEPTANCE_REPORT.md](docs/states/state-07/V13_OFFICIAL_ACADEMIC_FINAL_ACCEPTANCE_REPORT.md) — Báo cáo nghiệm thu Academic Final v13.
 - [docs/states/state-07/FINAL_REMAINING_WORK_COMPLETION_REPORT.md](docs/states/state-07/FINAL_REMAINING_WORK_COMPLETION_REPORT.md) — Báo cáo hoàn tất Phase 1 (`DEFERRED`) & Phase 2.
 - [docs/final/FINAL_MASTER_ROADMAP.md](docs/final/FINAL_MASTER_ROADMAP.md) — Lộ trình State 1–7.
+- [docs/states/state-08/state-8.3/STATE_8_3_PRACTICE_CONTENT_REPORT.md](docs/states/state-08/state-8.3/STATE_8_3_PRACTICE_CONTENT_REPORT.md) — Báo cáo nghiệm thu State 8.3 (`COMPLETED / PASS`, 18 bài DSA & 36/36 Live Judge0 Accepted).
 - [docs/final/FINAL_EVALUATION_CLOSURE_REPORT.md](docs/final/FINAL_EVALUATION_CLOSURE_REPORT.md) — Tổng kết đánh giá State 4 & State 7.
 - [docs/final/FINAL_INTEGRATION_VERIFICATION_REPORT.md](docs/final/FINAL_INTEGRATION_VERIFICATION_REPORT.md) — Kiểm chứng hệ thống & bảo mật.
 - [docs/final/FINAL_RELEASE_READINESS_CHECKLIST.md](docs/final/FINAL_RELEASE_READINESS_CHECKLIST.md) — 20 cổng phát hành (`RG-01 – RG-20`).
