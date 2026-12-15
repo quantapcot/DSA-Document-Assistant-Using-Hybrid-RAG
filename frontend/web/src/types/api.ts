@@ -137,6 +137,8 @@ export type GenerationMode =
   | "extractive"
   | "abstained"
   | "unavailable"
+  | "conversational"
+  | "clarification"
   | (string & {});
 
 export type GenerationErrorCode =
@@ -160,6 +162,7 @@ export interface ChatTurn {
 export interface ChatRequest {
   query: string;
   history?: ChatTurn[];
+  conversation_id?: string;
 }
 
 export interface RAGResponse {
@@ -170,6 +173,10 @@ export interface RAGResponse {
   is_safe: boolean;
   generation_mode: GenerationMode | null;
   generation_error: GenerationErrorCode | null;
+  resolved_query?: string | null;
+  query_type?: string | null;
+  retrieval_action?: string | null;
+  evidence_reused?: boolean;
 }
 
 export interface ChatApiResult extends RAGResponse {

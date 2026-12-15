@@ -179,6 +179,8 @@ def _save_and_index(content, filename, suffix, client, config, corpus_id, worksp
                 except OSError:
                     logger.exception("Could not remove previous upload %s", old_path.name)
         invalidate_concept_cache(workspace_id, corpus_id)
+        from app.orchestration.conversation_context import conversation_context_store
+        conversation_context_store.invalidate_scope(workspace_id, corpus_id)
     return {
         **result,
         "status": "success",

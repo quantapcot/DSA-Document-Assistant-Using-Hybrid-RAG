@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from collections import Counter
 import logging
 import re
+from typing import Any
 
 from app.generation.abstention import SCORE_THRESHOLDS, evidence_score
 from .intent_router import ChatQueryPlan, MAX_CHAT_RETRIEVALS, SearchTarget, concept_targets, match_text
@@ -51,6 +52,62 @@ class ChatEvidence:
     calls: int
     workspace_empty: bool = False
     missing_facets: tuple[str, ...] = ()
+    conversational_context: Any = None
+
+
+def merge_cached_and_fresh_evidence(
+    fresh: ChatEvidence,
+    cached_passages: tuple[dict[str, Any], ...] | list[dict[str, Any]],
+    *,
+    workspace: str,
+    corpus: str,
+    max_context_tokens: int = 2560,
+    max_passages: int = 15,
+) -> ChatEvidence:
+    """Safely combine fresh retrieval passages with scope-verified cached passages (fresh prioritized)."""
+    scoped_cached = [
+        dict(p) for p in cached_passages
+        if p.get("workspace_id", workspace) == workspace
+        and p.get("corpus_id", corpus) == corpus
+        and p.get("filename")
+        and isinstance(p.get("text"), str)
+        and p["text"].strip()
+    ]
+    if not scoped_cached:
+        return fresh
+    if not fresh.passages:
+        # Never rescue a totally off-topic/absent fresh query using stale unrelated cached passages
+        return fresh
+    merged_passages = _pack(
+        {"fresh": list(fresh.passages), "cached": scoped_cached},
+        max_context_tokens=max_context_tokens,
+        max_passages=max_passages,
+    )
+    if len(merged_passages) == len(fresh.passages):
+        return fresh
+    # Remap fresh covered labels to new merged_passages positions
+    key_to_label = {_key(p): idx for idx, p in enumerate(merged_passages, 1)}
+    new_covered: dict[str, tuple[int, ...]] = {}
+    for subj, old_labels in fresh.covered.items():
+        remapped = []
+        for old_lbl in old_labels:
+            if 1 <= old_lbl <= len(fresh.passages):
+                k = _key(fresh.passages[old_lbl - 1])
+                if k in key_to_label:
+                    remapped.append(key_to_label[k])
+        if remapped:
+            new_covered[subj] = tuple(dict.fromkeys(remapped))
+    return ChatEvidence(
+        passages=merged_passages,
+        covered=new_covered or fresh.covered,
+        missing=fresh.missing,
+        unsearched=fresh.unsearched,
+        reason=fresh.reason,
+        calls=fresh.calls,
+        workspace_empty=fresh.workspace_empty,
+        missing_facets=fresh.missing_facets,
+        conversational_context=fresh.conversational_context,
+    )
 
 
 def _contains(text, aliases):

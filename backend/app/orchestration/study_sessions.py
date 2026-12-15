@@ -117,6 +117,8 @@ class SessionRegistry:
             invalidate_all_bm25_caches(collection, SESSION_CORPUS, workspace)
             from .concept_inventory import invalidate_concept_cache
             invalidate_concept_cache(workspace, SESSION_CORPUS)
+            from .conversation_context import conversation_context_store
+            conversation_context_store.invalidate_scope(workspace, SESSION_CORPUS)
             remove_debug_workspace(self.root, workspace)
             if directory.exists():
                 shutil.rmtree(directory)

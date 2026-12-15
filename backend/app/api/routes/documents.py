@@ -349,6 +349,8 @@ def delete_document(
             client=client, config=config,
         )
         invalidate_concept_cache(workspace_id, corpus_id)
+        from app.orchestration.conversation_context import conversation_context_store
+        conversation_context_store.invalidate_scope(workspace_id, corpus_id)
         remove_debug_document(runtime_root, workspace_id, document_id)
         deleted_files = []
         pending_cleanup = []

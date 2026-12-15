@@ -27,9 +27,12 @@ class ObservabilityMiddleware(BaseHTTPMiddleware):
             study_metrics.reset(token)
             if request.url.path in endpoints:
                 logger.info("study endpoint=%s elapsed_ms=%.1f retrieval_calls=%d inventory_reads=%d retrieval_ms=%.1f "
-                            "provider_calls=%d provider_retries=%d content_retries=%d llm_ms=%s",
+                            "provider_calls=%d provider_retries=%d content_retries=%d "
+                            "query_type=%s retrieval_action=%s evidence_reused=%s history_tokens=%d llm_ms=%s",
                             request.url.path, (time.perf_counter() - start_time) * 1000,
                             metrics.retrieval_calls, metrics.inventory_reads, metrics.retrieval_ms,
                             metrics.provider_calls, metrics.provider_retries, metrics.content_retries,
+                            metrics.query_type, metrics.retrieval_action, metrics.evidence_reused,
+                            metrics.history_tokens,
                             {task: round(ms, 1) for task, ms in metrics.llm_ms.items()})
                 logger.info("study token_usage=%s", metrics.token_usage)
