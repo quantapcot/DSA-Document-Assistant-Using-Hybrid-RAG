@@ -76,6 +76,8 @@ class Settings(BaseSettings):
     OCR_LOW_CONFIDENCE_THRESHOLD: float = Field(0.50, ge=0.0, le=1.0)
     OCR_MAX_PAGES: int = Field(20, ge=1, le=200)
     OCR_MAX_IMAGES: int = Field(30, ge=1, le=200)
+    # Soft per-document wall-clock deadline checked between OCR page/image calls
+    # (does not forcibly preempt an in-flight EasyOCR call).
     OCR_TIMEOUT_SECONDS: float = Field(90.0, gt=0.0, le=600.0)
     OCR_MODEL_DIR: Path | None = None
 

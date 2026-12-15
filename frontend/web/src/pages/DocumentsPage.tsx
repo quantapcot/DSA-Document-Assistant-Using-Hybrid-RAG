@@ -481,51 +481,70 @@ export function DocumentsPage() {
                   <li
                     key={`${res.filename}-${idx}`}
                     className={cn(
-                      "flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs",
+                      "space-y-1.5 rounded-lg border px-3 py-2 text-xs",
                       res.status === "success" && "border-[var(--success-border)] bg-[var(--success-bg)] text-[var(--success-text)]",
                       res.status === "failed" && "border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger-text)]",
                       res.status === "skipped" && "border-[var(--warning-border)] bg-[var(--warning-bg)] text-[var(--warning-text)]",
                     )}
                   >
-                    <span className="inline-flex items-center gap-1.5 font-medium">
-                      {res.status === "success" ? (
-                        <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      ) : (
-                        <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      )}
-                      <span>{res.filename}</span>
-                    </span>
-                    <span>
-                      {res.status === "success" && res.response
-                        ? [
-                            "Thành công",
-                            res.response.duplicate_content
-                              ? "Trùng nội dung (đã đồng bộ)"
-                              : res.response.replaced
-                                ? "Đã cập nhật bản mới"
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 font-medium">
+                        {res.status === "success" ? (
+                          <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        ) : (
+                          <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        )}
+                        <span>{res.filename}</span>
+                      </span>
+                      <span>
+                        {res.status === "success" && res.response
+                          ? [
+                              "Thành công",
+                              res.response.duplicate_content
+                                ? "Trùng nội dung (đã đồng bộ)"
+                                : res.response.replaced
+                                  ? "Đã cập nhật bản mới"
+                                  : null,
+                              res.response.cleaning_audit &&
+                              ((res.response.cleaning_audit.boilerplate_lines_removed ?? 0) +
+                                (res.response.cleaning_audit.repeated_headers_footers_removed ?? 0) >
+                                0)
+                                ? `Đã lọc ${(res.response.cleaning_audit.boilerplate_lines_removed ?? 0) + (res.response.cleaning_audit.repeated_headers_footers_removed ?? 0)} dòng nhiễu`
                                 : null,
-                            res.response.cleaning_audit &&
-                            ((res.response.cleaning_audit.boilerplate_lines_removed ?? 0) +
-                              (res.response.cleaning_audit.repeated_headers_footers_removed ?? 0) >
-                              0)
-                              ? `Đã lọc ${(res.response.cleaning_audit.boilerplate_lines_removed ?? 0) + (res.response.cleaning_audit.repeated_headers_footers_removed ?? 0)} dòng nhiễu`
-                              : null,
-                            res.response.ocr_audit?.ocr_used
-                              ? res.response.ocr_audit.ocr_low_confidence_pages &&
-                                res.response.ocr_audit.ocr_low_confidence_pages > 0
-                                ? "OCR (độ tin cậy thấp — cần kiểm tra)"
-                                : "Đã OCR"
-                              : null,
-                            (res.response.source_quality_warning_count ?? 0) > 0
-                              ? `${res.response.source_quality_warning_count} cảnh báo chất lượng nguồn`
-                              : null,
-                          ]
-                            .filter(Boolean)
-                            .join(" · ")
-                        : res.status === "skipped"
-                          ? `Bỏ qua · ${res.error}`
-                          : `Thất bại · ${res.error}`}
-                    </span>
+                              res.response.ocr_audit?.ocr_partial
+                                ? "OCR một phần"
+                                : res.response.ocr_audit?.ocr_used
+                                  ? res.response.ocr_audit.ocr_low_confidence_pages &&
+                                    res.response.ocr_audit.ocr_low_confidence_pages > 0
+                                    ? "OCR (độ tin cậy thấp — cần kiểm tra)"
+                                    : "Đã OCR"
+                                  : null,
+                              (res.response.source_quality_warning_count ?? 0) > 0
+                                ? `${res.response.source_quality_warning_count} cảnh báo chất lượng nguồn`
+                                : null,
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")
+                          : res.status === "skipped"
+                            ? `Bỏ qua · ${res.error}`
+                            : `Thất bại · ${res.error}`}
+                      </span>
+                    </div>
+                    {res.status === "success" &&
+                      res.response?.ocr_audit?.warnings &&
+                      res.response.ocr_audit.warnings.length > 0 && (
+                        <ul
+                          data-testid={`upload-ocr-warnings-${idx}`}
+                          className="space-y-1 rounded-md border border-[var(--warning-border)] bg-[var(--warning-bg)] px-2.5 py-1.5 text-[11px] text-[var(--warning-text)]"
+                        >
+                          {res.response.ocr_audit.warnings.map((warning, wIdx) => (
+                            <li key={wIdx} className="flex items-start gap-1.5">
+                              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                              <span>{warning}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
                   </li>
                 ))}
               </ul>
@@ -603,7 +622,13 @@ export function DocumentsPage() {
                           <FileText className="h-4 w-4 shrink-0 text-[var(--primary)]" aria-hidden="true" />
                           <span className="truncate font-semibold text-sm">{doc.filename}</span>
                           <Badge variant="outline">{doc.file_type.toUpperCase()}</Badge>
-                          {doc.ocr_used && (
+                          {doc.ocr_partial && (
+                            <Badge variant="warning">
+                              <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                              <span>OCR một phần</span>
+                            </Badge>
+                          )}
+                          {doc.ocr_used && !doc.ocr_partial && (
                             <Badge variant={doc.ocr_low_confidence ? "warning" : "info"}>
                               {doc.ocr_low_confidence ? "OCR · Độ tin cậy thấp" : "OCR"}
                             </Badge>
@@ -633,6 +658,19 @@ export function DocumentsPage() {
                         <p className="truncate font-mono text-[11px] text-[var(--text-muted)]">
                           ID: {doc.document_id}
                         </p>
+                        {doc.ocr_warnings && doc.ocr_warnings.length > 0 && (
+                          <ul
+                            data-testid={`document-ocr-warnings-${doc.document_id}`}
+                            className="mt-1.5 space-y-1 rounded-md border border-[var(--warning-border)] bg-[var(--warning-bg)] px-2.5 py-1.5 text-[11px] text-[var(--warning-text)]"
+                          >
+                            {doc.ocr_warnings.map((warning, wIdx) => (
+                              <li key={wIdx} className="flex items-start gap-1.5">
+                                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                <span>{warning}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
                       </div>
 
                       {docsQuery.data?.corpus_id !== "system_dsa_v1" &&

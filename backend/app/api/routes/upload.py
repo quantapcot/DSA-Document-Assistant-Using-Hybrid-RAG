@@ -16,6 +16,7 @@ from app.learning.workspaces import ACCOUNT_CORPUS, account_upload_dir
 from app.orchestration.concept_inventory import invalidate_concept_cache
 from app.orchestration.ingestion_flow import (
     InvalidDocumentError,
+    OCREngineError,
     OCRUnavailableError,
     process_and_index_document,
     upload_document_id,
@@ -220,6 +221,9 @@ async def upload_document(
         raise
     except OCRUnavailableError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except OCREngineError as exc:
+        logger.error("OCR engine error while indexing %s: %s", filename, exc)
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
     except InvalidDocumentError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:

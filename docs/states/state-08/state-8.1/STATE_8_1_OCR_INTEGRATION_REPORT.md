@@ -2,9 +2,10 @@
 
 - **Branch:** `feat/state-8-1-ocr-integration`
 - **Base Commit (`main`):** `df61401de94c929030b318f61d7f4287790a4147`
+- **Initial OCR Commit Reviewed:** `1e758546a4175bcd83c6ca452ad2f3224661dc71`
 - **Reference Source:** PR #14 (`data_preprocessing` @ `f4d94765d79287b4f813bb4334ea5a54232d7759`)
 - **Date:** `2026-12-15`
-- **Status:** `IMPLEMENTED & VERIFIED ON LOCAL BRANCH (PENDING USER REVIEW — NOT MERGED / NOT PUSHED)`
+- **Status:** `VERIFIED & READY FOR MAIN INTEGRATION (INDEPENDENT REVIEW FIXES + LIVE DOCKER/BROWSER E2E PASSED)`
 
 ---
 
@@ -29,6 +30,15 @@ Triển khai OCR trong State 8.1 tái sử dụng trực tiếp nền tảng k�
 | **5. Thiếu lọc kích thước & logo lặp cho ảnh nhúng trong DOCX** | Ảnh icon nhỏ 30×30 hoặc logo header lặp lại trong DOCX vẫn bị gửi sang OCR | Áp dụng cùng bộ lọc kích thước tối thiểu (`OCR_MIN_IMAGE_WIDTH=120`, `OCR_MIN_IMAGE_HEIGHT=50`, diện tích `>= 8,000 px²`) và lọc ảnh lặp (`>= 3` lần) cho DOCX. |
 | **6. Chỉ cập nhật Streamlit cũ, chưa có React Frontend & chưa chặn magic bytes ảnh** | Người dùng React không tải được PNG/JPG; file giả mạo đuôi `.png` không bị chặn sớm | Cập nhật React `DocumentsPage`, `validation.ts`, `types/api.ts` chấp nhận `.pdf, .docx, .png, .jpg, .jpeg` (chỉ giới hạn PNG/JPG/JPEG theo phạm vi State 8.1); kiểm tra magic bytes + `PIL.Image.verify()` trước khi OCR. |
 | **7. Nguy cơ Dockerfile kéo PyTorch CUDA khi cài `easyocr`** | `easyocr` kéo `torchvision` từ PyPI làm kéo theo CUDA `torch` và phá `assert torch.version.cuda is None` | Cập nhật `backend/Dockerfile` cài `torch==2.12.1 torchvision --index-url https://download.pytorch.org/whl/cpu` trước `requirements.txt` và bổ sung named volume `ocr_models` trong `docker-compose.yml`. |
+
+### 2.1. Các Bản Sửa Từ Independent Code Review (`1e758546`)
+| Vấn đề Review | Giải pháp đã triển khai | File cập nhật |
+| --- | --- | --- |
+| **R1. Chưa hiển thị `ocr_audit.warnings` trên React Frontend** | Hiển thị danh sách cảnh báo (`data-testid="upload-ocr-warnings-*"`) ngay tại kết quả upload batch kèm nhãn `OCR một phần` khi có trang/ảnh bị bỏ qua, quá hạn hoặc lỗi OCR. | [`frontend/web/src/pages/DocumentsPage.tsx`](../../../frontend/web/src/pages/DocumentsPage.tsx), [`frontend/web/src/types/api.ts`](../../../frontend/web/src/types/api.ts) |
+| **R2. Cảnh báo OCR một phần bị mất sau khi tải lại trang** | Lưu bền vững `ocr_partial` và `ocr_warnings` vào metadata chunk Qdrant (`ingestion_flow.py`), tổng hợp lại trong `GET /api/documents` (`documents.py`) và hiển thị badge `OCR một phần` + danh sách cảnh báo (`data-testid="document-ocr-warnings-*"`) trên từng thẻ tài liệu. | [`backend/app/orchestration/ingestion_flow.py`](../../../backend/app/orchestration/ingestion_flow.py), [`backend/app/api/routes/documents.py`](../../../backend/app/api/routes/documents.py), [`frontend/web/src/pages/DocumentsPage.tsx`](../../../frontend/web/src/pages/DocumentsPage.tsx) |
+| **R3. Kiểm tra giới hạn pixel sau khi đã cấp phát `page.get_pixmap()`** | Tính `projected_w * projected_h` từ `page.rect` và hệ số `zoom = ocr_dpi / 72.0` **trước** khi gọi `page.get_pixmap()`, bỏ qua cấp phát bitmap nếu vượt `OCR_MAX_IMAGE_PIXELS`, ghi nhận `ocr_pages_skipped_oversize` và cảnh báo rõ ràng. | [`backend/app/document_processing/document_parser.py`](../../../backend/app/document_processing/document_parser.py) |
+| **R4. Chưa phân biệt lỗi runtime OCR engine với ảnh không có chữ** | Ghi nhận `ocr_error_count` khi `OCRResult.status == "error"`, ném `OCREngineError` trong `ingestion_flow.py` và ánh xạ sang HTTP `500` trong `upload.py` (tách biệt với HTTP `400` ảnh hỏng/rỗng và HTTP `503` thiếu OCR backend). | [`backend/app/document_processing/document_parser.py`](../../../backend/app/document_processing/document_parser.py), [`backend/app/orchestration/ingestion_flow.py`](../../../backend/app/orchestration/ingestion_flow.py), [`backend/app/api/routes/upload.py`](../../../backend/app/api/routes/upload.py) |
+| **R5. Làm rõ ngữ nghĩa `OCR_TIMEOUT_SECONDS`** | Tài liệu hóa rõ trong `config.py`, `document_parser.py` và `.env.example` rằng `OCR_TIMEOUT_SECONDS` là **soft deadline** kiểm tra giữa các lượt OCR trang/ảnh (dừng xử lý các lượt tiếp theo, không cưỡng bức ngắt lượt EasyOCR đang chạy). | [`backend/app/core/config.py`](../../../backend/app/core/config.py), [`backend/app/document_processing/document_parser.py`](../../../backend/app/document_processing/document_parser.py), [`.env.example`](../../../.env.example) |
 
 ---
 
@@ -86,24 +96,26 @@ Triển khai OCR trong State 8.1 tái sử dụng trực tiếp nền tảng k�
 - [`frontend/web/src/test/documents-and-session.test.tsx`](../../../frontend/web/src/test/documents-and-session.test.tsx)
 
 ### Tests & Documentation
-- [`tests/unit/test_document_parser_ocr.py`](../../../tests/unit/test_document_parser_ocr.py) *(14 unit & integration tests)*
+- [`tests/unit/test_document_parser_ocr.py`](../../../tests/unit/test_document_parser_ocr.py) *(17 unit & integration tests, gồm regression cho 5 mục review)*
 - [`docs/states/state-08/state-8.1/STATE_8_1_OCR_INTEGRATION_REPORT.md`](STATE_8_1_OCR_INTEGRATION_REPORT.md) *(báo cáo này)*
 
 ---
 
-## 5. Kết quả Kiểm thử & Thực nghiệm OCR Thật
+## 5. Kết quả Kiểm thử & Nghiệm thu Thực tế
 
-### 5.1. Kiểm thử Tự động (Unit, Integration, Regression, Frontend)
+### 5.1. Kiểm thử Tự động (Unit, Integration, Regression, Frontend, Docker & Launcher)
 | Bộ kiểm thử | Môi trường | Kết quả thực tế | Trạng thái |
 | --- | --- | --- | :---: |
-| OCR Unit + Document Lifecycle + Corpus Hygiene + Local Launcher (`38` tests) | Conda `dsa-rag` (`Python 3.11.18`, `easyocr 1.7.2`, `torch 2.15.0`) | **`38 passed in 31.58s`** (`14/14` OCR, `17/17` lifecycle, `4/4` hygiene, `3/3` launcher) | **PASS** |
-| Full Offline Backend Regression (`tests/` theo cấu hình CI, cô lập `.env`) | Conda `dsa-rag` | **`865 passed, 8 skipped`** + `test_gateway_loaded_from_dotenv_and_secret_masked` chạy trực tiếp **`1 passed`** (**`866/866` PASS, 0 regression**) | **PASS** |
-| Dependency Check (`python -m pip check`) | Conda `dsa-rag` | `No broken requirements found.` (`torch` giữ nguyên `2.15.0`) | **PASS** |
-| Frontend TypeScript + Vitest + Vite Production Build | Node `v26.15.0` | `tsc` exit `0`, Vitest **`12 files / 81 passed`**, `vite build` exit `0` (`18.75s`) | **PASS** |
-| Docker Compose Config Validation | Docker Compose v2 | `docker compose -f docker-compose.yml config --quiet` exit `0` | **PASS** |
-| Local Stack Preservation (`http://127.0.0.1:8080/ready`) | Docker local hiện có | `status: ready`, `collection: dsa_chunks_v2_e5`, `embedding_model: intfloat/multilingual-e5-small`, `learning_schema_version: 6c02` | **PASS** |
-| Docker Backend Image Rebuild & Live Browser Playwright Upload OCR | Chưa rebuild image đang chạy trước khi review | — | **NOT RUN** |
-| GPU CUDA OCR Benchmark | `dsa-rag-gpu` chưa cài `easyocr`/`pymupdf` | Fallback GPU→CPU đã được kiểm thử bằng unit test mock | **NOT RUN** |
+| OCR Unit/Integration + Local Launcher (`tests/unit/test_document_parser_ocr.py` + `tests/unit/test_local_launcher_regression.py`) | Conda `dsa-rag` (`Python 3.11.18`, `easyocr 1.7.2`, `torch 2.15.0`) | **`20 passed in 13.47s`** (`17/17` OCR, `3/3` launcher) | **PASS** |
+| Full Offline Backend Regression (`tests/`, cô lập `.env` Docker hostname) | Conda `dsa-rag` | **`907 passed, 91 skipped`** (`174.12s`) + `test_gateway_loaded_from_dotenv_and_secret_masked` chạy trực tiếp **`1 passed`** (**`908/908` PASS, 0 regression**) | **PASS** |
+| Dependency Check (`python -m pip check`) | Host `dsa-rag` & Container `dsa_backend` | `No broken requirements found.` ở cả hai môi trường | **PASS** |
+| Frontend TypeScript + Vitest + Vite Production Build | Node `v26.15.0` | `tsc` exit `0`, Vitest **`12 files / 82 passed`** (có test cảnh báo OCR một phần + reload), `vite build` exit `0` (`14.33s`) | **PASS** |
+| Native Local Launcher PowerShell Syntax | PowerShell 5.1 | `SYNTAX OK`: `start-local.ps1`, `stop-local.ps1`, `scripts/state65/local-common.ps1` | **PASS** |
+| Docker Compose Config + Safe Rebuild (`docker compose up -d --build`) | Docker Desktop + Compose v2 | Build thành công (không dùng `-v`); trong `dsa_backend`: `torch 2.12.1+cpu`, `torchvision 0.27.1+cpu`, `cv2 5.1.0`, `easyocr 1.7.2`, `cuda: None` | **PASS** |
+| Docker `/ready`, EasyOCR Volume Persistence & Qdrant Preservation | Live Docker stack (`http://127.0.0.1:8080`) | `/ready` HTTP `200` (`collection: dsa_chunks_v2_e5`, `embedding_model: intfloat/multilingual-e5-small`, `learning_schema_version: 6c02`); EasyOCR nạp trong `9.49s` tại `/root/.EasyOCR/model` (`craft_mlt_25k.pth`, `latin_g2.pth`); `dsa_chunks_v1` bảo toàn `6,352` points | **PASS** |
+| Live Browser React E2E (Playwright + Chrome thật trên `http://127.0.0.1:8080`) | Phiên học ẩn danh cô lập | **PASS toàn bộ 5 giai đoạn** (xem bảng 5.3 bên dưới, `0` page errors) | **PASS** |
+| GPU CUDA OCR Benchmark | `dsa-rag-gpu` chưa cài `easyocr`/`pymupdf` | Fallback GPU→CPU OOM đã kiểm thử bằng unit test mock | **NOT RUN** |
+| Native Local Launcher full-stack live boot + Ubuntu VM Judge0 execution | Không dừng Docker stack đang chạy & không tác động VM | Đã kiểm tra syntax + `3/3` regression tests | **NOT RUN** |
 
 ### 5.2. Thực nghiệm OCR Thật (EasyOCR 1.7.2 CPU + `intfloat/multilingual-e5-small` + Qdrant `:memory:`)
 Chạy thực tế trên mẫu dữ liệu tổng hợp song ngữ Việt–Anh có ground truth (trong Qdrant in-memory cô lập hoàn toàn, không chạm vào corpus `dsa_chunks_v2_e5` hiện có):
@@ -128,15 +140,29 @@ Chạy thực tế trên mẫu dữ liệu tổng hợp song ngữ Việt–Anh 
   - Truy vấn trên workspace khác (`other-isolated-ws`): **`0` kết quả** (cô lập workspace tuyệt đối).
   - Kiểm thử Chat trích dẫn (`test_upload_api_ocr_lifecycle_isolation_and_chat_citation`): `POST /api/chat` truy xuất và trích dẫn đúng `filename` + `page=1` từ nội dung OCR.
 
+### 5.3. Nghiệm thu Live Browser E2E trên Docker Stack (`http://127.0.0.1:8080`, Playwright + Chrome)
+Chạy trong phiên học ẩn danh cô lập (`study-sessions`), không tác động corpus benchmark hay dữ liệu tài khoản:
+
+| Kịch bản kiểm thử thực tế | Kết quả quan sát trên UI React | Trạng thái |
+| --- | --- | :---: |
+| Upload batch 5 tệp (`vi_scan_avl.pdf`, `en_dijkstra.png`, `en_mergesort.jpg`, `native_hashtable.pdf`, `hybrid_bfs_embed.pdf`) | Hoàn tất lập chỉ mục trong `9,292 ms` (`5 tài liệu sẵn sàng`). 4 tệp OCR có badge `OCR`; `native_hashtable.pdf` hiển thị `PDF` và **không** kích hoạt OCR. | **PASS** |
+| Upload PDF OCR một phần (`partial_oversize_scan.pdf`: trang 1 scan tiếng Việt, trang 2 vượt giới hạn pixel) + **Reload trang** | Hiển thị ngay cảnh báo `Đã bỏ qua OCR cho 1 trang do kích thước render dự kiến vượt giới hạn 25,000,000 pixel.` tại bảng kết quả upload và trên thẻ tài liệu. Sau `page.reload()`, badge `OCR một phần` và nội dung cảnh báo **vẫn được bảo toàn**. | **PASS** |
+| Chat truy xuất & trích dẫn PDF scan tiếng Việt (`vi_scan_avl.pdf`) | Trả lời đúng nội dung cây AVL (`AVL-8192`), trích dẫn `[1] vi_scan_avl.pdf · Trang 1`, điểm hỗ trợ nguồn `0.98/1` (`5,077 ms`). | **PASS** |
+| Chat truy xuất & trích dẫn ảnh PNG (`en_dijkstra.png`) | Trả lời đúng độ phức tạp Dijkstra với binary min-heap (`PNG-404`), trích dẫn `[1] en_dijkstra.png · Trang 1`, điểm hỗ trợ nguồn `0.98/1` (`4,721 ms`). | **PASS** |
+| Chat truy xuất & trích dẫn ảnh nhúng trong PDF hybrid (`hybrid_bfs_embed.pdf`) | Trích dẫn đúng đoạn `[OCR Image] BFS EMBEDDED DIAGRAM (CODE BFS-771)` tại `[1] hybrid_bfs_embed.pdf · Trang 1`, điểm hỗ trợ nguồn `0.92/1` (`5,037 ms`). | **PASS** |
+| Replace tài liệu cùng tên (`vi_scan_avl.pdf`) | Hiển thị `Đã cập nhật bản mới`, tổng số tài liệu giữ nguyên `6 tài liệu sẵn sàng` (không nhân bản). | **PASS** |
+| Delete tài liệu (`en_mergesort.jpg`) | Xóa sạch khỏi giao diện và chỉ mục, tổng số tài liệu giảm `6 -> 5 tài liệu sẵn sàng`. | **PASS** |
+| Cô lập workspace & dọn dẹp phiên thử nghiệm | Bấm `Xóa phiên hiện tại` và `Bắt đầu phiên học mới` -> `Chưa có tài liệu trong phiên`, không rò rỉ tài liệu phiên cũ; `0` lỗi JavaScript console/page errors. | **PASS** |
+
 ---
 
 ## 6. Hạn chế Còn Tồn Tại (Báo cáo Trung thực)
 
 1. **Phạm vi hiểu nội dung hình ảnh:** OCR chỉ trích xuất văn bản hiển thị. Các biểu đồ đồ thị không có chữ, sơ đồ cây nhị phân thuần hình vẽ, hay công thức toán học nhiều tầng (phân số, tổng sigma, ký hiệu chỉ số dưới/trên phức tạp) vẫn có thể bị mất cấu trúc hoặc nhận diện sai ký tự.
 2. **Chất lượng ảnh thực tế ngoài đời:** Các chỉ số CER/WER ở mục 5.2 đo trên ảnh render sạch độ phân giải cao. Ảnh chụp điện thoại bị nghiêng, mờ, ánh sáng yếu hoặc chữ viết tay sẽ có độ chính xác thấp hơn đáng kể (hệ thống gắn cờ `ocr_low_confidence=true` khi confidence trung bình `< 0.50` để cảnh báo người dùng).
-3. **Độ trễ CPU & giới hạn số trang:** Trên CPU, cold-start EasyOCR mất ~12 giây và mỗi trang scan mất ~1.3–2.3 giây. Vì vậy mặc định giới hạn `OCR_MAX_PAGES=20`, `OCR_MAX_IMAGES=30`, `OCR_TIMEOUT_SECONDS=90`. Tài liệu scan dài hơn 20 trang sẽ bỏ qua OCR các trang sau kèm cảnh báo trong `ocr_audit.warnings`.
-4. **Pytesseract fallback chưa cài binary trên máy local Windows:** EasyOCR là backend chính đã kiểm chứng thực tế; Pytesseract chỉ kích hoạt nếu môi trường host/container có cài `pytesseract` và `tesseract-ocr`.
-5. **Chưa rebuild Docker image & chưa chạy live browser E2E với container OCR mới:** Cần chạy `docker compose up -d --build` sau khi bạn duyệt branch để kích hoạt OCR trong container `dsa_backend`.
+3. **Độ trễ CPU & ngữ nghĩa Soft Deadline:** Trên CPU, cold-start EasyOCR mất ~9.5–12 giây và mỗi trang scan mất ~1.3–2.3 giây. Các giới hạn mặc định `OCR_MAX_PAGES=20`, `OCR_MAX_IMAGES=30`, `OCR_TIMEOUT_SECONDS=90` (là **soft deadline** kiểm tra giữa các lượt gọi OCR, không ngắt cưỡng bức lượt EasyOCR đang chạy) bảo vệ thời gian phản hồi; khi tài liệu chỉ được OCR một phần, cảnh báo được lưu bền vững trong metadata tài liệu và hiển thị lại sau khi tải lại trang.
+4. **Pytesseract fallback chưa cài binary trên máy local Windows / Docker slim:** EasyOCR là backend chính đã kiểm chứng thực tế trên cả host lẫn Docker; Pytesseract chỉ kích hoạt nếu môi trường có cài thêm `pytesseract` và binary `tesseract-ocr`.
+5. **GPU CUDA OCR thực tế chưa benchmark:** Đã kiểm chứng luồng fallback GPU→CPU OOM bằng unit test mock; cần cài bổ sung `easyocr`/`pymupdf` vào `dsa-rag-gpu` nếu muốn đo tốc độ CUDA thực tế sau này.
 
 ---
 

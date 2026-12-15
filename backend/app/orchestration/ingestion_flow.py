@@ -28,6 +28,10 @@ class OCRUnavailableError(RuntimeError):
     """OCR was required to extract text from a scan/image, but no OCR backend is available."""
 
 
+class OCREngineError(RuntimeError):
+    """OCR engine encountered a runtime error and could not extract text."""
+
+
 def upload_document_id(filename: str) -> str:
     return sha256(filename.encode("utf-8")).hexdigest()
 
@@ -95,6 +99,10 @@ def process_and_index_document(
             raise OCRUnavailableError(
                 f"OCR backend is unavailable; cannot extract text from '{filename}'."
             )
+        if ocr_stats.ocr_error_count > 0:
+            raise OCREngineError(
+                f"OCR engine failed while processing '{filename}'."
+            )
         if suffix in IMAGE_EXTENSIONS and not ocr_stats.ocr_enabled:
             raise InvalidDocumentError(f"OCR is disabled; cannot extract text from image '{filename}'.")
         raise InvalidDocumentError(f"No readable text in '{filename}'.")
@@ -135,8 +143,11 @@ def process_and_index_document(
                 "extraction_source": page.extraction_source,
                 "ocr_used": page.ocr_used,
                 "ocr_low_confidence": page.ocr_low_confidence,
+                "ocr_partial": ocr_stats.ocr_partial,
                 **(upload_metadata or {}),
             }
+            if ocr_stats.warnings:
+                extra_meta["ocr_warnings"] = list(ocr_stats.warnings)
             if page.ocr_avg_confidence is not None:
                 extra_meta["ocr_avg_confidence"] = page.ocr_avg_confidence
             if page.ocr_backend:

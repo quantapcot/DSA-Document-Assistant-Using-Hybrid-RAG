@@ -15,6 +15,7 @@ from dataclasses import asdict, dataclass, field
 import hashlib
 import io
 import logging
+import math
 from pathlib import Path
 import re
 import time
@@ -67,12 +68,15 @@ class OCRParseStats:
     ocr_device: str | None = None
     ocr_pages_processed: int = 0
     ocr_pages_skipped_limit: int = 0
+    ocr_pages_skipped_oversize: int = 0
     ocr_images_processed: int = 0
     ocr_images_skipped_filter: int = 0
     ocr_images_skipped_duplicate: int = 0
     ocr_images_skipped_limit: int = 0
+    ocr_error_count: int = 0
     ocr_timed_out: bool = False
     ocr_unavailable: bool = False
+    ocr_partial: bool = False
     ocr_low_confidence_pages: int = 0
     ocr_avg_confidence: float | None = None
     ocr_duration_ms: float = 0.0
@@ -83,7 +87,12 @@ class OCRParseStats:
 
 
 class _OCRBudget:
-    """Enforces per-document OCR page, embedded-image, and wall-clock budgets."""
+    """Enforces per-document OCR page, embedded-image, and soft wall-clock budgets.
+
+    Note: ``timeout_seconds`` is a **soft deadline** checked before starting each
+    OCR page/image call; it stops subsequent OCR work rather than forcibly
+    preempting an in-flight EasyOCR inference call.
+    """
 
     def __init__(self, *, max_pages: int, max_images: int, timeout_seconds: float):
         self.max_pages = max_pages
@@ -100,10 +109,24 @@ class _OCRBudget:
             self.confidences.append(conf)
 
     def finalize(self, stats: OCRParseStats) -> None:
-        if stats.ocr_used or stats.ocr_pages_processed or stats.ocr_images_processed:
+        if (
+            stats.ocr_used
+            or stats.ocr_pages_processed
+            or stats.ocr_images_processed
+            or stats.ocr_error_count
+            or stats.ocr_pages_skipped_oversize
+        ):
             stats.ocr_duration_ms = round((time.monotonic() - self.started_at) * 1000.0, 2)
         if self.confidences:
             stats.ocr_avg_confidence = round(sum(self.confidences) / len(self.confidences), 4)
+        stats.ocr_partial = bool(
+            stats.ocr_pages_skipped_limit > 0
+            or stats.ocr_pages_skipped_oversize > 0
+            or stats.ocr_images_skipped_limit > 0
+            or stats.ocr_timed_out
+            or stats.ocr_unavailable
+            or stats.ocr_error_count > 0
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -133,9 +156,18 @@ def _run_ocr_call(image_bytes: bytes) -> OCRResult:
     return ocr_engine.extract_image_ocr(image_bytes)
 
 
+def _append_unique_warning(stats: OCRParseStats, message: str) -> None:
+    if message and message not in stats.warnings:
+        stats.warnings.append(message)
+
+
 def _record_result_stats(result: OCRResult, stats: OCRParseStats, budget: _OCRBudget) -> None:
     if result.status == "unavailable":
         stats.ocr_unavailable = True
+        _append_unique_warning(stats, "OCR backend hiện không khả dụng trên máy chủ.")
+    elif result.status == "error":
+        stats.ocr_error_count += 1
+        _append_unique_warning(stats, "OCR engine gặp lỗi trong quá trình xử lý một phần tài liệu.")
     if result.backend and result.backend != "none" and not stats.ocr_backend:
         stats.ocr_backend = result.backend
     if result.device and result.device != "none" and not stats.ocr_device:
@@ -294,11 +326,28 @@ def _parse_pdf(
 
             if use_ocr and len(native_text) < min_page_text_chars and has_visual_content:
                 # Trang scan hoặc trang ảnh không có lớp text chọn được
+                rect = page.rect
+                projected_w = max(1, int(math.ceil(float(rect.width) * zoom)))
+                projected_h = max(1, int(math.ceil(float(rect.height) * zoom)))
+                projected_pixels = projected_w * projected_h
+
                 if budget.timed_out():
                     if not stats.ocr_timed_out:
                         stats.ocr_timed_out = True
-                        stats.warnings.append("OCR đã dừng sớm do đạt giới hạn thời gian xử lý tài liệu.")
+                        _append_unique_warning(stats, "OCR đã dừng sớm do đạt giới hạn thời gian xử lý tài liệu.")
                     page_notes.append("ocr_timeout_skipped")
+                elif projected_pixels > settings.OCR_MAX_IMAGE_PIXELS:
+                    stats.ocr_pages_skipped_oversize += 1
+                    logger.warning(
+                        "Skipping full-page OCR on %s page %d: projected pixmap %dx%d (%d px) exceeds limit %d",
+                        file_path.name,
+                        i + 1,
+                        projected_w,
+                        projected_h,
+                        projected_pixels,
+                        settings.OCR_MAX_IMAGE_PIXELS,
+                    )
+                    page_notes.append("ocr_oversize_skipped")
                 elif stats.ocr_pages_processed >= budget.max_pages:
                     stats.ocr_pages_skipped_limit += 1
                     page_notes.append("ocr_page_limit_skipped")
@@ -311,6 +360,8 @@ def _parse_pdf(
                     except Exception as exc:
                         logger.warning("Full-page OCR failed on %s page %d: %s", file_path.name, i + 1, exc)
                         result = OCRResult(text="", status="error")
+                        stats.ocr_pages_processed += 1
+                        _record_result_stats(result, stats, budget)
 
                     if result.status == "ok" and result.text.strip():
                         ocr_txt = result.text.strip()
@@ -355,12 +406,19 @@ def _parse_pdf(
                 )
 
     if stats.ocr_pages_skipped_limit > 0:
-        stats.warnings.append(
-            f"Đã bỏ qua OCR cho {stats.ocr_pages_skipped_limit} trang do vượt giới hạn tối đa {budget.max_pages} trang OCR/tài liệu."
+        _append_unique_warning(
+            stats,
+            f"Đã bỏ qua OCR cho {stats.ocr_pages_skipped_limit} trang do vượt giới hạn tối đa {budget.max_pages} trang OCR/tài liệu.",
+        )
+    if stats.ocr_pages_skipped_oversize > 0:
+        _append_unique_warning(
+            stats,
+            f"Đã bỏ qua OCR cho {stats.ocr_pages_skipped_oversize} trang do kích thước render dự kiến vượt giới hạn {settings.OCR_MAX_IMAGE_PIXELS:,} pixel.",
         )
     if stats.ocr_images_skipped_limit > 0:
-        stats.warnings.append(
-            f"Đã bỏ qua OCR cho {stats.ocr_images_skipped_limit} ảnh nhúng do vượt giới hạn tối đa {budget.max_images} ảnh/tài liệu."
+        _append_unique_warning(
+            stats,
+            f"Đã bỏ qua OCR cho {stats.ocr_images_skipped_limit} ảnh nhúng do vượt giới hạn tối đa {budget.max_images} ảnh/tài liệu.",
         )
     return pages
 
@@ -659,12 +717,12 @@ def _parse_image(
     _record_result_stats(result, stats, budget)
 
     if result.status == "unavailable":
-        stats.warnings.append("OCR backend hiện không khả dụng trên máy chủ.")
+        _append_unique_warning(stats, "OCR backend hiện không khả dụng trên máy chủ.")
         return []
     if result.status == "invalid_image":
         raise ValueError(f"Không thể đọc tệp ảnh '{file_path.name}'.")
     if result.status == "error":
-        stats.warnings.append("Quá trình OCR gặp lỗi khi xử lý tệp ảnh.")
+        _append_unique_warning(stats, "OCR engine gặp lỗi khi xử lý tệp ảnh.")
         return []
 
     text = result.text.strip()

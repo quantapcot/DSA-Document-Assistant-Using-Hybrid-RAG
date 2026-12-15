@@ -151,4 +151,85 @@ describe("Overview, Documents & Session lifecycle", () => {
     expect(screen.getByText(/Phiên học trước đã hết hạn/i)).toBeInTheDocument();
     expect(screen.getByText(/Bắt đầu phiên hỏi đáp tài liệu DSA/i)).toBeInTheDocument();
   });
+
+  it("displays ocr_audit warnings on partial OCR upload and persists them across reload", async () => {
+    const user = userEvent.setup({ applyAccept: false });
+    const partialWarning =
+      "Đã bỏ qua OCR cho 2 trang do vượt giới hạn tối đa 1 trang OCR/tài liệu.";
+    let uploaded = false;
+
+    server.use(
+      http.post(/\/api\/upload$/, () => {
+        uploaded = true;
+        return HttpResponse.json({
+          status: "success",
+          document_id: "doc_partial_scan",
+          filename: "partial_scan.pdf",
+          workspace_id: "ws_mock",
+          corpus_id: "session-uploads",
+          indexed_chunks: 2,
+          action: "created",
+          ocr_audit: {
+            ocr_enabled: true,
+            ocr_used: true,
+            ocr_partial: true,
+            ocr_pages_processed: 1,
+            ocr_pages_skipped_limit: 2,
+            warnings: [partialWarning],
+          },
+        });
+      }),
+      http.get(/\/api\/documents$/, () => {
+        const docs = uploaded
+          ? [
+              {
+                document_id: "doc_partial_scan",
+                filename: "partial_scan.pdf",
+                file_type: "pdf",
+                chunk_count: 2,
+                pages: [1],
+                extraction_source: "ocr",
+                ocr_used: true,
+                ocr_low_confidence: false,
+                ocr_partial: true,
+                ocr_warnings: [partialWarning],
+              },
+            ]
+          : [];
+        return HttpResponse.json({
+          workspace_id: "ws_mock",
+          corpus_id: "session-uploads",
+          total: docs.length,
+          documents: docs,
+        });
+      }),
+    );
+
+    const firstRender = renderApp("/documents");
+    await waitFor(() => {
+      expect(screen.getByTestId("document-availability-badge")).toHaveTextContent("Chưa có tài liệu trong phiên");
+    });
+
+    const input = screen.getByTestId("document-file-input") as HTMLInputElement;
+    const scanFile = new File(["%PDF-1.4 fake scan"], "partial_scan.pdf", {
+      type: "application/pdf",
+    });
+    await user.upload(input, scanFile);
+    await user.click(screen.getByRole("button", { name: "Tải lên" }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("upload-ocr-warnings-0")).toHaveTextContent(partialWarning);
+    });
+    expect(screen.getByTestId("document-ocr-warnings-doc_partial_scan")).toHaveTextContent(partialWarning);
+    expect(screen.getAllByText(/OCR một phần/i).length).toBeGreaterThanOrEqual(2);
+
+    // Giả lập reload trang -> cảnh báo OCR một phần trên thẻ tài liệu vẫn hiển thị từ GET /api/documents
+    firstRender.unmount();
+    renderApp("/documents");
+
+    await waitFor(() => {
+      expect(screen.getByTestId("document-ocr-warnings-doc_partial_scan")).toHaveTextContent(partialWarning);
+    });
+    expect(screen.getByText("OCR một phần")).toBeInTheDocument();
+  });
 });

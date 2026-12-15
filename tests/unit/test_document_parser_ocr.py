@@ -285,7 +285,67 @@ def test_parse_pdf_respects_max_ocr_pages_and_timeout(tmp_path, monkeypatch):
     assert len(pages) == 2
     assert stats.ocr_pages_processed == 2
     assert stats.ocr_pages_skipped_limit == 3
+    assert stats.ocr_partial is True
     assert any("giới hạn tối đa 2 trang" in w for w in stats.warnings)
+
+
+def test_parse_pdf_checks_pixel_limit_before_get_pixmap(tmp_path, monkeypatch):
+    """Đảm bảo kiểm tra kích thước render dự kiến TRƯỚC khi gọi page.get_pixmap()."""
+    pdf_path = _make_scanned_pdf(tmp_path / "oversize_scan.pdf", "Oversize page scan")
+    # Page size is 600x250 pt; at 150 DPI zoom=2.083 -> ~1250x521 = 651,250 px
+    monkeypatch.setattr(document_parser.settings, "OCR_MAX_IMAGE_PIXELS", 100_000)
+
+    get_pixmap_called = False
+
+    def fail_if_pixmap_allocated(self, *args, **kwargs):
+        nonlocal get_pixmap_called
+        get_pixmap_called = True
+        raise AssertionError("page.get_pixmap() must not be called when projected pixels exceed limit")
+
+    monkeypatch.setattr(pymupdf.Page, "get_pixmap", fail_if_pixmap_allocated)
+
+    pages, stats = parse_document_with_stats(pdf_path, use_ocr=True, ocr_dpi=150)
+    assert get_pixmap_called is False
+    assert pages == []
+    assert stats.ocr_pages_processed == 0
+    assert stats.ocr_pages_skipped_oversize == 1
+    assert stats.ocr_partial is True
+    assert any("pixel" in w.lower() for w in stats.warnings)
+
+
+def test_parse_pdf_soft_deadline_stops_subsequent_pages(tmp_path, monkeypatch):
+    """OCR_TIMEOUT_SECONDS hoạt động như soft deadline dừng các trang tiếp theo."""
+    pdf_path = _make_scanned_pdf(
+        tmp_path / "three_scans_timeout.pdf",
+        ["Page 1 AVL", "Page 2 Heap", "Page 3 Graph"],
+    )
+    clock = [100.0]
+
+    def fake_monotonic() -> float:
+        return clock[0]
+
+    def slow_ocr(_bytes: bytes, **kwargs) -> OCRResult:
+        # Trang 1 chạy xong thì vượt soft deadline
+        clock[0] += 10.0
+        return OCRResult(
+            text="Trang 1 về cây AVL và hệ số cân bằng có đủ từ hợp lệ.",
+            status="ok",
+            avg_confidence=0.90,
+            low_confidence=False,
+            backend="easyocr",
+            device="cpu",
+            box_count=2,
+        )
+
+    monkeypatch.setattr(document_parser.time, "monotonic", fake_monotonic)
+    monkeypatch.setattr(ocr_engine, "extract_image_ocr", slow_ocr)
+
+    pages, stats = parse_document_with_stats(pdf_path, use_ocr=True, ocr_timeout_seconds=5.0)
+    assert len(pages) == 1
+    assert stats.ocr_pages_processed == 1
+    assert stats.ocr_timed_out is True
+    assert stats.ocr_partial is True
+    assert any("giới hạn thời gian" in w for w in stats.warnings)
 
 
 def test_parse_docx_preserves_table_and_image_order(tmp_path, monkeypatch):
@@ -544,5 +604,84 @@ def test_upload_api_fails_honestly_on_corrupt_blank_and_ocr_unavailable(tmp_path
                 data={"workspace_id": "ocr-err", "corpus_id": "user-uploads"},
             )
             assert unavail_pdf.status_code == 503
+
+            # 4. OCR engine runtime error -> HTTP 500 (distinct from 400 blank & 503 unavailable)
+            monkeypatch.setattr(
+                ocr_engine,
+                "extract_image_ocr",
+                lambda _bytes, **kwargs: OCRResult(text="", status="error", backend="easyocr", device="cpu"),
+            )
+            err_png = api.post(
+                "/api/upload",
+                files={"file": ("runtime_err.png", _make_text_image_bytes("Graph DFS"))},
+                data={"workspace_id": "ocr-err", "corpus_id": "user-uploads"},
+            )
+            assert err_png.status_code == 500
+
+            err_pdf = api.post(
+                "/api/upload",
+                files={"file": ("runtime_err.pdf", scanned_pdf)},
+                data={"workspace_id": "ocr-err", "corpus_id": "user-uploads"},
+            )
+            assert err_pdf.status_code == 500
+    finally:
+        client.close()
+
+
+def test_upload_api_persists_partial_ocr_warnings_in_documents_list(tmp_path, monkeypatch):
+    """Cảnh báo OCR một phần phải được trả về khi upload và bảo toàn trong GET /api/documents."""
+    from fastapi.testclient import TestClient
+
+    app, _, client = _build_test_app(tmp_path, monkeypatch)
+    monkeypatch.setattr(document_parser.settings, "OCR_MAX_PAGES", 1)
+    monkeypatch.setattr(
+        ocr_engine,
+        "extract_image_ocr",
+        lambda _bytes, **kwargs: OCRResult(
+            text=(
+                "Nội dung trang 1 về thuật toán Dijkstra tìm đường đi ngắn nhất từ một đỉnh nguồn "
+                "trên đồ thị có trọng số không âm bằng hàng đợi ưu tiên min-heap với độ phức tạp O((V + E) log V)."
+            ),
+            status="ok",
+            avg_confidence=0.92,
+            low_confidence=False,
+            backend="easyocr",
+            device="cpu",
+            box_count=2,
+        ),
+    )
+
+    three_page_scan = _make_scanned_pdf(
+        tmp_path / "partial_scan.pdf",
+        ["Page 1 Dijkstra", "Page 2 Bellman-Ford", "Page 3 Floyd-Warshall"],
+    ).read_bytes()
+
+    try:
+        with TestClient(app) as api:
+            res = api.post(
+                "/api/upload",
+                files={"file": ("partial_scan.pdf", three_page_scan)},
+                data={"workspace_id": "ocr-partial-ws", "corpus_id": "user-uploads"},
+            )
+            assert res.status_code == 200, res.text
+            body = res.json()
+            assert body["ocr_audit"]["ocr_used"] is True
+            assert body["ocr_audit"]["ocr_partial"] is True
+            assert body["ocr_audit"]["ocr_pages_skipped_limit"] == 2
+            assert any("bỏ qua OCR cho 2 trang" in w for w in body["ocr_audit"]["warnings"])
+
+            # Tải lại danh sách tài liệu -> trạng thái ocr_partial và ocr_warnings vẫn được bảo toàn
+            listed = api.get(
+                "/api/documents",
+                params={"workspace_id": "ocr-partial-ws", "corpus_id": "user-uploads"},
+            )
+            assert listed.status_code == 200, listed.text
+            docs = listed.json()["documents"]
+            assert len(docs) == 1
+            doc = docs[0]
+            assert doc["filename"] == "partial_scan.pdf"
+            assert doc["ocr_used"] is True
+            assert doc["ocr_partial"] is True
+            assert any("bỏ qua OCR cho 2 trang" in w for w in doc["ocr_warnings"])
     finally:
         client.close()

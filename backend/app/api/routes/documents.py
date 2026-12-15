@@ -210,6 +210,8 @@ def list_documents(
         "source_quality_warning_count": 0,
         "ocr_used": False,
         "ocr_low_confidence": False,
+        "ocr_partial": False,
+        "ocr_warnings": [],
         "extraction_sources": set(),
     })
 
@@ -246,6 +248,13 @@ def list_documents(
                 d["ocr_used"] = True
             if meta.get("ocr_low_confidence"):
                 d["ocr_low_confidence"] = True
+            if meta.get("ocr_partial"):
+                d["ocr_partial"] = True
+            raw_ocr_warnings = meta.get("ocr_warnings")
+            if isinstance(raw_ocr_warnings, list):
+                for warn in raw_ocr_warnings:
+                    if isinstance(warn, str) and warn and warn not in d["ocr_warnings"]:
+                        d["ocr_warnings"].append(warn)
             src = meta.get("extraction_source")
             if isinstance(src, str) and src:
                 d["extraction_sources"].add(src)
@@ -280,6 +289,8 @@ def list_documents(
             "source_quality_warning_count": d["source_quality_warning_count"],
             "ocr_used": d["ocr_used"],
             "ocr_low_confidence": d["ocr_low_confidence"],
+            "ocr_partial": d["ocr_partial"],
+            "ocr_warnings": d["ocr_warnings"],
             "extraction_source": extraction_source,
         })
 
