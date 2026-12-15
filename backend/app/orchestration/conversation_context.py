@@ -64,6 +64,7 @@ class CachedEvidenceState:
     scope_fingerprint: str | None
     document_ids: frozenset[str]
     primary_entities: tuple[str, ...]
+    scope_revision: int = 0
     created_at: float = field(default_factory=time.monotonic)
 
 
@@ -81,17 +82,23 @@ class ConversationState:
 
 
 class ConversationContextStore:
-    """Thread-safe, LRU- & TTL-bounded per-conversation state store."""
+    """Thread-safe, LRU- & TTL-bounded per-conversation state store with scope revisions."""
 
     def __init__(self, *, max_entries: int = 256, ttl_seconds: float = 3600.0):
         self.max_entries = max(16, int(max_entries))
         self.ttl_seconds = max(30.0, float(ttl_seconds))
         self._lock = Lock()
         self._entries: OrderedDict[tuple[str, str, str], ConversationState] = OrderedDict()
+        self._scope_revisions: dict[tuple[str, str], int] = {}
 
     @staticmethod
     def _key(workspace_id: str, corpus_id: str, conversation_id: str) -> tuple[str, str, str]:
         return (str(workspace_id), str(corpus_id), str(conversation_id))
+
+    def scope_revision(self, workspace_id: str, corpus_id: str) -> int:
+        """Return monotonic in-process mutation counter for ``(workspace_id, corpus_id)``."""
+        with self._lock:
+            return self._scope_revisions.get((str(workspace_id), str(corpus_id)), 0)
 
     def _evict_expired_locked(self, now: float) -> None:
         expired = [k for k, st in self._entries.items() if (now - st.updated_at) > self.ttl_seconds]
@@ -149,16 +156,20 @@ class ConversationContextStore:
         conversation_id: str | None,
         current_fingerprint: str | None,
     ) -> bool:
-        """Drop cached evidence if Qdrant scope fingerprint changed (upload/replace/delete)."""
+        """Drop cached evidence if Qdrant scope fingerprint OR scope revision changed."""
         if not conversation_id:
             return False
-        key = self._key(workspace_id, corpus_id, conversation_id)
+        ws, cp = str(workspace_id), str(corpus_id)
+        key = self._key(ws, cp, conversation_id)
         with self._lock:
             state = self._entries.get(key)
             if state is None or state.last_evidence is None:
                 return False
+            current_rev = self._scope_revisions.get((ws, cp), 0)
             cached_fp = state.last_evidence.scope_fingerprint
-            if current_fingerprint is None or cached_fp is None or cached_fp != current_fingerprint:
+            rev_stale = state.last_evidence.scope_revision != current_rev
+            fp_stale = current_fingerprint is None or cached_fp is None or cached_fp != current_fingerprint
+            if rev_stale or fp_stale:
                 state.last_evidence = None
                 state.last_scope_fingerprint = current_fingerprint
                 return True
@@ -181,7 +192,8 @@ class ConversationContextStore:
     ) -> None:
         if not conversation_id:
             return
-        state = self.get_or_create(workspace_id, corpus_id, conversation_id)
+        ws, cp = str(workspace_id), str(corpus_id)
+        state = self.get_or_create(ws, cp, conversation_id)
         now = time.monotonic()
         with self._lock:
             state.updated_at = now
@@ -221,16 +233,23 @@ class ConversationContextStore:
                 state.turns = state.turns[-MAX_STORED_TURNS:]
 
             if evidence_state is not None:
-                state.last_evidence = evidence_state
-                state.last_scope_fingerprint = evidence_state.scope_fingerprint
+                # Race-condition guard (CAS): never write pre-mutation evidence if scope mutated in flight.
+                current_rev = self._scope_revisions.get((ws, cp), 0)
+                if evidence_state.scope_revision == current_rev:
+                    state.last_evidence = evidence_state
+                    state.last_scope_fingerprint = evidence_state.scope_fingerprint
+                else:
+                    state.last_evidence = None
+                    state.last_scope_fingerprint = None
             elif scope_fingerprint is not None:
                 state.last_scope_fingerprint = scope_fingerprint
 
     def invalidate_scope(self, workspace_id: str, corpus_id: str) -> int:
-        """Invalidate cached evidence for every conversation in ``(workspace_id, corpus_id)``."""
+        """Atomically bump scope revision and clear cached evidence for ``(workspace_id, corpus_id)``."""
         ws, cp = str(workspace_id), str(corpus_id)
         cleared = 0
         with self._lock:
+            self._scope_revisions[(ws, cp)] = self._scope_revisions.get((ws, cp), 0) + 1
             for (k_ws, k_cp, _), state in self._entries.items():
                 if k_ws == ws and k_cp == cp:
                     if state.last_evidence is not None:
@@ -252,6 +271,7 @@ class ConversationContextStore:
     def clear(self) -> None:
         with self._lock:
             self._entries.clear()
+            self._scope_revisions.clear()
 
 
 conversation_context_store = ConversationContextStore()

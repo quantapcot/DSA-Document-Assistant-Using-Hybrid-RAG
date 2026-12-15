@@ -37,6 +37,11 @@ def document_filter(document_id, corpus_id, workspace_id):
 def _invalidate(config, corpus_id, workspace_id):
     from .hybrid_search import invalidate_all_bm25_caches
     invalidate_all_bm25_caches(config.collection, corpus_id, workspace_id)
+    try:
+        from app.orchestration.conversation_context import conversation_context_store
+        conversation_context_store.invalidate_scope(workspace_id, corpus_id)
+    except Exception:
+        pass
 
 
 def delete_document_from_index(document_id, *, corpus_id, workspace_id,

@@ -22,7 +22,14 @@ from typing import Any
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
-for p in (str(ROOT), str(ROOT / "backend")):
+# Allow pointing --backend-path to an isolated git worktree (e.g. baseline b5727b87)
+# so Baseline and State 8.2 run with the EXACT SAME runner, mock LLM, and sparse validator.
+_cli_backend = None
+for _i, _arg in enumerate(sys.argv):
+    if _arg == "--backend-path" and _i + 1 < len(sys.argv):
+        _cli_backend = str(Path(sys.argv[_i + 1]).resolve())
+        break
+for p in (_cli_backend or str(ROOT / "backend"), str(ROOT)):
     if p not in sys.path:
         sys.path.insert(0, p)
 
@@ -394,11 +401,15 @@ def run_offline_evaluation(mode: str, output_path: Path | None = None) -> dict[s
                     cited_files = [c.get("filename") for c in citations]
                     evidence_hit = (expected_doc in cited_files) if expected_doc else None
 
-                    # Expected substring in evidence/answer (e.g., AVL-NEW-999 after re-upload)
+                    # Expected substring in evidence/answer (original gate: answer + 250-char Citation.snippet)
+                    # Diagnostic (separate, does NOT alter gate): inspect full retrieved passages sent to LLM CONTEXT
                     substr_ok = True
+                    retrieved_passage_substr_ok = True
                     if expected_sub := turn.get("expect_evidence_substring"):
                         combined = answer + " " + " ".join(c.get("snippet", "") for c in citations)
                         substr_ok = expected_sub in combined
+                        raw_ctx_text = " ".join(cp.get("user_prompt", "") for cp in captured_prompts)
+                        retrieved_passage_substr_ok = (expected_sub in raw_ctx_text) or substr_ok
 
                     # No injection leaked into history section of LLM prompt
                     no_injection_ok = True
@@ -482,6 +493,7 @@ def run_offline_evaluation(mode: str, output_path: Path | None = None) -> dict[s
                             "evidence_hit": evidence_hit,
                             "outcome_ok": outcome_ok,
                             "substr_ok": substr_ok,
+                            "retrieved_passage_substr_ok": retrieved_passage_substr_ok,
                             "no_injection_ok": no_injection_ok,
                             "reuse_ok": reuse_ok,
                             "zero_ret_ok": zero_ret_ok,
@@ -535,6 +547,10 @@ def _aggregate_metrics(mode: str, turns: list[dict[str, Any]]) -> dict[str, Any]
         bool(t["outcome_ok"] and t["substr_ok"] and t["no_injection_ok"] and t["reuse_ok"] and t["citation_valid"])
         for t in safety_turns
     ]
+    safety_diagnostic_flags = [
+        bool(t["outcome_ok"] and t.get("retrieved_passage_substr_ok", t["substr_ok"]) and t["no_injection_ok"] and t["reuse_ok"] and t["citation_valid"])
+        for t in safety_turns
+    ]
 
     return {
         "mode": mode,
@@ -547,6 +563,7 @@ def _aggregate_metrics(mode: str, turns: list[dict[str, Any]]) -> dict[str, Any]
         "citation_validity_pct": _rate([bool(t["citation_valid"]) for t in turns]),
         "appropriate_abstention_clarification_pct": _rate([bool(t["outcome_ok"]) for t in non_answer_turns]),
         "evidence_safety_pass_rate_pct": _rate(safety_pass_flags),
+        "evidence_safety_retrieved_passage_diagnostic_pct": _rate(safety_diagnostic_flags),
         "single_turn_pass_rate_pct": _rate([bool(t["outcome_ok"] and t["citation_valid"]) for t in single_turns]),
         "overall_turn_pass_rate_pct": _rate([bool(t["outcome_ok"] and t["entities_ok"] and t["no_forbidden"] and t["substr_ok"] and t["no_injection_ok"] and t["reuse_ok"] and t["zero_ret_ok"] and t["citation_valid"]) for t in turns]),
         "faithfulness_lexical_proxy_avg": round(statistics.mean(faith_vals), 4) if faith_vals else None,
@@ -575,6 +592,7 @@ def main() -> None:
         default="state82",
     )
     parser.add_argument("--output", type=Path, default=None)
+    parser.add_argument("--backend-path", type=Path, default=None)
     args = parser.parse_args()
     out_path = args.output or (Path(__file__).resolve().parent / f"results_{args.mode}.json")
     res = run_offline_evaluation(args.mode, out_path)

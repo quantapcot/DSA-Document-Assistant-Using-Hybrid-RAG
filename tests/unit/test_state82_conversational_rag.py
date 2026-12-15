@@ -83,7 +83,7 @@ def _make_app_and_engine():
     return app, engine, client, config
 
 
-def _index_chunks(chunks, workspace_id, corpus_id, client, config, *, rebuild=True, replace_document_id=None, legacy_document_ids=None):
+def _index_chunks(chunks, workspace_id, corpus_id, client, config, *, rebuild=True, replace_document_id=None, legacy_document_ids=()):
     with (
         patch.object(indexing, "embedding_dimension", return_value=32),
         patch.object(indexing, "embed_texts", side_effect=lambda texts, *a, **kw: [_embed(t) for t in texts]),
@@ -416,3 +416,345 @@ def test_multiturn_api_adaptive_reuse_reupload_delete_and_isolation():
     finally:
         conversation_context_store.clear()
         client.close()
+
+
+# ---------------------------------------------------------------------------
+# 3. Held-out P0 Evidence Safety, Revision, Race Condition & Merge Tests
+# ---------------------------------------------------------------------------
+
+def test_heldout_reuse_rejected_for_same_concept_with_different_requirement():
+    """Same concept (AVL) with a different follow-up requirement (example / implementation / complexity)
+    not present in cached definition passage MUST reject reuse and run fresh retrieval."""
+    from app.orchestration.conversation_context import CachedEvidenceState
+    from app.orchestration.intent_router import plan_chat_query
+    from app.orchestration.query_rewriter import RewriteResult
+    from app.orchestration.request_flow import _can_reuse_cached_evidence
+
+    def_only_passage = {
+        "chunk_id": "c-avl-def",
+        "filename": "avl.pdf",
+        "page": 1,
+        "text": "Cây AVL là cây nhị phân tìm kiếm tự cân bằng dựa trên hệ số cân bằng thuộc {-1, 0, 1}.",
+        "score": 0.90,
+        "retrieval_method": "hybrid_rerank",
+        "workspace_id": "ws-h",
+        "corpus_id": "cp-h",
+    }
+    cached = CachedEvidenceState(
+        passages=(def_only_passage,),
+        covered={"AVL": (1,)},
+        missing=(),
+        unsearched=(),
+        missing_facets=(),
+        scope_fingerprint="fp-1",
+        document_ids=frozenset({"doc_avl"}),
+        primary_entities=("AVL",),
+        scope_revision=3,
+    )
+
+    # 1. Pure simplify refinement -> allowed to reuse
+    rw_simp = RewriteResult(
+        original_query="Tôi vẫn chưa hiểu, giải thích đơn giản hơn đi.",
+        retrieval_query="Tôi vẫn chưa hiểu, giải thích đơn giản hơn đi. (AVL)",
+        triggered=True,
+        mode="rule",
+        resolved_entities=("AVL",),
+        query_type="explanation_refinement",
+        retrieval_action="reuse",
+        active_entities=("AVL",),
+        intent_hint="simplify",
+    )
+    assert _can_reuse_cached_evidence(
+        cached, rw_simp, plan_chat_query(rw_simp.retrieval_query),
+        current_fingerprint="fp-1", current_revision=3, workspace="ws-h", corpus="cp-h",
+    ) is True
+
+    # 2. Example request when cached passage has NO example -> MUST reject reuse
+    rw_ex = RewriteResult(
+        original_query="Cho tôi ví dụ minh họa về trường hợp đó.",
+        retrieval_query="Cho tôi ví dụ minh họa về AVL.",
+        triggered=True,
+        mode="rule",
+        resolved_entities=("AVL",),
+        query_type="example_request",
+        retrieval_action="reuse",
+        active_entities=("AVL",),
+        intent_hint="example",
+    )
+    assert _can_reuse_cached_evidence(
+        cached, rw_ex, plan_chat_query(rw_ex.retrieval_query),
+        current_fingerprint="fp-1", current_revision=3, workspace="ws-h", corpus="cp-h",
+    ) is False
+
+    # 3. Refinement asking for a new specific aspect (implementation/code) absent from cache -> MUST reject reuse
+    rw_impl = RewriteResult(
+        original_query="Giải thích đơn giản hơn về cách cài đặt code của nó đi.",
+        retrieval_query="Giải thích đơn giản hơn về cách cài đặt code của AVL đi.",
+        triggered=True,
+        mode="rule",
+        resolved_entities=("AVL",),
+        query_type="explanation_refinement",
+        retrieval_action="reuse",
+        active_entities=("AVL",),
+        intent_hint="simplify",
+    )
+    assert _can_reuse_cached_evidence(
+        cached, rw_impl, plan_chat_query(rw_impl.retrieval_query),
+        current_fingerprint="fp-1", current_revision=3, workspace="ws-h", corpus="cp-h",
+    ) is False
+
+    # 4. Refinement asking for space complexity absent from cache -> MUST reject reuse
+    rw_space = RewriteResult(
+        original_query="Giải thích đơn giản hơn về độ phức tạp không gian bộ nhớ của nó.",
+        retrieval_query="Giải thích đơn giản hơn về độ phức tạp không gian bộ nhớ của AVL.",
+        triggered=True,
+        mode="rule",
+        resolved_entities=("AVL",),
+        query_type="explanation_refinement",
+        retrieval_action="reuse",
+        active_entities=("AVL",),
+        intent_hint="simplify",
+    )
+    assert _can_reuse_cached_evidence(
+        cached, rw_space, plan_chat_query(rw_space.retrieval_query),
+        current_fingerprint="fp-1", current_revision=3, workspace="ws-h", corpus="cp-h",
+    ) is False
+
+
+def test_heldout_reuse_rejected_for_multi_concept_partial_coverage():
+    """Cached evidence covering only Stack MUST NOT be reused when follow-up requires BOTH Stack and Queue."""
+    from app.orchestration.conversation_context import CachedEvidenceState
+    from app.orchestration.intent_router import plan_chat_query
+    from app.orchestration.query_rewriter import RewriteResult
+    from app.orchestration.request_flow import _can_reuse_cached_evidence
+
+    stack_only = {
+        "chunk_id": "c-stack",
+        "filename": "linear.pdf",
+        "page": 2,
+        "text": "Stack là cấu trúc dữ liệu LIFO hỗ trợ push và pop ở đỉnh trong O(1).",
+        "score": 0.92,
+        "retrieval_method": "hybrid_rerank",
+        "workspace_id": "ws-m",
+        "corpus_id": "cp-m",
+    }
+    cached = CachedEvidenceState(
+        passages=(stack_only,),
+        covered={"Stack": (1,)},
+        missing=(),
+        unsearched=(),
+        missing_facets=(),
+        scope_fingerprint="fp-m",
+        document_ids=frozenset({"doc_linear"}),
+        primary_entities=("Stack",),
+        scope_revision=1,
+    )
+    rw_both = RewriteResult(
+        original_query="Giải thích đơn giản hơn hai cấu trúc này đi.",
+        retrieval_query="Giải thích đơn giản hơn Stack và Queue đi.",
+        triggered=True,
+        mode="rule",
+        resolved_entities=("Stack", "Queue"),
+        query_type="explanation_refinement",
+        retrieval_action="reuse",
+        active_entities=("Stack", "Queue"),
+        intent_hint="simplify",
+    )
+    assert _can_reuse_cached_evidence(
+        cached, rw_both, plan_chat_query(rw_both.retrieval_query),
+        current_fingerprint="fp-m", current_revision=1, workspace="ws-m", corpus="cp-m",
+    ) is False
+
+
+def test_heldout_mutation_outside_5_point_fingerprint_sample_invalidates_cache():
+    """Updating document #8 in-place (outside Qdrant's 5-point fingerprint sample, same total count)
+    MUST invalidate conversation cache via monotonic scope_revision and retrieve v2."""
+    app, engine, client, config = _make_app_and_engine()
+    ws, corpus = "ws-beyond5", "user-uploads"
+
+    filler_docs = [
+        _chunk(f"doc_fill_{i}", f"filler_{i}.pdf", 1, f"Topic {i}", f"Tài liệu phụ số {i} về mảng và danh sách liên kết cơ bản trong lập trình.")
+        for i in range(1, 8)
+    ]
+    avl_v1 = _chunk(
+        "doc_avl_8",
+        "avl_8.pdf",
+        1,
+        "AVL",
+        "Cây AVL là cây nhị phân tìm kiếm tự cân bằng có hệ số cân bằng {-1, 0, 1}. Bản cũ OUTSIDE-V1.",
+    )
+    avl_v2 = _chunk(
+        "doc_avl_8",
+        "avl_8.pdf",
+        1,
+        "AVL",
+        "Cây AVL là cây nhị phân tìm kiếm tự cân bằng với chiều cao 1.44 log2(n). Bản mới OUTSIDE-V2.",
+    )
+    _index_chunks([*filler_docs, avl_v1], ws, corpus, client, config, rebuild=True)
+
+    captured_prompts: list[str] = []
+    # Force constant _scope_fingerprint to prove invalidation does NOT rely solely on 5-point sample!
+    with (
+        patch.object(engine, "_scope_fingerprint", return_value="constant-sample-fp"),
+        patch("app.generation.rag_engine.generate_answer", side_effect=lambda s, u, **kw: (captured_prompts.append(u) or "Theo tài liệu [1].")),
+        TestClient(app) as api,
+    ):
+        r1 = api.post("/api/chat", json={"query": "Cây AVL là gì?", "workspace_id": ws, "corpus_id": corpus, "conversation_id": "conv-8"})
+        assert r1.status_code == 200
+        assert "OUTSIDE-V1" in captured_prompts[-1]
+
+        # Replace doc #8 in-place (same count=8, constant 5-point sample fingerprint!)
+        _index_chunks([avl_v2], ws, corpus, client, config, rebuild=False, replace_document_id="doc_avl_8")
+
+        r2 = api.post(
+            "/api/chat",
+            json={
+                "query": "Tôi vẫn chưa hiểu, giải thích đơn giản hơn đi.",
+                "workspace_id": ws,
+                "corpus_id": corpus,
+                "conversation_id": "conv-8",
+                "history": [{"role": "user", "content": "Cây AVL là gì?"}],
+            },
+        )
+        assert r2.status_code == 200
+        assert r2.json()["evidence_reused"] is False
+        assert "OUTSIDE-V2" in captured_prompts[-1]
+        assert "OUTSIDE-V1" not in captured_prompts[-1]
+
+    conversation_context_store.clear()
+    client.close()
+
+
+def test_heldout_race_condition_mutation_during_inflight_chat_never_writes_stale_cache():
+    """If a document mutation bumps scope_revision while a chat request is in flight,
+    record_chat_turn_state MUST discard the pre-mutation evidence instead of poisoning cache."""
+    from types import SimpleNamespace
+    from app.orchestration.chat_retrieval import ChatEvidence
+    from app.orchestration.query_rewriter import RewriteResult
+    from app.orchestration.request_flow import ConversationalContextBundle, record_chat_turn_state
+
+    conversation_context_store.clear()
+    ws, cp, conv = "ws-race", "cp-race", "conv-race"
+    rev_before = conversation_context_store.scope_revision(ws, cp)
+
+    ctx = ConversationalContextBundle(
+        original_query="Cây AVL là gì?",
+        resolved_query=None,
+        rewrite=RewriteResult("Cây AVL là gì?", "Cây AVL là gì?", False, "none", active_entities=("AVL",)),
+        selected_history=(),
+        history_tokens=0,
+        workspace_id=ws,
+        corpus_id=cp,
+        conversation_id=conv,
+        scope_fingerprint="fp-old",
+        retrieval_action="retrieve",
+        evidence_reused=False,
+        active_entities=("AVL",),
+        scope_revision=rev_before,
+    )
+    cov = ChatEvidence(
+        passages=[{"chunk_id": "old-1", "filename": "avl.pdf", "page": 1, "text": "AVL cũ.", "workspace_id": ws, "corpus_id": cp}],
+        covered={"AVL": (1,)},
+        missing=(),
+        unsearched=(),
+        reason=None,
+        calls=1,
+    )
+    resp = SimpleNamespace(generation_mode="llm", answer="AVL cũ [1].")
+
+    # Concurrent mutation occurs BEFORE the in-flight chat finishes!
+    conversation_context_store.invalidate_scope(ws, cp)
+    assert conversation_context_store.scope_revision(ws, cp) == rev_before + 1
+
+    # In-flight chat now finishes and attempts to commit its pre-mutation evidence
+    record_chat_turn_state(ctx, cov, resp)
+    state = conversation_context_store.get(ws, cp, conv)
+    assert state is not None
+    assert state.last_evidence is None, "Stale pre-mutation evidence MUST NOT be persisted after concurrent mutation!"
+    conversation_context_store.clear()
+
+
+def test_heldout_hybrid_merge_prioritizes_fresh_remaps_labels_and_recomputes_missing():
+    """Under tight context token budget:
+    1. Fresh passages ALWAYS take priority over cached passages (never displaced by cache).
+    2. Citation labels in `covered` remap accurately without falling back to stale indices.
+    3. Any subject whose passage is dropped under tight budget is moved into `missing`."""
+    from app.orchestration.chat_retrieval import ChatEvidence, merge_cached_and_fresh_evidence
+
+    ws, cp = "ws-mg", "cp-mg"
+    fresh_p1 = {
+        "chunk_id": "f1",
+        "filename": "sort.pdf",
+        "page": 1,
+        "section": "Merge Sort",
+        "text": "Merge Sort chia đôi mảng và trộn tuyến tính trong O(n log n) với bộ nhớ phụ O(n).",
+        "workspace_id": ws,
+        "corpus_id": cp,
+    }
+    fresh_p2 = {
+        "chunk_id": "f2",
+        "filename": "sort.pdf",
+        "page": 2,
+        "section": "Quick Sort",
+        "text": "Quick Sort phân hoạch quanh chốt pivot, trung bình O(n log n) và xấu nhất O(n^2) khi mảng đã sắp xếp. " + ("chi tiết bổ sung " * 35),
+        "workspace_id": ws,
+        "corpus_id": cp,
+    }
+    cached_p1 = {
+        "chunk_id": "c1",
+        "filename": "old.pdf",
+        "page": 9,
+        "section": "Sorting Overview",
+        "text": "Tổng quan các thuật toán sắp xếp so sánh có cận dưới Omega(n log n).",
+        "workspace_id": ws,
+        "corpus_id": cp,
+    }
+    fresh_cov = ChatEvidence(
+        passages=[fresh_p1, fresh_p2],
+        covered={"Merge Sort": (1,), "Quick Sort": (2,)},
+        missing=(),
+        unsearched=(),
+        reason=None,
+        calls=2,
+    )
+
+    from app.generation.citations import format_evidence_for_prompt
+    from app.generation.provider_budget import _count_text_tokens
+
+    # Case A: Budget fits BOTH fresh passages, NOT cached_p1 -> fresh_p1 & fresh_p2 preserved, cached dropped
+    budget_both_fresh = _count_text_tokens(format_evidence_for_prompt([fresh_p1, fresh_p2])) + 2
+    merged_a = merge_cached_and_fresh_evidence(
+        fresh_cov, [cached_p1], workspace=ws, corpus=cp, max_context_tokens=budget_both_fresh,
+    )
+    ids_a = [p["chunk_id"] for p in merged_a.passages]
+    assert ids_a == ["f1", "f2"]
+    assert merged_a.covered == {"Merge Sort": (1,), "Quick Sort": (2,)}
+    assert merged_a.missing == ()
+
+    # Case B: Tight budget fits ONLY fresh_p1 (drops fresh_p2 and cached_p1) -> Quick Sort MUST be removed from covered and added to missing!
+    budget_only_p1 = _count_text_tokens(format_evidence_for_prompt([fresh_p1])) + 2
+    merged_b = merge_cached_and_fresh_evidence(
+        fresh_cov, [cached_p1], workspace=ws, corpus=cp, max_context_tokens=budget_only_p1,
+    )
+    ids_b = [p["chunk_id"] for p in merged_b.passages]
+    assert ids_b == ["f1"]
+    assert merged_b.covered == {"Merge Sort": (1,)}
+    assert "Quick Sort" in merged_b.missing
+    # Never fall back to stale index 2 when len(passages) == 1
+    assert all(lbl <= len(merged_b.passages) for lbls in merged_b.covered.values() for lbl in lbls)
+
+    # Case C: Duplicate fresh passage removed -> label remaps accurately from old index 3 -> new index 2
+    dup_cov = ChatEvidence(
+        passages=[fresh_p1, dict(fresh_p1), cached_p1],
+        covered={"Merge Sort": (1,), "Sorting": (3,)},
+        missing=(),
+        unsearched=(),
+        reason=None,
+        calls=2,
+    )
+    merged_c = merge_cached_and_fresh_evidence(
+        dup_cov, [fresh_p2], workspace=ws, corpus=cp, max_context_tokens=2560,
+    )
+    assert [p["chunk_id"] for p in merged_c.passages[:2]] == ["f1", "c1"]
+    assert merged_c.covered["Merge Sort"] == (1,)
+    assert merged_c.covered["Sorting"] == (2,)  # Remapped cleanly from 3 -> 2!

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 import asyncio
+import re
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
 from functools import partial
@@ -14,11 +15,18 @@ from fastapi import HTTPException
 
 from app.core.config import settings
 from app.core.telemetry import study_metrics
+from app.generation.abstention import SCORE_THRESHOLDS, evidence_score
 from app.generation.llm_client import ERROR_MESSAGES, request_deadline
 from app.retrieval.hybrid_search import RetrievalEngine
 from app.retrieval.vector_store import scope_filter
 from app.schemas.contracts import Citation
-from .chat_retrieval import ChatEvidence, merge_cached_and_fresh_evidence, retrieve_chat_evidence
+from .chat_retrieval import (
+    ChatEvidence,
+    _anchors,
+    _supports_complexity_facet,
+    merge_cached_and_fresh_evidence,
+    retrieve_chat_evidence,
+)
 from .concept_inventory import build_study_topics
 from .conversation_context import (
     CachedEvidenceState,
@@ -91,6 +99,46 @@ class ConversationalContextBundle:
     retrieval_action: str
     evidence_reused: bool
     active_entities: tuple[str, ...]
+    scope_revision: int = 0
+
+
+_EXAMPLE_EVIDENCE_RE = re.compile(
+    r"(?:\b(?:ví dụ|vi du|example|giả sử|gia su|e\.g\.|for instance|suppose|trace|walkthrough|"
+    r"chèn dãy|chen day|duyệt từ|duyet tu|bước 1|buoc 1|step 1)\b|->|→)",
+    re.IGNORECASE,
+)
+
+# Specific domain sub-aspects: if a follow-up explicitly asks for one of these,
+# cached evidence may be reused ONLY when the cached passages actually address it.
+_SPECIFIC_ASPECT_GROUPS: tuple[tuple[str, ...], ...] = (
+    ("cai dat", "implementation", "implement", "code", "pseudocode", "ma gia"),
+    ("xoay kep", "double rotation", "lr", "rl"),
+    ("xoay don", "single rotation", "ll", "rr"),
+    ("bo nho", "khong gian", "space", "memory", "in place", "tai cho"),
+    ("thoi gian", "time complexity", "running time", "runtime"),
+    ("xau nhat", "worst case", "worst"),
+    ("tot nhat", "best case"),
+    ("trung binh", "average case", "average"),
+    ("canh am", "trong so am", "negative weight", "negative edge", "negative"),
+    ("chaining", "noi ket"),
+    ("open addressing", "dia chi mo", "probing"),
+    ("pivot", "phan hoach", "partition"),
+    ("uu diem", "nhuoc diem", "advantage", "disadvantage", "pros", "cons"),
+    ("ung dung", "application", "khi nao nen dung", "when should"),
+    ("false positive", "duong tinh gia", "false negative"),
+    ("run", "insertion sort", "merge"),
+)
+
+
+def _cached_covers_followup_aspects(query: str, cached_text_norm: str) -> bool:
+    """Verify any explicit technical sub-aspect requested in a follow-up is supported in cached passages."""
+    q_norm = f" {match_text(query)} "
+    c_norm = f" {cached_text_norm} "
+    for group in _SPECIFIC_ASPECT_GROUPS:
+        if any(f" {term} " in q_norm for term in group):
+            if not any(f" {term} " in c_norm for term in group):
+                return False
+    return True
 
 
 def _compute_scope_fingerprint(engine, corpus_id: str, workspace_id: str) -> str | None:
@@ -132,27 +180,71 @@ def _can_reuse_cached_evidence(
     plan,
     *,
     current_fingerprint: str | None,
+    current_revision: int = 0,
     workspace: str,
     corpus: str,
 ) -> bool:
+    """Strict P0 evidence-reuse gate verifying scope revision, full entity coverage, relevance, and follow-up facets."""
     if not settings.CONVERSATIONAL_EVIDENCE_REUSE_ENABLED:
         return False
     if rewrite.retrieval_action != "reuse" or cached is None or not cached.passages:
+        return False
+    # 1. Scope freshness: require BOTH monotonic in-process scope_revision AND Qdrant scope_fingerprint
+    if cached.scope_revision != current_revision:
         return False
     if not current_fingerprint or cached.scope_fingerprint != current_fingerprint:
         return False
     if cached.missing:
         return False
-    if plan.complexity and cached.missing_facets:
-        return False
+
+    # 2. Scope ownership & minimum relevance threshold per cached passage
     for p in cached.passages:
         if p.get("workspace_id", workspace) != workspace or p.get("corpus_id", corpus) != corpus:
             return False
-    if rewrite.resolved_entities and cached.primary_entities:
-        req = {e.casefold() for e in rewrite.resolved_entities}
-        have = {e.casefold() for e in cached.primary_entities}
-        if not (req & have):
+        score = evidence_score(p)
+        method = str(p.get("retrieval_method") or "hybrid_rerank")
+        min_thresh = SCORE_THRESHOLDS.get(method, SCORE_THRESHOLDS["hybrid_rerank"])
+        if score is not None and score < min_thresh:
             return False
+
+    # 3. Full required-entity subset check (ALL required entities must be covered, not just intersection!)
+    required_entities = {
+        e.casefold()
+        for e in (*rewrite.resolved_entities, *(t.name for t in plan.targets if t.name != "Complexity"))
+        if e
+    }
+    covered_entities = {
+        e.casefold()
+        for e in (*cached.primary_entities, *cached.covered.keys())
+        if e
+    }
+    if required_entities and not required_entities.issubset(covered_entities):
+        return False
+
+    # 4. Anchor verification for every target in the current query plan
+    for target in plan.targets:
+        if target.name == "Complexity":
+            continue
+        if not any(_anchors(p, target, plan) for p in cached.passages):
+            return False
+
+    # 5. Follow-up specific requirement checks (complexity facet, example evidence, explicit sub-aspects)
+    if plan.complexity:
+        requested_facets = ("time", "space") if plan.complexity_facet == "both" else (plan.complexity_facet,)
+        for target in plan.targets:
+            if target.name == "Complexity":
+                continue
+            for facet in requested_facets:
+                if not any(_supports_complexity_facet(str(p.get("text") or ""), target, facet) for p in cached.passages):
+                    return False
+
+    combined_raw = "\n".join(str(p.get("text") or "") for p in cached.passages)
+    if rewrite.intent_hint == "example" and not _EXAMPLE_EVIDENCE_RE.search(combined_raw):
+        return False
+
+    if not _cached_covers_followup_aspects(rewrite.original_query, match_text(combined_raw)):
+        return False
+
     return True
 
 
@@ -192,6 +284,7 @@ def record_chat_turn_state(ctx: ConversationalContextBundle | None, coverage: Ch
             scope_fingerprint=ctx.scope_fingerprint,
             document_ids=doc_ids,
             primary_entities=ctx.active_entities or tuple(coverage.covered.keys()),
+            scope_revision=ctx.scope_revision,
         )
         conversation_context_store.record_turn(
             ctx.workspace_id,
@@ -317,7 +410,8 @@ async def retrieve_for_study(body, request):
                 conversational_context=bundle,
             )
 
-        # Live scope fingerprint verification before any evidence reuse or hybrid merge
+        # Live scope revision + fingerprint verification before any evidence reuse or hybrid merge
+        captured_rev = conversation_context_store.scope_revision(workspace, corpus)
         current_fp = await run_in_threadpool(_compute_scope_fingerprint, engine, corpus, workspace)
         if conv_id:
             conversation_context_store.validate_scope_fingerprint(workspace, corpus, conv_id, current_fp)
@@ -331,6 +425,7 @@ async def retrieve_for_study(body, request):
             rewrite,
             plan,
             current_fingerprint=current_fp,
+            current_revision=captured_rev,
             workspace=workspace,
             corpus=corpus,
         ):
@@ -348,6 +443,7 @@ async def retrieve_for_study(body, request):
                 retrieval_action="reuse",
                 evidence_reused=True,
                 active_entities=rewrite.active_entities or cached_ev.primary_entities,
+                scope_revision=captured_rev,
             )
             if metrics := study_metrics.get():
                 metrics.retrieval_action = "reuse"
@@ -371,6 +467,8 @@ async def retrieve_for_study(body, request):
             rewrite.retrieval_action == "hybrid_merge"
             and settings.CONVERSATIONAL_EVIDENCE_REUSE_ENABLED
             and cached_ev is not None
+            and cached_ev.scope_revision == captured_rev
+            and conversation_context_store.scope_revision(workspace, corpus) == captured_rev
             and current_fp is not None
             and cached_ev.scope_fingerprint == current_fp
             and coverage.passages
@@ -401,6 +499,7 @@ async def retrieve_for_study(body, request):
             retrieval_action=effective_action,
             evidence_reused=False,
             active_entities=rewrite.active_entities or tuple(coverage.covered.keys()),
+            scope_revision=captured_rev,
         )
         if metrics := study_metrics.get():
             metrics.retrieval_action = effective_action

@@ -64,7 +64,17 @@ def merge_cached_and_fresh_evidence(
     max_context_tokens: int = 2560,
     max_passages: int = 15,
 ) -> ChatEvidence:
-    """Safely combine fresh retrieval passages with scope-verified cached passages (fresh prioritized)."""
+    """Pack fresh evidence FIRST within context budget, then supplement with non-duplicate cached passages.
+
+    Guarantees:
+    - Cached passages can NEVER displace fresh passages when budget is tight.
+    - Citation labels in ``covered`` are strictly remapped to exact indices in ``merged_passages``
+      (never falling back to stale pre-merge indices).
+    - ``missing`` targets and ``reason`` are recomputed if any previously covered passage is dropped.
+    """
+    from app.generation.citations import format_evidence_for_prompt
+    from app.generation.provider_budget import _count_text_tokens
+
     scoped_cached = [
         dict(p) for p in cached_passages
         if p.get("workspace_id", workspace) == workspace
@@ -78,31 +88,68 @@ def merge_cached_and_fresh_evidence(
     if not fresh.passages:
         # Never rescue a totally off-topic/absent fresh query using stale unrelated cached passages
         return fresh
-    merged_passages = _pack(
-        {"fresh": list(fresh.passages), "cached": scoped_cached},
-        max_context_tokens=max_context_tokens,
-        max_passages=max_passages,
-    )
-    if len(merged_passages) == len(fresh.passages):
-        return fresh
-    # Remap fresh covered labels to new merged_passages positions
-    key_to_label = {_key(p): idx for idx, p in enumerate(merged_passages, 1)}
+
+    limit_passages = max(1, int(max_passages))
+    selected: list[dict[str, Any]] = []
+    seen_ids: set[Any] = set()
+    seen_text: set[str] = set()
+    seen_word_sets: list[set[str]] = []
+
+    def _try_admit(item: dict[str, Any]) -> None:
+        if len(selected) >= limit_passages:
+            return
+        identifier, norm_txt = _key(item), match_text(item["text"])
+        if identifier in seen_ids or norm_txt in seen_text or _near_duplicate(norm_txt, seen_word_sets):
+            return
+        candidate = [*selected, item]
+        if max_context_tokens is not None:
+            formatted_ctx = format_evidence_for_prompt(candidate, max_chunks=len(candidate))
+            if _count_text_tokens(formatted_ctx) > max_context_tokens:
+                return
+        selected.append(item)
+        seen_ids.add(identifier)
+        seen_text.add(norm_txt)
+        seen_word_sets.append(set(norm_txt.split()))
+
+    # Phase 1: Pack ALL fresh passages first (strict priority over cached passages)
+    for item in fresh.passages:
+        _try_admit(item)
+
+    # Phase 2: Only fill remaining budget with scope-verified, non-duplicate cached passages
+    for item in scoped_cached:
+        if len(selected) >= limit_passages:
+            break
+        _try_admit(item)
+
+    # Phase 3: Exact label remapping (never fall back to stale fresh.covered indices)
+    key_to_label = {_key(p): idx for idx, p in enumerate(selected, 1)}
+    text_to_label = {match_text(p["text"]): idx for idx, p in enumerate(selected, 1)}
     new_covered: dict[str, tuple[int, ...]] = {}
+    dropped_subjects: list[str] = []
+
     for subj, old_labels in fresh.covered.items():
-        remapped = []
+        remapped: list[int] = []
         for old_lbl in old_labels:
             if 1 <= old_lbl <= len(fresh.passages):
-                k = _key(fresh.passages[old_lbl - 1])
-                if k in key_to_label:
-                    remapped.append(key_to_label[k])
+                orig = fresh.passages[old_lbl - 1]
+                new_lbl = key_to_label.get(_key(orig)) or text_to_label.get(match_text(orig["text"]))
+                if new_lbl is not None and new_lbl not in remapped:
+                    remapped.append(new_lbl)
         if remapped:
-            new_covered[subj] = tuple(dict.fromkeys(remapped))
+            new_covered[subj] = tuple(remapped)
+        else:
+            dropped_subjects.append(subj)
+
+    new_missing = tuple(dict.fromkeys((*fresh.missing, *dropped_subjects)))
+    new_reason = fresh.reason
+    if not selected:
+        new_reason = "weak_evidence"
     return ChatEvidence(
-        passages=merged_passages,
-        covered=new_covered or fresh.covered,
-        missing=fresh.missing,
+        passages=selected,
+        covered=new_covered,
+        missing=new_missing,
         unsearched=fresh.unsearched,
-        reason=fresh.reason,
+        reason=new_reason,
         calls=fresh.calls,
         workspace_empty=fresh.workspace_empty,
         missing_facets=fresh.missing_facets,
