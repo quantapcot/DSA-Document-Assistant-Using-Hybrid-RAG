@@ -1,5 +1,5 @@
 {
-  "private_sha256": "ec526b4302b5f218df34978d9bad7ffb8a9a35a2081e1810140eaccd168491d7",
+  "private_sha256": "1b63d511f3c3e20f0c618e6b1766cb3dcc8fb8b72d58a19a963bb0ae4d0a1629",
   "topics": {
     "array": "Array",
     "hash-table": "Hash Table",
@@ -327,7 +327,7 @@
     },
     {
       "slug": "move-zeroes",
-      "version": 1,
+      "version": 2,
       "title": "Move Zeroes",
       "difficulty": "easy",
       "topics": [
@@ -365,7 +365,7 @@
     },
     {
       "slug": "reverse-linked-list",
-      "version": 1,
+      "version": 2,
       "title": "Reverse Linked List",
       "difficulty": "easy",
       "topics": [
@@ -402,7 +402,7 @@
     },
     {
       "slug": "remove-duplicates-from-sorted-array",
-      "version": 1,
+      "version": 2,
       "title": "Remove Duplicates from Sorted Array",
       "difficulty": "easy",
       "topics": [
@@ -440,7 +440,7 @@
     },
     {
       "slug": "implement-queue-using-stacks",
-      "version": 1,
+      "version": 2,
       "title": "Implement Queue Using Stacks",
       "difficulty": "easy",
       "topics": [
@@ -478,7 +478,7 @@
     },
     {
       "slug": "merge-sort",
-      "version": 1,
+      "version": 2,
       "title": "Merge Sort",
       "difficulty": "medium",
       "topics": [
@@ -516,7 +516,7 @@
     },
     {
       "slug": "kth-largest-element",
-      "version": 1,
+      "version": 2,
       "title": "Kth Largest Element",
       "difficulty": "medium",
       "topics": [
@@ -554,7 +554,7 @@
     },
     {
       "slug": "longest-substring-without-repeating-characters",
-      "version": 1,
+      "version": 2,
       "title": "Longest Substring Without Repeating Characters",
       "difficulty": "medium",
       "topics": [
@@ -593,7 +593,7 @@
     },
     {
       "slug": "lowest-common-ancestor",
-      "version": 1,
+      "version": 2,
       "title": "Lowest Common Ancestor",
       "difficulty": "medium",
       "topics": [
@@ -631,7 +631,7 @@
     },
     {
       "slug": "shortest-path-dijkstra",
-      "version": 1,
+      "version": 2,
       "title": "Shortest Path — Dijkstra",
       "difficulty": "medium",
       "topics": [
@@ -669,7 +669,7 @@
     },
     {
       "slug": "course-schedule",
-      "version": 1,
+      "version": 2,
       "title": "Course Schedule",
       "difficulty": "medium",
       "topics": [

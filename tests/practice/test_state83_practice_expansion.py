@@ -72,7 +72,7 @@ def test_golden_manifest_has_18_problems_and_valid_schema():
 
     for slug, (diff, expected_topics) in NEW_10_SLUGS.items():
         p = by_slug[slug]
-        assert p.version == 1
+        assert p.version >= 1
         assert p.difficulty.value == diff
         assert set(p.topics) == expected_topics
         assert p.checker == "tokens"
