@@ -20,6 +20,11 @@ class StudyMetrics:
     content_retries: int = 0
     rewrite_triggered: bool = False
     rewrite_mode: str = "none"
+    query_type: str = "standalone"
+    retrieval_action: str = "retrieve"
+    evidence_reused: bool = False
+    logical_llm_calls: int = 0
+    history_tokens: int = 0
     deterministic_verified: int = 0
     study_topics_llm_calls: int = 0
     study_topics_cache_hit: bool = False

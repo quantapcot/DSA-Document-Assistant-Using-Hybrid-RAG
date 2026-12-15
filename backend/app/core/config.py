@@ -88,6 +88,14 @@ class Settings(BaseSettings):
     def request_timeout(self, task: str) -> float:
         return getattr(self, f"{task.upper()}_REQUEST_TIMEOUT")
 
+    # State 8.2: Conversational RAG (Hybrid Contextual Resolution & Adaptive Retrieval)
+    CONVERSATIONAL_REWRITING_ENABLED: bool = True
+    CONVERSATIONAL_LLM_REWRITE_ENABLED: bool = True
+    CONVERSATIONAL_EVIDENCE_REUSE_ENABLED: bool = True
+    CONVERSATIONAL_CONTEXT_SELECTION_ENABLED: bool = True
+    CHAT_HISTORY_MAX_TOKENS: int = Field(default=320, ge=64, le=1200)
+    CONVERSATIONAL_STATE_TTL_SECONDS: float = Field(default=3600.0, ge=60.0, le=86400.0)
+
     model_config = SettingsConfigDict(
         env_file=(_BACKEND_DIR.parent / ".env", _BACKEND_DIR / ".env", ".env"),
         env_file_encoding="utf-8",

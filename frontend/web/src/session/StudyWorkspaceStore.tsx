@@ -17,9 +17,16 @@ export interface ChatMessageItem {
   is_safe?: boolean;
   generation_mode?: GenerationMode | null;
   generation_error?: GenerationErrorCode | null;
+  resolved_query?: string | null;
+  query_type?: string | null;
+  evidence_reused?: boolean;
   process_time_ms?: string | null;
   error?: boolean;
   createdAt: number;
+}
+
+function createChatThreadId(): string {
+  return `thread_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
 }
 
 export interface QuizSessionState {
@@ -61,6 +68,7 @@ const DEFAULT_TOPICS_STATE: StudyTopicsViewState = {
 interface WorkspaceStoreValue {
   chatMessages: ChatMessageItem[];
   setChatMessages: React.Dispatch<React.SetStateAction<ChatMessageItem[]>>;
+  chatThreadId: string;
   clearChat: () => void;
   chatDraft: string;
   setChatDraft: (draft: string) => void;
@@ -77,6 +85,7 @@ export function StudyWorkspaceStoreProvider({ children }: { children: ReactNode 
   const { sessionEpoch } = useSession();
 
   const [chatMessages, setChatMessages] = useState<ChatMessageItem[]>([]);
+  const [chatThreadId, setChatThreadId] = useState<string>(() => createChatThreadId());
   const [chatDraft, setChatDraft] = useState("");
   const [quizState, setQuizState] = useState<QuizSessionState>(DEFAULT_QUIZ_STATE);
   const [studyTopicsState, setStudyTopicsState] = useState<StudyTopicsViewState>(DEFAULT_TOPICS_STATE);
@@ -84,6 +93,7 @@ export function StudyWorkspaceStoreProvider({ children }: { children: ReactNode 
   // Absolute session isolation: reset every local study state on session change/expiry/deletion
   useEffect(() => {
     setChatMessages([]);
+    setChatThreadId(createChatThreadId());
     setChatDraft("");
     setQuizState(DEFAULT_QUIZ_STATE);
     setStudyTopicsState(DEFAULT_TOPICS_STATE);
@@ -91,6 +101,7 @@ export function StudyWorkspaceStoreProvider({ children }: { children: ReactNode 
 
   const clearChat = useCallback(() => {
     setChatMessages([]);
+    setChatThreadId(createChatThreadId());
   }, []);
 
   const resetQuizAttempt = useCallback(() => {
@@ -109,6 +120,7 @@ export function StudyWorkspaceStoreProvider({ children }: { children: ReactNode 
       value={{
         chatMessages,
         setChatMessages,
+        chatThreadId,
         clearChat,
         chatDraft,
         setChatDraft,

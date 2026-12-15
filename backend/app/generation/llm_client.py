@@ -324,6 +324,8 @@ def generate_answer(system_prompt, user_prompt, *, temperature=0.3, max_tokens=1
             if metrics is not None:
                 metrics.provider_calls += 1
                 metrics.provider_retries += int(attempt > 0)
+                if attempt == 0:
+                    metrics.logical_llm_calls += 1
             started = time.monotonic()
             stage_token = provider_stage.set(stage or task)
             reservation_token = provider_reservation.set(reservation)

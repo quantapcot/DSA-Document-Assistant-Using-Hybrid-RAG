@@ -27,13 +27,17 @@ class Citation(BaseModel):
     label: int | None = None
 
 class RAGResponse(BaseModel):
-    query: str = Field(..., description="Câu hỏi đầu vào của sinh viên")
+    query: str = Field(..., description="Câu hỏi đầu vào gốc của sinh viên")
     answer: str = Field(..., description="Câu trả lời tổng hợp từ RAG Agent")
     citations: List[Citation] = Field(default_factory=list, description="Danh sách trích dẫn nguồn gốc")
     confidence_score: float = Field(..., description="Độ tin cậy của câu trả lời (0.0 đến 1.0)")
     is_safe: bool = Field(True, description="Cờ đánh giá an toàn từ Guardrail")
     generation_mode: str | None = None
     generation_error: str | None = None
+    resolved_query: Optional[str] = Field(None, description="Truy vấn đã phân giải ngữ cảnh dùng cho truy xuất (nếu khác câu hỏi gốc)")
+    query_type: Optional[str] = Field(None, description="Phân loại truy vấn hội thoại (State 8.2)")
+    retrieval_action: Optional[str] = Field(None, description="Chiến lược truy xuất thích ứng: none | reuse | hybrid_merge | retrieve")
+    evidence_reused: bool = Field(False, description="True khi lượt trả lời tái sử dụng bằng chứng đã xác minh cùng scope_fingerprint")
 
 class ChatTurn(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
@@ -51,6 +55,11 @@ class ChatRequest(BaseModel):
     )
     workspace_id: Optional[str] = Field(None, description="Mã workspace của người dùng (tùy chọn)")
     corpus_id: Optional[str] = Field(None, description="Mã corpus cần tìm kiếm (tùy chọn)")
+    conversation_id: Optional[str] = Field(
+        None,
+        max_length=128,
+        description="Mã định danh cuộc hội thoại cô lập trong phạm vi workspace/corpus hiện tại (State 8.2)",
+    )
     history: List[ChatTurn] = Field(
         default_factory=list,
         max_length=12,

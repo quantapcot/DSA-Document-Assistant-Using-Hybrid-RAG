@@ -86,6 +86,32 @@ export function GenerationModeBanner({
     );
   }
 
+  if (mode === "conversational") {
+    return (
+      <div className="mb-2 flex flex-wrap items-center gap-2">
+        <Badge variant="outline">
+          <Info className="h-3 w-3" aria-hidden="true" />
+          <span>Trao đổi hội thoại</span>
+        </Badge>
+      </div>
+    );
+  }
+
+  if (mode === "clarification") {
+    return (
+      <div
+        role="status"
+        className="mb-2 flex items-start gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-2 text-xs text-[var(--text-muted)]"
+      >
+        <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+        <div>
+          <span className="font-semibold text-[var(--text)]">Cần làm rõ câu hỏi:</span>{" "}
+          Vui lòng nêu rõ thuật toán hoặc cấu trúc dữ liệu để hệ thống tra cứu chính xác trong tài liệu.
+        </div>
+      </div>
+    );
+  }
+
   // Missing or unexpected generation_mode
   return (
     <div

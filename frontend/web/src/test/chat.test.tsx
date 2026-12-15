@@ -300,4 +300,99 @@ describe("Conversational AI Chat & Safe Rendering", () => {
     });
     expect(screen.getByText(/Bắt đầu phiên hỏi đáp tài liệu DSA/i)).toBeInTheDocument();
   });
+
+  it("sends stable conversation_id, resets it on clear, and renders conversational/clarification/reuse states", async () => {
+    const user = userEvent.setup();
+    const capturedConvIds: Array<string | undefined> = [];
+    let callCount = 0;
+
+    server.use(
+      http.post(/\/api\/chat$/, async ({ request }) => {
+        callCount += 1;
+        const body = (await request.json()) as { query: string; conversation_id?: string };
+        capturedConvIds.push(body.conversation_id);
+        if (callCount === 1) {
+          return HttpResponse.json({
+            query: body.query,
+            answer: "Xin chào! Bạn muốn hỏi về nội dung DSA nào?",
+            citations: [],
+            confidence_score: 1.0,
+            is_safe: true,
+            generation_mode: "conversational",
+            generation_error: null,
+            query_type: "greeting",
+            retrieval_action: "none",
+            evidence_reused: false,
+          });
+        }
+        if (callCount === 2) {
+          return HttpResponse.json({
+            query: body.query,
+            answer: "Vui lòng nêu rõ tên thuật toán bạn đang nhắc tới.",
+            citations: [],
+            confidence_score: 0.0,
+            is_safe: true,
+            generation_mode: "clarification",
+            generation_error: null,
+            query_type: "clarification",
+            retrieval_action: "none",
+            evidence_reused: false,
+          });
+        }
+        return HttpResponse.json({
+          query: body.query,
+          answer: "Giải thích đơn giản hơn về cây AVL [1].",
+          citations: [
+            {
+              filename: "01_Cay_Tim_Kiem_AVL_BST.pdf",
+              page: 12,
+              section: "4.2 Cây AVL",
+              snippet: "Hệ số cân bằng thuộc {-1, 0, 1}.",
+              label: 1,
+            },
+          ],
+          confidence_score: 0.94,
+          is_safe: true,
+          generation_mode: "llm",
+          generation_error: null,
+          query_type: "explanation_refinement",
+          retrieval_action: "reuse",
+          evidence_reused: true,
+        });
+      }),
+    );
+
+    renderChat();
+    await waitFor(() => {
+      expect(screen.getByTestId("document-availability-badge")).toHaveTextContent("2 tài liệu sẵn sàng");
+    });
+
+    const input = screen.getByLabelText("Nhập câu hỏi DSA của bạn");
+
+    // Turn 1: greeting
+    await user.type(input, "Xin chào!");
+    await user.click(screen.getByRole("button", { name: /Gửi câu hỏi/i }));
+    await waitFor(() => {
+      expect(screen.getByText("Trao đổi hội thoại")).toBeInTheDocument();
+    });
+
+    // Turn 2: clarification (same conversation_id)
+    await user.type(input, "Nó có độ phức tạp bao nhiêu?");
+    await user.click(screen.getByRole("button", { name: /Gửi câu hỏi/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/Cần làm rõ câu hỏi:/i)).toBeInTheDocument();
+    });
+    expect(capturedConvIds[0]).toBeTruthy();
+    expect(capturedConvIds[1]).toBe(capturedConvIds[0]);
+
+    // Clear conversation -> generates a NEW conversation_id for the next turn
+    await user.click(screen.getByRole("button", { name: /Xóa hội thoại/i }));
+    await user.type(input, "Giải thích đơn giản hơn đi.");
+    await user.click(screen.getByRole("button", { name: /Gửi câu hỏi/i }));
+    await waitFor(() => {
+      expect(screen.getByText("Tái sử dụng bằng chứng")).toBeInTheDocument();
+    });
+    expect(capturedConvIds[2]).toBeTruthy();
+    expect(capturedConvIds[2]).not.toBe(capturedConvIds[0]);
+  });
 });

@@ -414,6 +414,7 @@ export class DsaApiClient {
     query: string,
     history?: RawChatHistoryMessage[],
     signal?: AbortSignal,
+    conversationId?: string | null,
   ): Promise<ChatApiResult> {
     const validated = validateChatQuery(query);
     if (!validated.valid) {
@@ -424,11 +425,18 @@ export class DsaApiClient {
       });
     }
     const sanitizedHistory = sanitizeChatHistory(history);
-    const body: { query: string; history?: ReturnType<typeof sanitizeChatHistory> } = {
+    const body: {
+      query: string;
+      history?: ReturnType<typeof sanitizeChatHistory>;
+      conversation_id?: string;
+    } = {
       query: validated.value,
     };
     if (sanitizedHistory.length > 0) {
       body.history = sanitizedHistory;
+    }
+    if (conversationId && conversationId.trim()) {
+      body.conversation_id = conversationId.trim();
     }
 
     const { data, headers } = await this.requestJson<ChatApiResult>("/api/chat", {

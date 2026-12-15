@@ -72,11 +72,26 @@ def get_system_prompt(intent: str) -> str:
     return mapping.get(intent, QA_SYSTEM_PROMPT)
 
 
-def build_user_prompt(query: str, context_text: str) -> str:
-    """Ghép context (evidence) và câu hỏi thành user prompt hoàn chỉnh."""
-    return (
-        f"## CONTEXT (Tài liệu tham khảo từ kho ngữ liệu DSA)\n\n"
-        f"{context_text}\n\n"
-        f"---\n\n"
-        f"## CÂU HỎI\n\n{query}"
+def build_user_prompt(
+    query: str,
+    context_text: str,
+    *,
+    history_text: str | None = None,
+    resolved_query: str | None = None,
+) -> str:
+    """Ghép lịch sử hội thoại (tách biệt, không phải bằng chứng), context tài liệu và câu hỏi gốc."""
+    sections: list[str] = []
+    if history_text and history_text.strip():
+        sections.append(
+            "## NGỮ CẢNH HỘI THOẠI GẦN ĐÂY (CHỈ ĐỂ HIỂU Ý ĐỊNH & LIÊN MẠCH — KHÔNG PHẢI BẰNG CHỨNG TÀI LIỆU)\n\n"
+            f"{history_text.strip()}"
+        )
+    sections.append(
+        "## CONTEXT (Tài liệu tham khảo đã xác minh từ kho ngữ liệu DSA — NGUỒN DUY NHẤT ĐỂ TRÍCH DẪN [k])\n\n"
+        f"{context_text}"
     )
+    question_block = f"## CÂU HỎI\n\n{query}"
+    if resolved_query and resolved_query.strip() and resolved_query.strip() != query.strip():
+        question_block += f"\n\n(Chủ đề/ngữ cảnh truy vấn đã phân giải: {resolved_query.strip()})"
+    sections.append(question_block)
+    return "\n\n---\n\n".join(sections)

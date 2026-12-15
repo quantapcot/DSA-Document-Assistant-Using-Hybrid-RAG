@@ -41,7 +41,7 @@ export function ChatPage() {
   const queryClient = useQueryClient();
   const { status: authStatus, user, auth } = useAuth();
   const { session, status, workspaceMode, sessionEpoch, isEpochCurrent } = useSession();
-  const { chatMessages, setChatMessages, clearChat, chatDraft, setChatDraft } = useWorkspaceStore();
+  const { chatMessages, setChatMessages, chatThreadId, clearChat, chatDraft, setChatDraft } = useWorkspaceStore();
 
   const isAccountChatMode = workspaceMode === "account" && authStatus === "authenticated" && Boolean(user);
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
@@ -152,7 +152,14 @@ export function ChatPage() {
     setIsSending(true);
 
     try {
-      const response = await apiClient.chat(session.token, query, historyToSend, controller.signal);
+      const conversationKey = activeConversationId || chatThreadId;
+      const response = await apiClient.chat(
+        session.token,
+        query,
+        historyToSend,
+        controller.signal,
+        conversationKey,
+      );
       if (!isEpochCurrent(capturedEpoch, capturedWorkspace)) {
         return;
       }
@@ -166,6 +173,9 @@ export function ChatPage() {
         is_safe: response.is_safe,
         generation_mode: response.generation_mode,
         generation_error: response.generation_error,
+        resolved_query: response.resolved_query,
+        query_type: response.query_type,
+        evidence_reused: response.evidence_reused,
         process_time_ms: response.process_time_ms,
         createdAt: Date.now(),
       };
@@ -453,7 +463,9 @@ export function ChatPage() {
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-1 text-xs text-[var(--text-muted)]">
                       {typeof item.confidence_score === "number" &&
                         item.generation_mode !== "abstained" &&
-                        item.generation_mode !== "unavailable" && (
+                        item.generation_mode !== "unavailable" &&
+                        item.generation_mode !== "conversational" &&
+                        item.generation_mode !== "clarification" && (
                           <span
                             className="inline-flex items-center gap-1"
                             title="Chỉ số nội bộ kết hợp tỷ lệ độ phủ trích dẫn và độ liên quan của đoạn nguồn truy xuất; không phải xác suất đúng tuyệt đối."
@@ -465,6 +477,11 @@ export function ChatPage() {
                             </span>
                           </span>
                         )}
+                      {item.evidence_reused && (
+                        <Badge variant="outline" title="Tái sử dụng bằng chứng đã xác minh trong cùng phiên tài liệu">
+                          Tái sử dụng bằng chứng
+                        </Badge>
+                      )}
                       {item.process_time_ms && (
                         <span className="inline-flex items-center gap-1">
                           <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
