@@ -11,9 +11,16 @@ from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 
 from app.core.config import settings
+from app.document_processing.document_parser import IMAGE_EXTENSIONS
 from app.learning.workspaces import ACCOUNT_CORPUS, account_upload_dir
 from app.orchestration.concept_inventory import invalidate_concept_cache
-from app.orchestration.ingestion_flow import InvalidDocumentError, process_and_index_document, upload_document_id
+from app.orchestration.ingestion_flow import (
+    InvalidDocumentError,
+    OCREngineError,
+    OCRUnavailableError,
+    process_and_index_document,
+    upload_document_id,
+)
 from app.orchestration.study_sessions import SESSION_CORPUS, resolve_scope
 from app.retrieval.indexing import scope_mutation_lock
 from app.retrieval.vector_store import scope_filter
@@ -24,6 +31,7 @@ router = APIRouter()
 _DEFAULT_UPLOAD_DIR = settings.upload_dir
 UPLOAD_DIR = _DEFAULT_UPLOAD_DIR
 MAX_FILE_SIZE = 15 * 1024 * 1024  # 15 MB
+SUPPORTED_UPLOAD_EXTENSIONS = {".pdf", ".docx", *IMAGE_EXTENSIONS}
 
 
 def resolve_upload_dir(override: Path | None = None) -> Path:
@@ -95,7 +103,7 @@ def physical_upload(root, corpus_id, workspace_id, payload):
     revision = metadata.get("upload_revision")
     suffix = Path(filename).suffix.lower()
     if (isinstance(revision, str) and re.fullmatch(r"[0-9a-f]{32}", revision)
-            and suffix in {".pdf", ".docx"}):
+            and suffix in SUPPORTED_UPLOAD_EXTENSIONS):
         path = _upload_path(root, corpus_id, workspace_id, payload["document_id"], revision, suffix)
     elif _legacy_uuid(payload):
         path = root / filename
@@ -193,8 +201,11 @@ async def upload_document(
     validate_mutable_scope(corpus_id, workspace_id)
     filename = _sanitize_upload_filename(file.filename)
     suffix = Path(filename).suffix.lower()
-    if suffix not in (".pdf", ".docx"):
-        raise HTTPException(status_code=400, detail="Only PDF and DOCX files are supported.")
+    if suffix not in SUPPORTED_UPLOAD_EXTENSIONS:
+        raise HTTPException(
+            status_code=400,
+            detail="Only PDF, DOCX, PNG, JPG, and JPEG files are supported.",
+        )
     content = await file.read(MAX_FILE_SIZE + 1)
     if not content:
         raise HTTPException(status_code=400, detail="The file is empty.")
@@ -208,6 +219,11 @@ async def upload_document(
         )
     except HTTPException:
         raise
+    except OCRUnavailableError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except OCREngineError as exc:
+        logger.error("OCR engine error while indexing %s: %s", filename, exc)
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
     except InvalidDocumentError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:

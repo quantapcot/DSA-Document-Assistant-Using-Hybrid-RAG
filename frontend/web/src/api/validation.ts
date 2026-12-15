@@ -8,7 +8,7 @@ export const MIN_QUIZ_QUESTIONS = 1;
 export const MAX_QUIZ_QUESTIONS = 5;
 export const MAX_UPLOAD_FILES = 10;
 export const MAX_UPLOAD_BYTES = 15 * 1024 * 1024; // 15 MiB
-export const SUPPORTED_EXTENSIONS = [".pdf", ".docx"] as const;
+export const SUPPORTED_EXTENSIONS = [".pdf", ".docx", ".png", ".jpg", ".jpeg"] as const;
 
 export interface RawChatHistoryMessage {
   role: string;
@@ -85,7 +85,7 @@ export function getFileExtension(filename: string): string {
 export function validateUploadFile(file: { name: string; size: number }): { valid: boolean; error?: string } {
   const ext = getFileExtension(file.name);
   if (!SUPPORTED_EXTENSIONS.includes(ext as (typeof SUPPORTED_EXTENSIONS)[number])) {
-    return { valid: false, error: "Chỉ hỗ trợ định dạng .pdf và .docx." };
+    return { valid: false, error: "Chỉ hỗ trợ định dạng .pdf, .docx, .png, .jpg và .jpeg." };
   }
   if (file.size === 0) {
     return { valid: false, error: "Tệp rỗng (0 bytes)." };

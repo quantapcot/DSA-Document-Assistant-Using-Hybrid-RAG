@@ -143,7 +143,7 @@ export const handlers = [
     const filename = file.name;
     const ext = getFileExtension(filename);
     if (!SUPPORTED_EXTENSIONS.includes(ext as (typeof SUPPORTED_EXTENSIONS)[number])) {
-      return HttpResponse.json({ detail: "Only PDF and DOCX files are supported." }, { status: 400 });
+      return HttpResponse.json({ detail: "Only PDF, DOCX, PNG, JPG, and JPEG files are supported." }, { status: 400 });
     }
     if (file.size === 0) {
       return HttpResponse.json({ detail: "The file is empty." }, { status: 400 });
@@ -168,14 +168,17 @@ export const handlers = [
     const indexedChunks = Math.max(4, Math.min(48, Math.round(sizeKb / 12) + 4));
     const pageCount = Math.max(1, Math.round(indexedChunks / 2));
 
+    const isImage = ext === ".png" || ext === ".jpg" || ext === ".jpeg";
     const newDoc = {
       document_id: docId,
       filename,
       chunk_count: indexedChunks,
-      page_count: pageCount,
-      file_type: ext.slice(1),
+      page_count: isImage ? 1 : pageCount,
+      file_type: isImage ? "image" : ext.slice(1),
       size_kb: sizeKb,
       uploaded_at: new Date().toISOString(),
+      ocr_used: isImage,
+      extraction_source: isImage ? "ocr" : "native",
     };
 
     if (replaced) {

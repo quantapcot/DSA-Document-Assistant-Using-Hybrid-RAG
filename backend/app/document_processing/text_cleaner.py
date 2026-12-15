@@ -262,7 +262,17 @@ def clean_pages_with_audit(pages: Sequence["PageText"]) -> tuple[list["PageText"
         total_stats.merge(p_stats)
         if cleaned_str:
             cleaned_pages.append(
-                _PageText(page=page.page, raw_text=cleaned_str, file_type=page.file_type)
+                _PageText(
+                    page=page.page,
+                    raw_text=cleaned_str,
+                    file_type=page.file_type,
+                    extraction_source=getattr(page, "extraction_source", "native"),
+                    ocr_used=bool(getattr(page, "ocr_used", False)),
+                    ocr_avg_confidence=getattr(page, "ocr_avg_confidence", None),
+                    ocr_low_confidence=bool(getattr(page, "ocr_low_confidence", False)),
+                    ocr_backend=getattr(page, "ocr_backend", None),
+                    ocr_notes=tuple(getattr(page, "ocr_notes", ()) or ()),
+                )
             )
     return cleaned_pages, total_stats
 
