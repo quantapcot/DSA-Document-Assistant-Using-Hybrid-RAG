@@ -5,8 +5,12 @@ from typing import TYPE_CHECKING
 
 from sqlalchemy import text
 
-from .judge0 import Judge0, JudgeResult, OUTPUT_LIMIT, RUNTIMES, ResourceLimit
+from .judge0 import Judge0, JudgeResult, RUNTIMES, ResourceLimit
 from .output_checker import matches_output
+
+# Public UI / database display cap (matches practice_execution output_summary <= 65536 constraint).
+# Kept strictly separate from judge0.OUTPUT_LIMIT (2 MiB internal grading limit).
+PUBLIC_OUTPUT_DISPLAY_LIMIT = 64 * 1024
 
 if TYPE_CHECKING:
     from .execution_worker import Lease
@@ -84,7 +88,7 @@ def case_verdict(result: JudgeResult, checker: str, expected: str) -> str:
 def public_output(stdout: bytes) -> str:
     display = stdout.decode("utf-8", errors="replace").replace("\r\n", "\n")
     display = "".join(char for char in display if char.isprintable() or char in "\n\t")
-    return display.encode("utf-8")[:OUTPUT_LIMIT].decode("utf-8", errors="ignore")
+    return display.encode("utf-8")[:PUBLIC_OUTPUT_DISPLAY_LIMIT].decode("utf-8", errors="ignore")
 
 
 class JudgingEngine:

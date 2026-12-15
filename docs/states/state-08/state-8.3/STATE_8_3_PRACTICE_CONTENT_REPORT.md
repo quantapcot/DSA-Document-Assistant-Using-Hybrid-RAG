@@ -1,152 +1,96 @@
-# STATE 8.3 — CODING WORKSPACE CONTENT EXPANSION REPORT
+# STATE 8.3 — CODING WORKSPACE CONTENT EXPANSION & SANDBOX OUTPUT LIMIT REPORT
 
 - **Repository:** `DSA-Document-Assistant-Using-Hybrid-RAG`
-- **Branch:** `feat/state-8-3-practice-content`
-- **Base Commit (`main`):** `de19cd9dc26ee12b120658533bbd5a0070d59b2c` (State 8.2 Conversational RAG — CI `49562559930`: **SUCCESS**)
-- **Initial Review Commit:** `547bb432f24ba2263ad20187b12e7c25466d6169` (Independent Review approved; CI: **SUCCESS**)
+- **Branch:** `main` (merged from `feat/state-8-3-practice-content`)
+- **Base Commit (`main` trước State 8.3):** `de19cd9dc26ee12b120658533bbd5a0070d59b2c` (State 8.2 Conversational RAG — CI `49562559930`: **SUCCESS**)
 - **Date:** `2026-12-15`
-- **Status:** `ALL MANDATORY GATES PASSED — LIVE JUDGE0 & BROWSER RUN/SUBMIT ACCEPTED (READY FOR MERGE TO MAIN)`
+- **Status:** `ALL MANDATORY GATES PASSED — 36/36 LIVE JUDGE0 SUBMISSIONS (18 PROBLEMS x PYTHON3/C++17) ACCEPTED`
 
 ---
 
-## 1. Audit Ngân hàng Bài tập & Kiến trúc Practice Trước Khi Triển Khai
+## 1. Audit Ngân hàng Bài tập & Tối ưu Giới hạn Output Sandbox (64 KiB → 2 MiB)
 
-1. **Ngân hàng ban đầu (8 bài, 11 chủ đề):**
-   - Manifest công khai: [`backend/app/practice/seed_data/golden.json`](../../../backend/app/practice/seed_data/golden.json) (`4` Easy, `4` Medium, `0` Hard; `24` public examples; `16` starter codes Python 3 / C++17).
-   - Private bundle ngoài Git (ghim SHA-256 trong `golden.json`): `.venv/state633-golden-private/golden-private.json` (`64` hidden testcases + `16` reference solutions).
-   - **Vấn đề văn phong ở 8 bài cũ:** Toàn bộ 8 đề bài đều dùng ngữ cảnh giả lập gượng ép (*"thiết bị ghi lại các mức thay đổi năng lượng"*, *"kho lưu trữ mã"*, *"bộ đo ghi lãi hoặc lỗ"*, *"máy thanh toán"*, *"trạm ghi danh sách khoảng"*); phần giải thích ví dụ ngắn và chưa thống nhất cấu trúc.
-   - **Contract & Testcases cũ:** Toàn bộ 8 slug, định dạng stdin/stdout, checker `tokens`, starter codes và 88 testcases (24 public + 64 hidden) đều chính xác — giữ nguyên 100% contract và lịch sử submission.
-2. **Nâng cấp Seed Pipeline (`backend/app/practice/seed.py`):**
-   - Trước State 8.3, `seed.py` chỉ hỗ trợ `create` và `skip`. Đã bổ sung nhánh `upgrade` trong [`backend/app/practice/seed.py`](../../../backend/app/practice/seed.py) khi `seed.public.version > active_version.version`: chèn `ProblemVersion` mới, gắn topic/language/testcase mới và cập nhật `problem.published_version_id` nguyên tử trong cùng transaction. Giữ nguyên tuyệt đối `Problem.id`, `Problem.slug`, bản ghi `v1` cũ và lịch sử `submissions`; vẫn báo `conflict` nếu sửa nội dung mà không tăng `version`.
-3. **Phát hiện thực tế từ Judge0 Sandbox (`max_file_size = 64 KiB`):**
-   - Trong lần chạy live Judge0 đầu tiên, `move-zeroes` gặp `runtime_error` (`SIGXFSZ`) ở hidden testcase lớn nhất vì [`backend/app/practice/judge0.py`](../../../backend/app/practice/judge0.py) áp giới hạn bảo mật `max_file_size = 64` KiB (`OUTPUT_LIMIT = 65,536` bytes), trong khi 5 testcase lớn ban đầu có `expected_stdout` từ `98 KiB` đến `519 KiB`.
-   - Đã giữ nguyên giới hạn bảo mật `64 KiB` của Judge0 và tinh chỉnh kích thước 5 testcase lớn (`move-zeroes`, `reverse-linked-list`, `implement-queue-using-stacks`, `merge-sort`, `shortest-path-dijkstra`) xuống dưới `40 KiB` stdout (vẫn đủ phân biệt `O(n^2)` và `19/19` lời giải sai), sau đó nâng cấp sạch lên `v2` qua `seed --apply` mà không reset PostgreSQL.
+1. **Ngân hàng ban đầu (8 bài, 11 chủ đề) & Chuẩn hóa (`v1 -> v2`):**
+   - Toàn bộ 8 bài cũ trong [`backend/app/practice/seed_data/golden.json`](../../../backend/app/practice/seed_data/golden.json) đã được chuẩn hóa lại đề bài tiếng Việt trực tiếp, rõ ràng (bỏ câu chuyện giả lập gượng ép), giữ nguyên 100% slug, `Problem.id`, input/output contract, checker `tokens`, starter codes và 88 testcases gốc (gồm cả hidden testcase `588 KiB` của `binary-tree-inorder-traversal`).
+   - Bổ sung nhánh `upgrade` trong [`backend/app/practice/seed.py`](../../../backend/app/practice/seed.py) khi `seed.public.version > active_version.version` để phát hành phiên bản mới nguyên tử trong transaction mà không reset PostgreSQL hay làm mất lịch sử `submissions`.
+2. **Audit & Đồng bộ Giới hạn Output (Không thu nhỏ testcase, giữ nguyên bảo mật):**
+   - Trước tối ưu, `judge0.py` đặt `max_file_size = 64` KiB, `OUTPUT_LIMIT = 64 KiB` và `RESPONSE_LIMIT = 128 KiB`, trong khi `qualification.compose.yaml` đặt `MAX_MAX_FILE_SIZE = 1024` KiB. Mức 64 KiB quá nhỏ đối với các testcase kiểm tra độ phức tạp `O(n)` / `O(n log n)` (`binary-tree-inorder-traversal` 588 KiB, `reverse-linked-list` 519 KiB, `move-zeroes` 333 KiB, `merge-sort` 311 KiB, `shortest-path-dijkstra` 117 KiB, `implement-queue-using-stacks` 98 KiB).
+   - **Kiến trúc giới hạn đồng bộ mới (tách bạch chấm bài nội bộ vs. hiển thị người dùng):**
+     - **Judge0 VM (`scripts/state65/guest/qualification.compose.yaml` & `/etc/dsa-judge0-local/qualification.compose.yaml`):** nâng `MAX_MAX_FILE_SIZE` từ `"1024"` lên **`"2048"`** (2 MiB). Giữ nguyên tuyệt đối `MAX_CPU_TIME_LIMIT="5"`, `MAX_WALL_TIME_LIMIT="15"`, `MAX_MEMORY_LIMIT="262144"`, `MAX_MAX_PROCESSES_AND_OR_THREADS="60"`, `ALLOW_ENABLE_NETWORK="false"`, `ENABLE_NETWORK="false"`.
+     - **Backend Judge0 Adapter ([`backend/app/practice/judge0.py`](../../../backend/app/practice/judge0.py)):** nâng `MAX_FILE_SIZE_KIB = 2048`, `OUTPUT_LIMIT = 2 * 1024 * 1024` (2 MiB decoded stdout cho chấm bài nội bộ) và `RESPONSE_LIMIT = 3 * 1024 * 1024` (3 MiB để chứa đủ base64 của 2 MiB `~2.67 MiB` + JSON metadata mà không bị cắt trước khi chấm).
+     - **Public Display Cap ([`backend/app/practice/judging.py`](../../../backend/app/practice/judging.py)):** tách riêng `PUBLIC_OUTPUT_DISPLAY_LIMIT = 64 * 1024` (64 KiB, khớp `CHECK (octet_length(output_summary) <= 65536)` trong PostgreSQL) cho `public_output()`. Output lớn của public testcase bị cắt an toàn ở 64 KiB trước khi lưu DB/trả Frontend; hidden testcase **không bao giờ** đi qua `public_output()` hay trả về Frontend.
+   - **Khôi phục đầy đủ 5 hidden testcases quy mô lớn (`v3`):** Khôi phục nguyên vẹn 5 hidden testcases quy mô lớn ban đầu (`move-zeroes` `n=50 000`, `reverse-linked-list` `n=50 000`, `implement-queue-using-stacks` `37 501` ops, `merge-sort` `n=30 000`, `shortest-path-dijkstra` `n=15 000, m=45 000`) và giữ nguyên `binary-tree-inorder-traversal` `588 KiB`.
+   - **Audit toàn bộ 218 testcases:** `TOTAL_CASES = 218`, `GLOBAL_MAX_OUT_BYTES = 588,890 B` (`<< 2,097,152 B` giới hạn 2 MiB), toàn bộ 54 public examples có `max_out <= 16 B << 64 KiB`.
 
 ---
 
-## 2. Danh sách 18 Bài Tập Sau Cải Tiến
+## 2. Danh sách 18 Bài Tập & Live Judge0 Acceptance Matrix (`36 / 36` Accepted)
 
-| # | Slug | Ver | Title | Difficulty | Topics | CPU / Mem | Public | Hidden | Max Hidden Out (B) |
-|---:|---|---:|---|---|---|---|---:|---:|---:|
-| 1 | `two-sum` | `v2` | Two Sum | Easy | Array, Hash Table | 2s / 256 MiB | 3 | 8 | 12 |
-| 2 | `binary-search` | `v2` | Binary Search | Easy | Searching, Array | 2s / 256 MiB | 3 | 8 | 6 |
-| 3 | `valid-parentheses` | `v2` | Valid Parentheses | Easy | Stack, String | 2s / 256 MiB | 3 | 8 | 4 |
-| 4 | `maximum-subarray` | `v2` | Maximum Subarray | Medium | Array, Dynamic Programming | 2s / 256 MiB | 3 | 8 | 16 |
-| 5 | `binary-tree-inorder-traversal` | `v2` | Binary Tree Inorder Traversal | Easy | Tree, DFS | 2s / 256 MiB | 3 | 8 | *(legacy)* |
-| 6 | `number-of-islands` | `v2` | Number of Islands | Medium | Graph, BFS, DFS | 3s / 256 MiB | 3 | 8 | 7 |
-| 7 | `coin-change` | `v2` | Coin Change | Medium | Dynamic Programming | 2s / 256 MiB | 3 | 8 | 4 |
-| 8 | `merge-intervals` | `v2` | Merge Intervals | Medium | Sorting, Array | 2s / 256 MiB | 3 | 8 | 48 |
-| 9 | `move-zeroes` | `v2` | Move Zeroes | Easy | Array, Two Pointers | 2s / 256 MiB | 3 | 10 | 22,195 |
-| 10 | `reverse-linked-list` | `v2` | Reverse Linked List | Easy | Linked List | 2s / 256 MiB | 3 | 10 | 31,881 |
-| 11 | `remove-duplicates-from-sorted-array` | `v2` | Remove Duplicates from Sorted Array | Easy | Array, Two Pointers | 2s / 256 MiB | 3 | 10 | 52,391 |
-| 12 | `implement-queue-using-stacks` | `v2` | Implement Queue Using Stacks | Easy | Stack, Queue | 2s / 256 MiB | 3 | 10 | 35,004 |
-| 13 | `merge-sort` | `v2` | Merge Sort | Medium | Sorting, Divide and Conquer | 3s / 256 MiB | 3 | 10 | 38,274 |
-| 14 | `kth-largest-element` | `v2` | Kth Largest Element | Medium | Heap, Array | 2s / 256 MiB | 3 | 10 | 12 |
-| 15 | `longest-substring-without-repeating-characters` | `v2` | Longest Substring Without Repeating Characters | Medium | Sliding Window, String, Hash Table | 2s / 256 MiB | 3 | 10 | 4 |
-| 16 | `lowest-common-ancestor` | `v2` | Lowest Common Ancestor | Medium | Tree, DFS | 2s / 256 MiB | 3 | 10 | 7 |
-| 17 | `shortest-path-dijkstra` | `v2` | Shortest Path — Dijkstra | Medium | Graph, Heap | 3s / 256 MiB | 3 | 10 | 29,936 |
-| 18 | `course-schedule` | `v2` | Course Schedule | Medium | Graph, Topological Sort, BFS | 2s / 256 MiB | 3 | 10 | 5 |
+Toàn bộ `36 / 36` lượt chấm dưới đây chạy trực tiếp qua `POST /api/practice/submit` trên `http://127.0.0.1:8000` → Execution Worker → SSH Tunnel (`127.0.0.1:12358`) → Judge0 trên Ubuntu 22.04 VM (`MAX_MAX_FILE_SIZE=2048`), chấm đầy đủ tất cả public + hidden testcases (`436` lượt thực thi sandbox):
 
-- **Tổng cộng:** `18` bài (`36` starter/reference profiles Python 3 + C++17), **`54` public examples + `164` hidden testcases = `218` testcases**.
+| # | Slug | Ver | Difficulty | Topics | Pub / Hid | Max Hid Out (B) | Python 3 (Judge0) | C++17 (Judge0) |
+|---:|---|---:|---|---|---:|---:|---|---|
+| 1 | `two-sum` | `v2` | Easy | Array, Hash Table | 3 / 8 | 12 | **`accepted`** (`125 ms`, `8,200 KiB`) | **`accepted`** (`7 ms`, `34,396 KiB`) |
+| 2 | `binary-search` | `v2` | Easy | Searching, Array | 3 / 8 | 6 | **`accepted`** (`16 ms`, `3,268 KiB`) | **`accepted`** (`5 ms`, `1,224 KiB`) |
+| 3 | `valid-parentheses` | `v2` | Easy | Stack, String | 3 / 8 | 4 | **`accepted`** (`13 ms`, `3,208 KiB`) | **`accepted`** (`5 ms`, `792 KiB`) |
+| 4 | `maximum-subarray` | `v2` | Medium | Array, Dynamic Programming | 3 / 8 | 16 | **`accepted`** (`12 ms`, `3,188 KiB`) | **`accepted`** (`4 ms`, `804 KiB`) |
+| 5 | `binary-tree-inorder-traversal` | `v2` | Easy | Tree, DFS | 3 / 8 | **588,890** | **`accepted`** (`15 ms`, `3,260 KiB`) | **`accepted`** (`5 ms`, `840 KiB`) |
+| 6 | `number-of-islands` | `v2` | Medium | Graph, BFS, DFS | 3 / 8 | 7 | **`accepted`** (`14 ms`, `3,300 KiB`) | **`accepted`** (`4 ms`, `980 KiB`) |
+| 7 | `coin-change` | `v2` | Medium | Dynamic Programming | 3 / 8 | 4 | **`accepted`** (`30 ms`, `3,184 KiB`) | **`accepted`** (`4 ms`, `804 KiB`) |
+| 8 | `merge-intervals` | `v2` | Medium | Sorting, Array | 3 / 8 | 48 | **`accepted`** (`17 ms`, `3,168 KiB`) | **`accepted`** (`5 ms`, `876 KiB`) |
+| 9 | `move-zeroes` | `v3` | Easy | Array, Two Pointers | 3 / 10 | **333,346** | **`accepted`** (`15 ms`, `3,248 KiB`) | **`accepted`** (`4 ms`, `808 KiB`) |
+| 10 | `reverse-linked-list` | `v3` | Easy | Linked List | 3 / 10 | **519,495** | **`accepted`** (`15 ms`, `3,300 KiB`) | **`accepted`** (`5 ms`, `800 KiB`) |
+| 11 | `remove-duplicates-from-sorted-array` | `v3` | Easy | Array, Two Pointers | 3 / 10 | 52,402 | **`accepted`** (`19 ms`, `3,216 KiB`) | **`accepted`** (`4 ms`, `792 KiB`) |
+| 12 | `implement-queue-using-stacks` | `v3` | Easy | Stack, Queue | 3 / 10 | **97,930** | **`accepted`** (`14 ms`, `3,316 KiB`) | **`accepted`** (`4 ms`, `828 KiB`) |
+| 13 | `merge-sort` | `v3` | Medium | Sorting, Divide and Conquer | 3 / 10 | **311,681** | **`accepted`** (`17 ms`, `3,300 KiB`) | **`accepted`** (`4 ms`, `800 KiB`) |
+| 14 | `kth-largest-element` | `v3` | Medium | Heap, Array | 3 / 10 | 12 | **`accepted`** (`22 ms`, `3,292 KiB`) | **`accepted`** (`5 ms`, `820 KiB`) |
+| 15 | `longest-substring-without-repeating-characters` | `v3` | Medium | Sliding Window, String, Hash Table | 3 / 10 | 4 | **`accepted`** (`20 ms`, `3,188 KiB`) | **`accepted`** (`5 ms`, `784 KiB`) |
+| 16 | `lowest-common-ancestor` | `v3` | Medium | Tree, DFS | 3 / 10 | 7 | **`accepted`** (`15 ms`, `3,304 KiB`) | **`accepted`** (`5 ms`, `868 KiB`) |
+| 17 | `shortest-path-dijkstra` | `v3` | Medium | Graph, Heap | 3 / 10 | **117,377** | **`accepted`** (`18 ms`, `3,324 KiB`) | **`accepted`** (`4 ms`, `848 KiB`) |
+| 18 | `course-schedule` | `v3` | Medium | Graph, Topological Sort, BFS | 3 / 10 | 5 | **`accepted`** (`20 ms`, `3,556 KiB`) | **`accepted`** (`5 ms`, `824 KiB`) |
+
 - **Difficulty Distribution:** `Easy`: **8** (`44.4%`), `Medium`: **10** (`55.6%`), `Hard`: **0** (`0.0%`).
 - **Topic Coverage (18 topics):** `Array (7)`, `Graph (3)`, `DFS (3)`, `BFS (2)`, `Dynamic Programming (2)`, `Hash Table (2)`, `Heap (2)`, `Sorting (2)`, `Stack (2)`, `String (2)`, `Tree (2)`, `Two Pointers (2)`, `Divide and Conquer (1)`, `Linked List (1)`, `Queue (1)`, `Searching (1)`, `Sliding Window (1)`, `Topological Sort (1)`.
 
 ---
 
-## 3. Ví dụ Đề Bài Trước và Sau Khi Rewrite
+## 3. Kiểm thử Giới hạn Output, 5 Verdicts, Isolation & Live Browser E2E
 
-- **`two-sum` (`v1 -> v2`):**
-  - *Trước:* *"Một thiết bị ghi lại các mức thay đổi năng lượng theo thứ tự thời gian. Hãy tìm hai lần ghi khác nhau sao cho tổng của chúng đúng bằng mức cần đối soát."*
-  - *Sau:* *"Cho mảng số nguyên `a` gồm `n` phần tử và một số nguyên `target`. Hãy tìm hai chỉ số phân biệt `i` và `j` (`i < j`) sao cho tổng hai phần tử tại đó đúng bằng `target`: `a[i] + a[j] = target`. Dữ liệu bảo đảm luôn tồn tại **duy nhất** một cặp chỉ số thỏa mãn điều kiện."*
-- **`coin-change` (`v1 -> v2`):**
-  - *Trước:* *"Một máy thanh toán có các mệnh giá cố định. Hãy tạo đúng số tiền cần trả bằng ít đồng xu nhất. Mỗi mệnh giá có thể được dùng nhiều lần."*
-  - *Sau:* *"Cho mảng `coins` gồm `n` mệnh giá tiền xu nguyên dương và một số tiền mục tiêu `amount`. Hãy tìm **số lượng đồng xu ít nhất** cần dùng để có tổng đúng bằng `amount`, biết rằng mỗi mệnh giá có thể được sử dụng **không giới hạn số lần** (Unbounded Knapsack / Coin Change). Nếu không tồn tại cách chọn nào, trả về `-1`."*
-
----
-
-## 4. Khắc phục Judge0 Runtime & Kết quả Live Judge0 Acceptance Matrix
-
-### 4.1. Khắc phục `dsa-judge0-local.service` trên VM `dsa-judge0-ubuntu22`
-- **Nguyên nhân xác minh trực tiếp:** `sudo docker ps -a` cho thấy 4 container cũ thuộc đúng project `dsa-judge0-qualification` (`workers-1`, `db-1`, `server-1`, `redis-1`) ở trạng thái `Exited (255)` do lần tắt máy trước đó, làm lệnh kiểm tra `test -z "$(docker ps -aq)"` trong `/etc/dsa-judge0-local/run-judge0.sh` trả về mã lỗi `1`.
-- **Xử lý an toàn:** Chỉ gỡ đúng 4 container `dsa-judge0-qualification-*` (không xóa volume, không xóa container ngoài, không thay đổi `sudoers`/SSH), khởi động lại `dsa-judge0-local.service` (`active`, tạo `/run/dsa-judge0-local.ready`), sau đó chạy `.\start-local.ps1` → `Workspace ready at http://127.0.0.1:5173.`.
-
-### 4.2. Live Judge0 Acceptance Matrix (Real Judge0 VM — `22 / 22` Submit `accepted`)
-
-Toàn bộ lượt chấm dưới đây chạy trực tiếp qua `POST /api/practice/submit` trên `http://127.0.0.1:8000` → Execution Worker → SSH Tunnel (`127.0.0.1:12358`) → Judge0 trên Ubuntu 22.04 VM (chấm toàn bộ public + hidden testcases):
-
-| # | Slug | Version | Python 3 Verdict (Runtime / Mem) | C++17 Verdict (Runtime / Mem) | Public Cases Returned |
-|---:|---|---:|---|---|---:|
-| 1 | `two-sum` *(rewritten)* | `v2` | **`accepted`** (`16 ms`, `3,232 KiB`) | **`accepted`** (`6 ms`, `824 KiB`) | `3` (no hidden) |
-| 2 | `move-zeroes` | `v2` | **`accepted`** (`12 ms`, `3,228 KiB`) | **`accepted`** (`5 ms`, `788 KiB`) | `3` (no hidden) |
-| 3 | `reverse-linked-list` | `v2` | **`accepted`** (`14 ms`, `3,280 KiB`) | **`accepted`** (`4 ms`, `848 KiB`) | `3` (no hidden) |
-| 4 | `remove-duplicates-from-sorted-array` | `v2` | **`accepted`** (`13 ms`, `3,200 KiB`) | **`accepted`** (`7 ms`, `740 KiB`) | `3` (no hidden) |
-| 5 | `implement-queue-using-stacks` | `v2` | **`accepted`** (`17 ms`, `3,308 KiB`) | **`accepted`** (`6 ms`, `940 KiB`) | `3` (no hidden) |
-| 6 | `merge-sort` | `v2` | **`accepted`** (`18 ms`, `3,292 KiB`) | **`accepted`** (`5 ms`, `1,232 KiB`) | `3` (no hidden) |
-| 7 | `kth-largest-element` | `v2` | **`accepted`** (`19 ms`, `3,256 KiB`) | **`accepted`** (`5 ms`, `908 KiB`) | `3` (no hidden) |
-| 8 | `longest-substring-without-repeating-characters` | `v2` | **`accepted`** (`18 ms`, `3,204 KiB`) | **`accepted`** (`4 ms`, `788 KiB`) | `3` (no hidden) |
-| 9 | `lowest-common-ancestor` | `v2` | **`accepted`** (`19 ms`, `3,292 KiB`) | **`accepted`** (`4 ms`, `816 KiB`) | `3` (no hidden) |
-| 10 | `shortest-path-dijkstra` | `v2` | **`accepted`** (`13 ms`, `3,332 KiB`) | **`accepted`** (`5 ms`, `864 KiB`) | `3` (no hidden) |
-| 11 | `course-schedule` | `v2` | **`accepted`** (`17 ms`, `3,568 KiB`) | **`accepted`** (`4 ms`, `828 KiB`) | `3` (no hidden) |
-
-### 4.3. Live Run, 5 Verdicts, Hidden Isolation, Cross-Account & Learning Progress
-
-| Kiểm thử Live Judge0 | Kết quả thực đo | Trạng thái |
+| Hạng mục Kiểm thử | Kết quả thực đo | Trạng thái |
 |---|---|---|
-| `GET /api/practice/execution-capabilities` | `ready: true`, `languages: ['python3', 'cpp17']` | **PASS** |
-| `POST /api/practice/run` (`move-zeroes`, Python 3) | `kind=run`, `verdict=accepted`, `publicTestcases=3` (`19 ms`, `3,268 KiB`) | **PASS** |
-| Verdict `wrong_answer` + Hidden Isolation (`move-zeroes` sorting bug) | `verdict=wrong_answer`, `publicTestcases=3`, `hidden_leaked=False` | **PASS** |
-| Verdict `compilation_error` (C++17 syntax error) | `verdict=compilation_error` | **PASS** |
-| Verdict `runtime_error` (Python 3 `1 // 0`) | `verdict=runtime_error` | **PASS** |
-| Verdict `time_limit_exceeded` (Python 3 `while True: pass`) | `verdict=time_limit_exceeded` | **PASS** |
-| Cross-Account Isolation (User B đọc execution/history của User A) | `GET /executions/{id}` trả `HTTP 404`; User A `7` submissions vs User B `0` submissions | **PASS** |
-| Learning Progress Integration (`GET /api/learning/dashboard`) | `HTTP 200` sau các lượt `accepted` trên bài mới | **PASS** |
-| Live Browser Run & Submit E2E (Playwright Chrome trên `http://127.0.0.1:5173`) | Mở `/practice/move-zeroes`, dán lời giải C++17 vào Monaco Editor, bấm **Run** (`completed / accepted`) và bấm **Submit** (`completed / accepted`), `0` page errors | **PASS** |
+| **Output hợp lệ > 64 KiB (< 2 MiB)** | 6 bài (`588 KiB`, `519 KiB`, `333 KiB`, `311 KiB`, `117 KiB`, `98 KiB`) đều **`accepted`** trên cả Python 3 & C++17 | **PASS** |
+| **Public Display Cap (`200 KiB` stdout trên Run)** | `verdict=wrong_answer`, `publicTestcases[0].stdout` cắt chính xác ở **`65,536 bytes` (`<= 64 KiB`)**, không trả 200 KiB về Frontend | **PASS** |
+| **Chương trình in output vô hạn (`while True: print("A"*10000)`)** | Judge0 `max_file_size=2048` KiB ngắt tức thì trong **`16 ms`** (`verdict=runtime_error`), không treo worker/VM | **PASS** |
+| **Đủ 5 Judge0 Verdicts** | `accepted`, `wrong_answer` (`hidden_leaked=False`), `compilation_error`, `runtime_error`, `time_limit_exceeded` | **PASS** |
+| **Cross-Account Isolation & Learning Progress** | User B đọc execution của User A trả `HTTP 404` & `0` submissions; `GET /api/learning/dashboard` `HTTP 200` | **PASS** |
+| **Live Browser Run & Submit E2E** (Playwright Chrome trên `http://127.0.0.1:5173`) | Mở `/practice/move-zeroes`, dán C++17 vào Monaco Editor → **Run** (`completed / accepted`) → **Submit** (`completed / accepted`), `0` page errors | **PASS** |
+| **Wrong-Solution & Output-Limit Unit Tests** ([`test_state83_practice_expansion.py`](../../../tests/practice/test_state83_practice_expansion.py)) | `18` bài + **`19/19`** lời giải sai bị từ chối + đồng bộ `2 MiB / 3 MiB / 64 KiB` | **PASS** |
+| **DB-backed Practice Suite & Full Offline Backend Regression** | DB-backed **`13/13` PASS** (`137.19s`); Offline Regression **`921 passed, 92 skipped`** (`0` failures) | **PASS** |
+| **Frontend `tsc` + Vitest + Vite Build** | `tsc` exit `0`, Vitest **`12 files / 83 passed`**, `vite build` exit `0` (`9.68s`) | **PASS** |
+
+> **Lưu ý Black-Box Judge0:** Judge0 kiểm tra hành vi vào/ra, CPU và bộ nhớ. Các yêu cầu sư phạm như cài 2 Stack, con trỏ `ListNode`, Merge Sort hay Two Pointers được giữ trong mô tả đề bài và hỗ trợ bởi Socratic `TutorPanel`; hidden testcases quy mô lớn (`n = 30 000..50 000`) giúp loại lời giải `O(n^2)` kém hiệu quả.
 
 ---
 
-## 5. Kiểm chứng Reference Solutions, Lời giải Sai & Regression
-
-| Bộ kiểm thử | Môi trường | Kết quả thực tế | Trạng thái |
-|---|---|---|---|
-| Golden CLI `--validate` (18 bài × 2 ngôn ngữ) | Conda `dsa-rag` + MSYS2 `g++` (C++17) | **`Validated 436 reference testcase runs.`** (`24s`), 100% differential Python 3 == C++17, `36/36` starters PASS | **PASS** |
-| Wrong-Solution Discrimination (`test_state83_practice_expansion.py`) | Conda `dsa-rag` | **`2 passed in 2.59s`** — **`19/19`** lời giải sai đặc thù trên cả 10 bài mới bị từ chối 100% (xác nhận lại sau khi chỉnh 5 hidden cases `< 40 KiB`) | **PASS** |
-| DB-backed Practice Suite (`test_practice_seed.py`, `test_practice_api.py`) | PostgreSQL cô lập (`127.0.0.1:55432`) | **`13 passed in 137.19s`** (gồm v1→v2 upgrade bảo toàn `Problem.id`, role `42501`, không rò rỉ hidden/ref) | **PASS** |
-| Full Offline Backend Regression (`tests/`, cô lập `.env`) | Conda `dsa-rag` | **`920 passed, 92 skipped`** (`153.21s`, `0` failures) | **PASS** |
-| Frontend `tsc` + Vitest + Vite Production Build | Node `v26.15.0` (`frontend/web`) | `tsc` exit `0`, Vitest **`12 files / 83 passed`**, `vite build` exit `0` (`9.68s`) | **PASS** |
-| Live Browser Practice Bank E2E (`http://127.0.0.1:5173`) | Playwright Chrome | `9/9` PASS (`18` bài, Easy=`8`, Graph=`3`, search `Dijkstra`, `two-sum v2`, `dijkstra`, `reverse-linked-list`, `0` page errors) | **PASS** |
-
-> **Lưu ý về Black-Box Judge0 vs. Yêu cầu Sư phạm:** Judge0 chấm điểm black-box theo `stdout`, thời gian và bộ nhớ — hệ thống **không** tuyên bố Judge0 xác minh người dùng thực sự dùng 2 Stack, con trỏ `ListNode` hay Merge Sort nội bộ; các yêu cầu này là định hướng sư phạm trong đề bài và được hỗ trợ thêm bởi Socratic `TutorPanel`.
-
----
-
-## 6. Hướng dẫn Đồng bộ Private Bundle & Seed 18 Bài Cho Thành Viên
+## 4. Hướng dẫn Đồng bộ Private Bundle & Seed 18 Bài Cho Thành Viên
 
 - **File private bundle hiện hành (KHÔNG commit lên Git):** `.venv/state633-golden-private/golden-private.json`
 - **SHA-256 ghim trong `backend/app/practice/seed_data/golden.json`:**
-  `1b63d511f3c3e20f0c618e6b1766cb3dcc8fb8b72d58a19a963bb0ae4d0a1629`
-- **Bản sao lưu an toàn ngoài `.venv` trên máy vận hành:**
+  `ec526b4302b5f218df34978d9bad7ffb8a9a35a2081e1810140eaccd168491d7`
+- **Bản sao lưu an toàn ngoài `.venv`:**
   `%LOCALAPPDATA%\DSA\golden-private-backups\golden-private-state83-18problems.json`
 - **Quy trình đồng bộ trên máy thành viên (KHÔNG reset PostgreSQL, KHÔNG xóa submissions cũ):**
-  1. Nhận file `golden-private.json` qua kênh nội bộ (không upload lên GitHub/PR/log) và đặt tại `.venv/state633-golden-private/golden-private.json`.
-  2. Kiểm tra SHA-256 khớp tuyệt đối với `golden.json`:
+  1. Đặt file `golden-private.json` nhận qua kênh nội bộ tại `.venv/state633-golden-private/golden-private.json`.
+  2. Xác minh SHA-256:
      ```powershell
      (Get-FileHash .venv/state633-golden-private/golden-private.json -Algorithm SHA256).Hash.ToLower()
-     # Kỳ vọng: 1b63d511f3c3e20f0c618e6b1766cb3dcc8fb8b72d58a19a963bb0ae4d0a1629
+     # Kỳ vọng: ec526b4302b5f218df34978d9bad7ffb8a9a35a2081e1810140eaccd168491d7
      ```
-  3. Kiểm tra kế hoạch nâng cấp (dry-run — sẽ thấy `upgrade` cho 8 bài cũ và `create` cho 10 bài mới, `0 conflict`):
+  3. Chạy `--dry-run` rồi `--apply` với `AUTH_MIGRATION_DATABASE_URL` của role sở hữu schema `practice`:
      ```powershell
      $env:PYTHONPATH = "$PWD\backend"
      python -m app.practice.seed --dry-run --private-bundle .venv/state633-golden-private/golden-private.json --cxx "C:/msys64/ucrt64/bin/g++.exe"
-     ```
-  4. Áp dụng an toàn (`--apply`) với biến môi trường `AUTH_MIGRATION_DATABASE_URL` trỏ tới role sở hữu schema `practice`:
-     ```powershell
      python -m app.practice.seed --apply --private-bundle .venv/state633-golden-private/golden-private.json --cxx "C:/msys64/ucrt64/bin/g++.exe"
      ```
-  5. Chạy lại `--dry-run` để xác nhận `18 skip, 0 conflict` (idempotent hoàn toàn).
-
----
-
-## 7. Hạn chế Còn Tồn Tại
-
-1. **Nhóm bài `Hard`:** Đợt State 8.3 hoàn thiện `8` Easy và `10` Medium theo đúng danh sách phê duyệt; nhóm bài `Hard` dành cho giai đoạn mở rộng sau.
-2. **Legacy `binary-tree-inorder-traversal` hidden testcase:** Bài cũ này có 1 hidden testcase lớn (`588 KiB` stdout) từ State 6.3.3 — được giữ nguyên không đụng chạm theo quy tắc bảo toàn contract & testcase của 8 bài cũ; cả 10 bài mới đều đã đảm bảo `max_out <= 52 KiB < 64 KiB` tương thích tuyệt đối với Judge0 sandbox.
+  4. Chạy lại `--dry-run` để xác nhận `18 skip, 0 conflict`.
+  5. Cập nhật `MAX_MAX_FILE_SIZE: "2048"` trong `/etc/dsa-judge0-local/qualification.compose.yaml` trên VM Judge0 (khớp [`scripts/state65/guest/qualification.compose.yaml`](../../../scripts/state65/guest/qualification.compose.yaml)) và khởi động lại `dsa-judge0-local.service`.

@@ -219,3 +219,16 @@ def test_wrong_solutions_are_rejected_for_all_10_new_problems(tmp_path):
                     rejected = True
                     break
             assert rejected, f"Buggy solution '{bug_name}' unexpectedly passed ALL cases of {slug}!"
+
+
+def test_sandbox_output_limits_separate_internal_grading_from_public_display():
+    from app.practice import judge0, judging
+
+    assert judge0.OUTPUT_LIMIT == 2 * 1024 * 1024
+    assert judge0.MAX_FILE_SIZE_KIB == 2048
+    # Base64-encoded 2 MiB stdout (~2.67 MiB) + JSON envelope must fit inside RESPONSE_LIMIT
+    assert judge0.RESPONSE_LIMIT >= (judge0.OUTPUT_LIMIT * 4) // 3 + 4096
+    assert judging.PUBLIC_OUTPUT_DISPLAY_LIMIT == 64 * 1024
+
+    capped = judging.public_output(b"A" * 200_000)
+    assert len(capped.encode("utf-8")) == 64 * 1024

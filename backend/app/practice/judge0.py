@@ -25,8 +25,11 @@ async def _quiet_httpx_trace(*_):
 
 
 RUNTIMES = {SupportedLanguage.PYTHON3: 71, SupportedLanguage.CPP17: 54}
-RESPONSE_LIMIT = 128 * 1024
-OUTPUT_LIMIT = 64 * 1024
+# Internal grading output limit (2 MiB decoded stdout). Base64 expansion is ~4/3x (~2.67 MiB),
+# so RESPONSE_LIMIT is set to 3 MiB to hold a full valid stdout plus JSON metadata without truncation.
+OUTPUT_LIMIT = 2 * 1024 * 1024
+MAX_FILE_SIZE_KIB = 2048
+RESPONSE_LIMIT = 3 * 1024 * 1024
 
 
 class JudgeError(Exception):
@@ -138,7 +141,7 @@ class Judge0(_Transport):
             "cpu_time_limit": cpu_ms / 1000,
             "wall_time_limit": min(15, 2 * cpu_ms / 1000 + 2),
             "memory_limit": memory_kib,
-            "max_file_size": 64,
+            "max_file_size": MAX_FILE_SIZE_KIB,
             "number_of_runs": 1,
             "enable_network": False,
         }
