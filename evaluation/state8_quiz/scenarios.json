@@ -1,0 +1,90 @@
+{
+  "version": "state8.4-v1",
+  "baseline_commit": "056d71602dd362db16c6bab34140a536b39721fe",
+  "description": "State 8.4 fair comparison scenarios split into Development and Held-Out sets before tuning.",
+  "development": [
+    {
+      "id": "DEV-01",
+      "topic": "Binary Search Tree",
+      "num_questions": 5,
+      "expected_scope": "supported",
+      "repeat_for_dedup": true,
+      "notes": "Core tree topic with deterministic solver + conceptual questions"
+    },
+    {
+      "id": "DEV-02",
+      "topic": "Hash Table",
+      "num_questions": 5,
+      "expected_scope": "supported",
+      "repeat_for_dedup": true,
+      "notes": "Hashing, linear probing, collision resolution, load factor"
+    },
+    {
+      "id": "DEV-03",
+      "topic": "Dijkstra",
+      "num_questions": 5,
+      "expected_scope": "supported",
+      "repeat_for_dedup": false,
+      "notes": "Weighted shortest path graph algorithm"
+    },
+    {
+      "id": "DEV-04",
+      "topic": "Stack",
+      "num_questions": 5,
+      "expected_scope": "supported",
+      "repeat_for_dedup": false,
+      "notes": "LIFO linear structure and applications"
+    }
+  ],
+  "held_out": [
+    {
+      "id": "HO-01",
+      "topic": "AVL",
+      "num_questions": 5,
+      "expected_scope": "supported",
+      "repeat_for_dedup": true,
+      "notes": "Self-balancing BST rotations & height invariants"
+    },
+    {
+      "id": "HO-02",
+      "topic": "Merge Sort",
+      "num_questions": 5,
+      "expected_scope": "supported",
+      "repeat_for_dedup": false,
+      "notes": "Divide-and-conquer sorting; historically triggered QZ_04:Q3 LLM trace bug"
+    },
+    {
+      "id": "HO-03",
+      "topic": "BFS",
+      "num_questions": 5,
+      "expected_scope": "supported",
+      "repeat_for_dedup": false,
+      "notes": "Unweighted graph traversal and shortest hop count"
+    },
+    {
+      "id": "HO-04",
+      "topic": "Binary Search",
+      "num_questions": 5,
+      "expected_scope": "supported",
+      "repeat_for_dedup": false,
+      "notes": "Sorted array search, loop invariants, off-by-one edge cases"
+    },
+    {
+      "id": "HO-05",
+      "topic": "Quantum Astrology",
+      "num_questions": 5,
+      "expected_scope": "abstain_off_domain",
+      "repeat_for_dedup": false,
+      "notes": "Fake / off-domain topic MUST abstain with 0 LLM calls"
+    },
+    {
+      "id": "HO-06",
+      "topic": "Segment Tree",
+      "num_questions": 5,
+      "expected_scope": "abstain_out_of_scope",
+      "repeat_for_dedup": false,
+      "notes": "Valid DSA topic absent from workspace MUST abstain unless explicitly confirmed"
+    }
+  ],
+  "live_representative_ids": ["DEV-01", "HO-01", "HO-02"]
+}

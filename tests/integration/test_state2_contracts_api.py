@@ -100,7 +100,10 @@ def test_quiz_raw_group_reaches_retrieval_but_mixed_group_does_not(monkeypatch):
     retrieve = Mock(return_value=[])
     monkeypatch.setattr(app.state, "retrieval_engine", SimpleNamespace(retrieve=retrieve), raising=False)
     client = TestClient(app)
-    accepted = client.post("/api/quiz", json={"topic": "Tree, BST & AVL", "workspace_id": "alice"})
+    accepted = client.post(
+        "/api/quiz",
+        json={"topic": "Tree, BST & AVL", "workspace_id": "alice", "quiz_generation_mode": "document_grounded"},
+    )
     assert accepted.status_code == 200 and accepted.json()["generation_mode"] == "abstained"
     assert retrieve.call_count == 2  # Input valid, but this mock has no evidence.
     retrieve.reset_mock()

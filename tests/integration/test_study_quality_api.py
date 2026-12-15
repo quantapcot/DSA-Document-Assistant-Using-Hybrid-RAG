@@ -104,7 +104,10 @@ def test_state2_eight_valid_quiz_groups_complete_all_verified_slots(study_client
             "correct_index": 0, "explanation": "Đáp án dựa trên nguyên lý trong nguồn đã trích.", "sources": [1]}
             for index, stem in enumerate(stems, 1)]})
     monkeypatch.setattr(rag_engine, "generate_answer", mock)
-    response = study_client.post("/api/quiz", json={"topic": topic, "num_questions": 5, "workspace_id": "alice"})
+    response = study_client.post(
+        "/api/quiz",
+        json={"topic": topic, "num_questions": 5, "workspace_id": "alice", "quiz_generation_mode": "document_grounded"},
+    )
     assert response.status_code == 200
     result = response.json()
     assert result["generated_count"] == len(result["questions"]) == result["requested_count"] == 5
@@ -203,6 +206,7 @@ def test_upload_retrieve_quiz_and_answer_key(study_client, monkeypatch):
     monkeypatch.setattr(quiz_generator, "MAX_PASSES", 2)
     response = study_client.post("/api/quiz", json={
         "query": "BFS graph traversal", "workspace_id": "alice", "num_questions": 5, "difficulty": "Easy",
+        "quiz_generation_mode": "document_grounded",
     })
     assert response.status_code == 200, response.text
     quiz = response.json()
@@ -215,7 +219,10 @@ def test_upload_retrieve_quiz_and_answer_key(study_client, monkeypatch):
     monkeypatch.setattr(rag_engine, "generate_answer", lambda *args, **kwargs: pytest.fail("called model"))
     invalid = study_client.post("/api/quiz", json={"topic": "BFS, sorting", "workspace_id": "alice"})
     assert invalid.status_code == 422 and "chỉ nhận một chủ đề" in invalid.json()["detail"][0]["msg"]
-    missing = study_client.post("/api/quiz", json={"query": "Trie", "workspace_id": "alice"}).json()
+    missing = study_client.post(
+        "/api/quiz",
+        json={"query": "Trie", "workspace_id": "alice", "quiz_generation_mode": "document_grounded"},
+    ).json()
     assert missing["generation_mode"] == "abstained" and not missing["questions"]
     assert "không có trong các tài liệu" in missing["answer"]
 
@@ -242,7 +249,10 @@ def test_quiz_one_short_topic_with_grounded_evidence(study_client, monkeypatch):
         }])
 
     monkeypatch.setattr(rag_engine, "generate_answer", mock_groq)
-    response = study_client.post("/api/quiz", json={"topic": "sort", "num_questions": 1, "workspace_id": "alice"})
+    response = study_client.post(
+        "/api/quiz",
+        json={"topic": "sort", "num_questions": 1, "workspace_id": "alice", "quiz_generation_mode": "document_grounded"},
+    )
     assert response.status_code == 200, response.text
     quiz = response.json()
     assert quiz["requested_count"] == quiz["generated_count"] == 1

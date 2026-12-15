@@ -5,8 +5,57 @@ import type {
   GenerationErrorCode,
   GenerationMode,
   QuizApiResult,
+  QuizAttemptResponse,
+  QuizGenerationMode,
+  QuizMode,
   RoadmapResponse,
 } from "@/types/api";
+
+export const ACTIVE_QUIZ_ATTEMPT_STORAGE_KEY = "dsa_active_quiz_attempt_v1";
+
+export interface StoredActiveAttemptRef {
+  attemptId: string;
+  workspaceId: string;
+  mode: QuizMode;
+}
+
+export function saveActiveAttemptRef(ref: StoredActiveAttemptRef | null): void {
+  try {
+    if (typeof window === "undefined" || !window.sessionStorage) return;
+    if (!ref) {
+      window.sessionStorage.removeItem(ACTIVE_QUIZ_ATTEMPT_STORAGE_KEY);
+    } else {
+      window.sessionStorage.setItem(ACTIVE_QUIZ_ATTEMPT_STORAGE_KEY, JSON.stringify(ref));
+    }
+  } catch {
+    // Ignore storage unavailability
+  }
+}
+
+export function loadActiveAttemptRef(): StoredActiveAttemptRef | null {
+  try {
+    if (typeof window === "undefined" || !window.sessionStorage) return null;
+    const raw = window.sessionStorage.getItem(ACTIVE_QUIZ_ATTEMPT_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<StoredActiveAttemptRef>;
+    if (
+      typeof parsed?.attemptId === "string" &&
+      parsed.attemptId &&
+      typeof parsed?.workspaceId === "string" &&
+      parsed.workspaceId &&
+      (parsed.mode === "exam" || parsed.mode === "practice")
+    ) {
+      return {
+        attemptId: parsed.attemptId,
+        workspaceId: parsed.workspaceId,
+        mode: parsed.mode,
+      };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
 
 export interface ChatMessageItem {
   id: string;
@@ -32,9 +81,14 @@ function createChatThreadId(): string {
 export interface QuizSessionState {
   topicInput: string;
   requestedCount: number;
+  quizMode: QuizMode;
+  quizGenerationMode: QuizGenerationMode;
+  serverAttempt: QuizAttemptResponse | null;
   quiz: QuizApiResult | null;
   selectedAnswers: Record<number, number>;
   submittedAnswers: Record<number, number> | null;
+  practiceRevealed: Record<number, boolean>;
+  recentGuestStemsByTopic: Record<string, string[]>;
   currentIndex: number;
   error: string | null;
 }
@@ -50,9 +104,14 @@ export interface StudyTopicsViewState {
 const DEFAULT_QUIZ_STATE: QuizSessionState = {
   topicInput: "",
   requestedCount: 5,
+  quizMode: "exam",
+  quizGenerationMode: "topic_based",
+  serverAttempt: null,
   quiz: null,
   selectedAnswers: {},
   submittedAnswers: null,
+  practiceRevealed: {},
+  recentGuestStemsByTopic: {},
   currentIndex: 0,
   error: null,
 };
@@ -97,6 +156,7 @@ export function StudyWorkspaceStoreProvider({ children }: { children: ReactNode 
     setChatDraft("");
     setQuizState(DEFAULT_QUIZ_STATE);
     setStudyTopicsState(DEFAULT_TOPICS_STATE);
+    saveActiveAttemptRef(null);
   }, [sessionEpoch]);
 
   const clearChat = useCallback(() => {
@@ -105,11 +165,14 @@ export function StudyWorkspaceStoreProvider({ children }: { children: ReactNode 
   }, []);
 
   const resetQuizAttempt = useCallback(() => {
+    saveActiveAttemptRef(null);
     setQuizState((prev) => ({
       ...prev,
+      serverAttempt: null,
       quiz: null,
       selectedAnswers: {},
       submittedAnswers: null,
+      practiceRevealed: {},
       currentIndex: 0,
       error: null,
     }));

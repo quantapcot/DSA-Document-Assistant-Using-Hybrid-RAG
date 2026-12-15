@@ -5,7 +5,9 @@ Explicitly supported problem formats only; NEVER executes arbitrary generated co
 from __future__ import annotations
 
 from collections import deque
+from difflib import SequenceMatcher
 import heapq
+import random
 import re
 from typing import Any, Mapping, Sequence
 
@@ -300,6 +302,22 @@ def solve_load_factor(num_keys: int, table_size: int) -> str:
     return f"{n / m:.2f}"
 
 
+def solve_quicksort_partition(arr: Sequence[int]) -> tuple[list[int], int]:
+    """Perform Lomuto partition using the last element as pivot and return (partitioned_arr, pivot_index)."""
+    nums = list(_require_int_seq(arr, "arr"))
+    if not nums:
+        raise ValueError("Quick Sort partition requires a non-empty array")
+    pivot = nums[-1]
+    i = -1
+    for j in range(len(nums) - 1):
+        if nums[j] <= pivot:
+            i += 1
+            nums[i], nums[j] = nums[j], nums[i]
+    pivot_idx = i + 1
+    nums[pivot_idx], nums[-1] = nums[-1], nums[pivot_idx]
+    return nums, pivot_idx
+
+
 # Canonical complexity facts under standard textbook assumptions (C54):
 # - dijkstra: binary min-heap on non-negative edge weights with adjacency list
 # - bellman_ford: adjacency/edge list, V vertices and E edges
@@ -349,6 +367,7 @@ SUPPORTED_SOLVERS = {
     "merge_step",
     "min_heap_extract",
     "load_factor",
+    "quicksort_partition",
     "complexity_fact",
 }
 
@@ -370,7 +389,11 @@ def verify_deterministic_problem(spec: Mapping[str, Any]) -> dict[str, Any]:
         return {"supported": False, "error": f"Unsupported solver_kind: {kind!r}"}
     try:
         if kind == "linear_probing":
-            ans = solve_linear_probing(spec["keys"], _require_int(spec["table_size"], "table_size"))
+            tbl = solve_linear_probing(spec["keys"], _require_int(spec["table_size"], "table_size"))
+            if spec.get("query_key") is not None:
+                ans = tbl.index(_require_int(spec["query_key"], "query_key"))
+            else:
+                ans = tbl
         elif kind == "bst_traversal":
             ans = solve_bst_traversal(spec["keys"], str(spec.get("order") or "inorder"))
         elif kind == "min_heap_insert":
@@ -409,6 +432,8 @@ def verify_deterministic_problem(spec: Mapping[str, Any]) -> dict[str, Any]:
             ans = solve_min_heap_extract(spec["heap"])
         elif kind == "load_factor":
             ans = solve_load_factor(spec["num_keys"], spec["table_size"])
+        elif kind == "quicksort_partition":
+            ans, _ = solve_quicksort_partition(spec["arr"])
         else:
             ans = verify_complexity_fact(str(spec["algorithm"]), str(spec["facet"]))
             if ans is None:
@@ -468,6 +493,7 @@ def build_deterministic_questions(
     *,
     concept_names: Sequence[str] | None = None,
     max_count: int = 2,
+    seed: int | None = None,
 ) -> list[dict[str, Any]]:
     """Generate evidence-grounded calculation/trace/complexity questions deterministically in Python.
 
@@ -483,6 +509,7 @@ def build_deterministic_questions(
     topic_and_concepts = " ".join([topic, *(concept_names or ())]).casefold()
     results: list[dict[str, Any]] = []
     slot_iter = iter(pending_slots)
+    rng = random.Random(seed) if seed is not None else random.Random()
 
     def _try_emit(
         *,
@@ -518,10 +545,10 @@ def build_deterministic_questions(
             slot = next(slot_iter)
         except StopIteration:
             return
-        # Deterministic option position rotation by slot so correct_index varies across 0..3
-        correct_index = slot % 4
-        options = list(unique_distractors)
-        options.insert(correct_index, correct_opt.strip())
+        clean_correct = correct_opt.strip()
+        options = [clean_correct, *unique_distractors]
+        rng.shuffle(options)
+        correct_index = options.index(clean_correct)
         results.append({
             "slot": slot,
             "question": question,
@@ -531,6 +558,10 @@ def build_deterministic_questions(
             "sources": [source_label],
             "quote": quote,
             "solver_kind": spec["solver_kind"],
+            "problem_spec": spec,
+            "question_source": "solver_verified",
+            "question_type": "complexity" if spec["solver_kind"] == "complexity_fact" else "trace",
+            "cognitive_level": "understand" if spec["solver_kind"] == "complexity_fact" else "apply",
         })
 
     # 1. BST Traversal template (Inorder / Preorder)
@@ -1122,5 +1153,591 @@ def build_deterministic_questions(
                 source_label=lbl,
                 quote=quote,
             )
+
+    return results
+
+
+# ==============================================================================
+# STATE 8.4 PHASE 3 — PARAMETERIZED SEEDED DETERMINISTIC SOLVERS (AIG)
+# Safe pure-Python generators: varied valid inputs, common-mistake distractors,
+# shuffled option positions, strict verification via `verify_deterministic_problem`.
+# NEVER uses eval/exec. NEVER fabricates citations.
+# ==============================================================================
+
+def _norm_stem(text: str) -> str:
+    return " ".join((text or "").casefold().split())
+
+
+def _is_stem_avoided(stem: str, avoid_norms: Sequence[str]) -> bool:
+    ns = _norm_stem(stem)
+    return any(SequenceMatcher(None, ns, prior).ratio() >= 0.84 for prior in avoid_norms)
+
+
+def _gen_bst_traversal(rng: random.Random) -> dict[str, Any] | None:
+    for _ in range(12):
+        keys = rng.sample(range(12, 96), 6)
+        # Ensure root has both left and right children so preorder/inorder/postorder are all distinct
+        root = keys[0]
+        if not (any(k < root for k in keys[1:]) and any(k > root for k in keys[1:])):
+            continue
+        pre = solve_bst_traversal(keys, "preorder")
+        ino = solve_bst_traversal(keys, "inorder")
+        post = solve_bst_traversal(keys, "postorder")
+        if len({_format_list(pre), _format_list(ino), _format_list(post)}) < 3:
+            continue
+        order = rng.choice(["preorder", "inorder", "postorder"])
+        ans_map = {"preorder": pre, "inorder": ino, "postorder": post}
+        label_map = {
+            "preorder": "Preorder (Nút - Trái - Phải)",
+            "inorder": "Inorder (Trái - Nút - Phải)",
+            "postorder": "Postorder (Trái - Phải - Nút)",
+        }
+        correct = ans_map[order]
+        # Distractors: the other two standard traversals + insertion order or reversed
+        other_traversals = [_format_list(v) for k, v in ans_map.items() if k != order]
+        extra = [_format_list(keys), _format_list(list(reversed(correct)))]
+        return {
+            "spec": {"solver_kind": "bst_traversal", "keys": keys, "order": order},
+            "question": (
+                f"Chèn lần lượt các khóa {_format_list(keys)} vào một cây nhị phân tìm kiếm (BST) ban đầu rỗng. "
+                f"Kết quả duyệt cây theo thứ tự {label_map[order]} là dãy nào?"
+            ),
+            "correct_opt": _format_list(correct),
+            "distractors": [*other_traversals, *extra],
+            "explanation": (
+                f"Với gốc {keys[0]}, sau khi chèn tuần tự {_format_list(keys)} theo bất biến BST "
+                f"(nhánh trái < nút < nhánh phải), phép duyệt {label_map[order]} thu được {_format_list(correct)}."
+            ),
+        }
+    return None
+
+
+def _gen_linear_probing(rng: random.Random) -> dict[str, Any] | None:
+    for _ in range(16):
+        size = rng.choice([7, 11])
+        base = rng.randrange(0, size)
+        # Guarantee at least 2 keys collide at `base`
+        k1 = base + size * rng.randint(1, 3)
+        k2 = base + size * rng.randint(4, 6)
+        k3 = (base + 1) % size + size * rng.randint(1, 5)
+        k4 = (base + rng.randint(2, size - 2)) % size + size * rng.randint(1, 5)
+        keys = [k1, k2, k3, k4]
+        if len(set(keys)) != 4:
+            continue
+        table = solve_linear_probing(keys, size)
+        target_key = k3
+        target_idx = table.index(target_key)
+        raw_idx = target_key % size
+        if target_idx == raw_idx:
+            continue
+        # Common mistakes: ignoring collision (raw_idx), off-by-one, or quadratic step
+        d_cands = [
+            f"Chỉ số {raw_idx}",
+            f"Chỉ số {(target_idx + 1) % size}",
+            f"Chỉ số {(raw_idx + 2) % size}",
+            f"Chỉ số {(target_idx - 1) % size}",
+        ]
+        return {
+            "spec": {"solver_kind": "linear_probing", "keys": keys, "table_size": size, "query_key": target_key},
+            "question": (
+                f"Xét bảng băm (Hash Table) kích thước M = {size} (chỉ số 0..{size - 1}) dùng hàm băm h(k) = k mod {size} "
+                f"và xử lý đụng độ bằng dò tuyến tính (Linear Probing). Chèn lần lượt các khóa {_format_list(keys)} vào bảng rỗng. "
+                f"Khóa {target_key} sẽ được lưu ở chỉ số nào?"
+            ),
+            "correct_opt": f"Chỉ số {target_idx}",
+            "distractors": d_cands,
+            "explanation": (
+                f"Chèn {k1} vào ô {k1 % size}, {k2} đụng độ tại {k2 % size} nên dời sang ô {(k2 % size + 1) % size}; "
+                f"khi chèn {target_key}, ô ban đầu h({target_key}) = {raw_idx} đã bị chiếm nên dò tuyến tính đặt {target_key} tại chỉ số {target_idx}."
+            ),
+        }
+    return None
+
+
+def _gen_load_factor(rng: random.Random) -> dict[str, Any]:
+    size = rng.choice([8, 10, 16, 20, 25, 40])
+    num_keys = rng.randint(max(3, size // 4), size - 2)
+    alpha = solve_load_factor(num_keys, size)
+    d1 = f"{size / num_keys:.2f}"
+    d2 = f"{max(0.05, (num_keys / size) / 2):.2f}"
+    d3 = f"{min(0.99, (num_keys + 2) / size):.2f}"
+    d4 = f"{max(0.05, (num_keys - 2) / size):.2f}"
+    return {
+        "spec": {"solver_kind": "load_factor", "num_keys": num_keys, "table_size": size},
+        "question": (
+            f"Một bảng băm (Hash Table) có kích thước m = {size} ô đang lưu trữ n = {num_keys} khóa. "
+            "Hệ số tải (load factor α = n / m, làm tròn 2 chữ số thập phân) bằng bao nhiêu?"
+        ),
+        "correct_opt": alpha,
+        "distractors": [d1, d2, d3, d4],
+        "explanation": f"Hệ số tải của bảng băm được tính theo công thức α = n / m = {num_keys} / {size} = {alpha}.",
+    }
+
+
+def _gen_min_heap_insert(rng: random.Random) -> dict[str, Any] | None:
+    for _ in range(12):
+        keys = rng.sample(range(5, 60), 5)
+        heap = solve_min_heap_insert(keys)
+        sorted_k = sorted(keys)
+        if heap == keys or heap == sorted_k:
+            continue
+        return {
+            "spec": {"solver_kind": "min_heap_insert", "keys": keys},
+            "question": (
+                f"Chèn lần lượt các khóa {_format_list(keys)} vào một Binary Min-Heap ban đầu rỗng (mảng 0-based). "
+                "Mảng biểu diễn Min-Heap sau khi hoàn tất tất cả phép chèn là gì?"
+            ),
+            "correct_opt": _format_list(heap),
+            "distractors": [
+                _format_list(sorted_k),
+                _format_list(keys),
+                _format_list([heap[0], *reversed(heap[1:])]),
+                _format_list(list(reversed(sorted_k))),
+            ],
+            "explanation": (
+                f"Mỗi lần chèn phần tử mới vào cuối mảng và đẩy lên (sift-up) khi nhỏ hơn nút cha tại (i - 1) // 2, "
+                f"mảng 0-based của Min-Heap sau 5 phép chèn là {_format_list(heap)}."
+            ),
+        }
+    return None
+
+
+def _gen_min_heap_extract(rng: random.Random) -> dict[str, Any] | None:
+    for _ in range(12):
+        raw = rng.sample(range(6, 65), 5)
+        heap = solve_min_heap_insert(raw)
+        after = solve_min_heap_extract(heap)
+        no_sift = [heap[-1], *heap[1:-1]]
+        shifted = heap[1:]
+        if after == no_sift or after == shifted:
+            continue
+        return {
+            "spec": {"solver_kind": "min_heap_extract", "heap": heap},
+            "question": (
+                f"Cho một Binary Min-Heap biểu diễn bằng mảng 0-based {_format_list(heap)}. "
+                "Sau khi thực hiện một thao tác rút phần tử nhỏ nhất (extract-min: đưa phần tử cuối lên gốc rồi sift-down), "
+                "mảng 0-based của Min-Heap trở thành gì?"
+            ),
+            "correct_opt": _format_list(after),
+            "distractors": [
+                _format_list(no_sift),
+                _format_list(shifted),
+                _format_list(sorted(after)),
+                _format_list([after[0], *reversed(after[1:])]),
+            ],
+            "explanation": (
+                f"Thay gốc {heap[0]} bằng phần tử cuối {heap[-1]} tạo mảng tạm {_format_list(no_sift)}, "
+                f"sau đó sift-down xuống con nhỏ hơn thu được {_format_list(after)}."
+            ),
+        }
+    return None
+
+
+def _gen_stack_sequence(rng: random.Random) -> dict[str, Any]:
+    vals = rng.sample(range(10, 90), 4)
+    a, b, c, d = vals
+    ops = [["push", a], ["push", b], ["pop"], ["push", c], ["push", d], ["pop"]]
+    final_stack = solve_stack_ops(ops)
+    ops_desc = ", ".join(f"{op[0]}({op[1]})" if len(op) > 1 else f"{op[0]}()" for op in ops)
+    return {
+        "spec": {"solver_kind": "stack_ops", "ops": ops},
+        "question": (
+            f"Cho một ngăn xếp (Stack - LIFO) ban đầu rỗng, thực hiện lần lượt các thao tác: {ops_desc}. "
+            "Trạng thái ngăn xếp (từ đáy lên đỉnh) sau khi kết thúc là gì?"
+        ),
+        "correct_opt": _format_list(final_stack),
+        "distractors": [
+            _format_list([c, d]),
+            _format_list([c, a]),
+            _format_list([a, b]),
+            _format_list([a, d]),
+        ],
+        "explanation": (
+            f"Theo nguyên tắc LIFO: push({a}), push({b}) → [{a}, {b}]; pop() lấy {b} → [{a}]; "
+            f"push({c}), push({d}) → [{a}, {c}, {d}]; pop() lấy {d} → còn lại {_format_list(final_stack)}."
+        ),
+    }
+
+
+def _gen_queue_sequence(rng: random.Random) -> dict[str, Any]:
+    vals = rng.sample(range(10, 90), 4)
+    a, b, c, d = vals
+    ops = [["enqueue", a], ["enqueue", b], ["dequeue"], ["enqueue", c], ["enqueue", d], ["dequeue"]]
+    final_q = solve_queue_ops(ops)
+    ops_desc = ", ".join(f"{op[0]}({op[1]})" if len(op) > 1 else f"{op[0]}()" for op in ops)
+    return {
+        "spec": {"solver_kind": "queue_ops", "ops": ops},
+        "question": (
+            f"Cho một hàng đợi (Queue - FIFO) ban đầu rỗng, thực hiện lần lượt các thao tác: {ops_desc}. "
+            "Trạng thái hàng đợi (từ đầu đến cuối) sau khi kết thúc là gì?"
+        ),
+        "correct_opt": _format_list(final_q),
+        "distractors": [
+            _format_list([a, c]),
+            _format_list([d, c]),
+            _format_list([b, c]),
+            _format_list([b, d]),
+        ],
+        "explanation": (
+            f"Theo nguyên tắc FIFO: enqueue({a}), enqueue({b}) → [{a}, {b}]; dequeue() lấy {a} → [{b}]; "
+            f"enqueue({c}), enqueue({d}) → [{b}, {c}, {d}]; dequeue() lấy {b} → còn lại {_format_list(final_q)}."
+        ),
+    }
+
+
+def _answer_matches_option(expected: Any, option: str) -> bool:
+    opt_norm = option.strip().casefold()
+    if isinstance(expected, list):
+        fmt = _format_list(expected).strip().casefold()
+        if fmt in opt_norm:
+            return True
+    exp_str = str(expected).strip().casefold()
+    return bool(exp_str) and exp_str in opt_norm
+
+
+def _gen_bfs_order(rng: random.Random) -> dict[str, Any] | None:
+    label_sets = [
+        ("A", "B", "C", "D", "E", "F"),
+        ("S", "T", "U", "V", "W", "X"),
+        ("M", "N", "P", "Q", "R", "T"),
+    ]
+    v0, v1, v2, v3, v4, v5 = rng.choice(label_sets)
+    templates = [
+        {v0: [v1, v2], v1: [v3, v4], v2: [v5], v3: [], v4: [], v5: []},
+        {v0: [v1, v3], v1: [v2, v4], v2: [], v3: [v5], v4: [], v5: []},
+        {v0: [v2, v3], v1: [], v2: [v1, v4], v3: [v5], v4: [], v5: []},
+        {v0: [v1, v2], v1: [v3], v2: [v4, v5], v3: [v5], v4: [], v5: []},
+    ]
+    adj = rng.choice(templates)
+    bfs = solve_bfs_order(adj, v0)
+    dfs = solve_dfs_order(adj, v0)
+    if bfs == dfs:
+        return None
+    adj_desc = ", ".join(f"{u}:[{','.join(vs)}]" for u, vs in adj.items())
+    return {
+        "spec": {"solver_kind": "bfs_order", "adj": adj, "start": v0},
+        "question": (
+            f"Cho đồ thị có hướng với danh sách kề (duyệt đỉnh kề theo thứ tự bảng chữ cái): {adj_desc}. "
+            f"Thứ tự thăm đỉnh của thuật toán BFS xuất phát từ đỉnh {v0} là dãy nào?"
+        ),
+        "correct_opt": _format_list(bfs),
+        "distractors": [
+            _format_list(dfs),
+            _format_list([v0, *reversed(bfs[1:])]),
+            _format_list([bfs[0], bfs[2], bfs[1], *bfs[3:]]),
+            _format_list([bfs[0], bfs[1], bfs[3], bfs[2], *bfs[4:]]),
+        ],
+        "explanation": (
+            f"BFS dùng hàng đợi FIFO duyệt theo từng lớp khoảng cách từ {v0} (ưu tiên đỉnh kề nhỏ hơn theo bảng chữ cái), "
+            f"nên thứ tự thăm là {_format_list(bfs)} (khác với DFS là {_format_list(dfs)})."
+        ),
+    }
+
+
+def _gen_dfs_order(rng: random.Random) -> dict[str, Any] | None:
+    label_sets = [
+        ("A", "B", "C", "D", "E", "F"),
+        ("S", "T", "U", "V", "W", "X"),
+        ("M", "N", "P", "Q", "R", "T"),
+    ]
+    v0, v1, v2, v3, v4, v5 = rng.choice(label_sets)
+    templates = [
+        {v0: [v1, v2], v1: [v3, v4], v2: [v5], v3: [], v4: [], v5: []},
+        {v0: [v1, v3], v1: [v2, v4], v2: [], v3: [v5], v4: [], v5: []},
+        {v0: [v1, v2], v1: [v4], v2: [v3, v5], v3: [], v4: [v5], v5: []},
+    ]
+    adj = rng.choice(templates)
+    dfs = solve_dfs_order(adj, v0)
+    bfs = solve_bfs_order(adj, v0)
+    if dfs == bfs:
+        return None
+    adj_desc = ", ".join(f"{u}:[{','.join(vs)}]" for u, vs in adj.items())
+    return {
+        "spec": {"solver_kind": "dfs_order", "adj": adj, "start": v0},
+        "question": (
+            f"Cho đồ thị có hướng với danh sách kề (duyệt đỉnh kề theo thứ tự bảng chữ cái): {adj_desc}. "
+            f"Thứ tự thăm đỉnh của thuật toán DFS đệ quy xuất phát từ đỉnh {v0} là dãy nào?"
+        ),
+        "correct_opt": _format_list(dfs),
+        "distractors": [
+            _format_list(bfs),
+            _format_list([v0, *reversed(dfs[1:])]),
+            _format_list([dfs[0], dfs[2], dfs[1], *dfs[3:]]),
+            _format_list([dfs[0], dfs[1], dfs[3], dfs[2], *dfs[4:]]),
+        ],
+        "explanation": (
+            f"DFS đệ quy đi sâu hết nhánh của đỉnh kề đầu tiên trước khi quay lui sang nhánh kế tiếp, "
+            f"thu được thứ tự {_format_list(dfs)} (khác với BFS là {_format_list(bfs)})."
+        ),
+    }
+
+
+def _gen_dijkstra(rng: random.Random) -> dict[str, Any]:
+    w_ab = rng.randint(1, 4)
+    w_bc = rng.randint(1, 3)
+    w_cd = rng.randint(1, 3)
+    detour = w_ab + w_bc + w_cd
+    w_ac = w_ab + w_bc + rng.randint(2, 5)
+    w_bd = w_bc + w_cd + rng.randint(2, 5)
+    edges = [("A", "B", w_ab), ("A", "C", w_ac), ("B", "C", w_bc), ("B", "D", w_bd), ("C", "D", w_cd)]
+    dist = solve_dijkstra_distances(edges, "A")
+    ans = dist["D"]
+    edges_str = ", ".join(f"({u}->{v}, {w})" for u, v, w in edges)
+    return {
+        "spec": {"solver_kind": "dijkstra_distances", "edges": edges, "start": "A", "target": "D"},
+        "question": (
+            f"Cho đồ thị có hướng trọng số không âm gồm các cạnh (u -> v, w): {edges_str}. "
+            "Chạy thuật toán Dijkstra từ đỉnh nguồn A, khoảng cách ngắn nhất từ A tới D là bao nhiêu?"
+        ),
+        "correct_opt": str(ans),
+        "distractors": [
+            str(w_ab + w_bd),  # direct from B without relaxing through C
+            str(w_ac + w_cd),  # direct from A->C->D
+            str(ans + 1),
+            str(max(1, ans - 1)),
+        ],
+        "explanation": (
+            f"Từ A: d(B) = {w_ab}, cập nhật d(C) = min({w_ac}, {w_ab} + {w_bc}) = {dist['C']} qua B, "
+            f"sau đó d(D) = min({w_ab} + {w_bd}, {dist['C']} + {w_cd}) = {ans} theo đường đi A -> B -> C -> D."
+        ),
+    }
+
+
+def _gen_avl_rotation(rng: random.Random) -> dict[str, Any]:
+    cases = [
+        ("LL", (3, 1, 2, 1), "Xoay đơn Phải (LL)", "lệch trái tại gốc (+2) và con trái lệch trái (+1)"),
+        ("LR", (3, 1, 1, 2), "Xoay kép Trái-Phải (LR)", "lệch trái tại gốc (+2) và con trái lệch phải (-1)"),
+        ("RR", (1, 3, 1, 2), "Xoay đơn Trái (RR)", "lệch phải tại gốc (-2) và con phải lệch phải (-1)"),
+        ("RL", (1, 3, 2, 1), "Xoay kép Phải-Trái (RL)", "lệch phải tại gốc (-2) và con phải lệch trái (+1)"),
+    ]
+    code, (lh, rh, clh, crh), label, reason_vi = rng.choice(cases)
+    ans = solve_avl_rotation(lh, rh, clh, crh)
+    side_vi = "con trái" if lh > rh else "con phải"
+    all_labels = [c[2] for c in cases]
+    distractors = [lbl for lbl in all_labels if lbl != label]
+    return {
+        "spec": {
+            "solver_kind": "avl_rotation",
+            "left_height": lh,
+            "right_height": rh,
+            "child_left_height": clh,
+            "child_right_height": crh,
+        },
+        "question": (
+            f"Xét nút X trong cây AVL có chiều cao cây con trái bằng {lh}, chiều cao cây con phải bằng {rh}. "
+            f"Nút {side_vi} của X có chiều cao nhánh trái bằng {clh} và nhánh phải bằng {crh}. "
+            "Phép xoay nào cần thực hiện để tái cân bằng tại X?"
+        ),
+        "correct_opt": label,
+        "distractors": distractors,
+        "explanation": (
+            f"Hệ số cân bằng tại X là {lh} - {rh} = {lh - rh:+d}, tại {side_vi} là {clh} - {crh} = {clh - crh:+d} "
+            f"({reason_vi}), thuộc trường hợp {ans} nên cần {label}."
+        ),
+    }
+
+
+def _gen_merge_step(rng: random.Random) -> dict[str, Any]:
+    pool = rng.sample(range(1, 40), 6)
+    left = sorted(pool[:3])
+    right = sorted(pool[3:])
+    merged = solve_merge_step(left, right)
+    return {
+        "spec": {"solver_kind": "merge_step", "left": left, "right": right},
+        "question": (
+            f"Trong bước trộn (Merge) của thuật toán Merge Sort, khi hợp nhất hai mảng con đã sắp xếp tăng dần "
+            f"L = {_format_list(left)} và R = {_format_list(right)}, mảng kết quả tăng dần thu được là gì?"
+        ),
+        "correct_opt": _format_list(merged),
+        "distractors": [
+            _format_list(left + right),
+            _format_list(right + left),
+            _format_list([merged[0], merged[2], merged[1], *merged[3:]]),
+            _format_list(list(reversed(merged))),
+        ],
+        "explanation": (
+            f"So sánh lần lượt phần tử đầu chưa xét của L = {_format_list(left)} và R = {_format_list(right)} "
+            f"và đưa giá trị nhỏ hơn vào kết quả thu được {_format_list(merged)}."
+        ),
+    }
+
+
+def _gen_quicksort_partition(rng: random.Random) -> dict[str, Any] | None:
+    for _ in range(12):
+        arr = rng.sample(range(5, 50), 5)
+        part, p_idx = solve_quicksort_partition(arr)
+        if p_idx in (0, len(arr) - 1) or part == arr:
+            continue
+        pivot = arr[-1]
+        return {
+            "spec": {"solver_kind": "quicksort_partition", "arr": arr},
+            "question": (
+                f"Áp dụng phân hoạch Lomuto (chọn phần tử cuối làm pivot = {pivot}) cho mảng 0-based "
+                f"{_format_list(arr)} trong thuật toán Quick Sort. Sau lần phân hoạch đầu tiên, mảng trở thành gì?"
+            ),
+            "correct_opt": _format_list(part),
+            "distractors": [
+                _format_list(sorted(arr)),
+                _format_list([pivot, *[x for x in arr[:-1]]]),
+                _format_list([x for x in arr[:-1] if x > pivot] + [pivot] + [x for x in arr[:-1] if x <= pivot]),
+                _format_list(arr),
+            ],
+            "explanation": (
+                f"Phân hoạch Lomuto với pivot = {pivot} đưa các phần tử <= {pivot} về bên trái theo thứ tự duyệt "
+                f"và đặt pivot tại chỉ số {p_idx}, thu được {_format_list(part)}."
+            ),
+        }
+    return None
+
+
+def _gen_binary_search_probes(rng: random.Random) -> dict[str, Any] | None:
+    for _ in range(12):
+        arr = sorted(rng.sample(range(4, 80), 7))
+        idx = rng.choice([0, 1, 2, 4, 5, 6])
+        target = arr[idx]
+        mids = solve_binary_search_trace(arr, target)
+        if len(mids) < 2:
+            continue
+        return {
+            "spec": {"solver_kind": "binary_search_trace", "arr": arr, "target": target},
+            "question": (
+                f"Thực hiện tìm kiếm nhị phân (Binary Search, 0-based, mid = left + (right - left) // 2) để tìm "
+                f"target = {target} trong mảng đã sắp xếp {_format_list(arr)}. "
+                "Dãy các chỉ số mid được kiểm tra lần lượt là gì?"
+            ),
+            "correct_opt": _format_list(mids),
+            "distractors": [
+                _format_list([3, idx]) if mids != [3, idx] else _format_list([3, 4, idx]),
+                _format_list(list(range(len(mids)))),
+                _format_list(list(reversed(mids))),
+                _format_list([*mids[:-1], (idx + 1) % len(arr)]),
+            ],
+            "explanation": (
+                f"Khởi tạo left = 0, right = {len(arr) - 1}, tính mid = left + (right - left) // 2 ở mỗi bước "
+                f"và thu hẹp nửa mảng chứa {target}, thu được dãy chỉ số mid là {_format_list(mids)}."
+            ),
+        }
+    return None
+
+
+_TOPIC_SOLVER_REGISTRY: tuple[tuple[tuple[str, ...], Any], ...] = (
+    (("bst", "binary search tree", "cây nhị phân tìm kiếm", "cây tìm kiếm nhị phân"), _gen_bst_traversal),
+    (("linear probing", "hash", "bảng băm", "băm", "open addressing"), _gen_linear_probing),
+    (("hash", "bảng băm", "băm", "load factor"), _gen_load_factor),
+    (("heap", "đống", "priority queue", "hàng đợi ưu tiên"), _gen_min_heap_insert),
+    (("heap", "đống", "priority queue", "hàng đợi ưu tiên"), _gen_min_heap_extract),
+    (("stack", "ngăn xếp", "lifo"), _gen_stack_sequence),
+    (("queue", "hàng đợi", "fifo"), _gen_queue_sequence),
+    (("bfs", "breadth", "chiều rộng"), _gen_bfs_order),
+    (("dfs", "depth", "chiều sâu"), _gen_dfs_order),
+    (("dijkstra",), _gen_dijkstra),
+    (("avl",), _gen_avl_rotation),
+    (("merge sort", "mergesort", "sắp xếp trộn"), _gen_merge_step),
+    (("quick sort", "quicksort", "sắp xếp nhanh"), _gen_quicksort_partition),
+    (("binary search", "tìm kiếm nhị phân"), _gen_binary_search_probes),
+)
+
+
+def build_topic_solver_questions(
+    topic: str,
+    pending_slots: Sequence[int],
+    *,
+    concept_names: Sequence[str] | None = None,
+    max_count: int = 2,
+    seed: int | None = None,
+    avoid_stems: Sequence[str] | None = None,
+) -> list[dict[str, Any]]:
+    """Generate parameterized, seeded, Python-verified DSA trace questions for Topic-based Quiz.
+
+    - Produces fresh valid inputs on every call (or reproducible outputs when `seed` is provided).
+    - Never uses eval/exec; every item is double-checked via `verify_deterministic_problem`.
+    - Shuffles all 4 options cleanly (no positional bias).
+    - Keeps solver share bounded (`max_count <= 2`) so quizzes stay diverse and non-mechanical.
+    - Emits empty `sources=[]` (never fabricates citations).
+    """
+    cap = min(max(0, int(max_count)), 2, len(pending_slots))
+    if cap <= 0:
+        return []
+
+    norm_topic = f" {' '.join([topic, *(concept_names or ())]).casefold()} "
+    is_bst_only = (
+        any(k in norm_topic for k in ("bst", "binary search tree", "cây nhị phân tìm kiếm", "cây tìm kiếm nhị phân"))
+        and "binary search " not in norm_topic.replace("binary search tree", "")
+    )
+
+    matching_gens = []
+    for keywords, gen_fn in _TOPIC_SOLVER_REGISTRY:
+        if gen_fn is _gen_binary_search_probes and is_bst_only:
+            continue
+        if any(kw in norm_topic for kw in keywords):
+            matching_gens.append(gen_fn)
+    if not matching_gens:
+        return []
+
+    rng = random.Random(seed) if seed is not None else random.Random()
+    rng.shuffle(matching_gens)
+    avoid_norms = [_norm_stem(s) for s in (avoid_stems or ()) if s]
+    results: list[dict[str, Any]] = []
+    slot_iter = iter(pending_slots)
+
+    for gen_fn in matching_gens:
+        if len(results) >= cap:
+            break
+        emitted = False
+        for _ in range(6):
+            raw = gen_fn(rng)
+            if not raw:
+                continue
+            spec = raw["spec"]
+            check = verify_deterministic_problem(spec)
+            if not check.get("supported"):
+                continue
+            correct_opt = str(raw["correct_opt"]).strip()
+            if not _answer_matches_option(check["answer"], correct_opt):
+                continue
+            if _is_stem_avoided(raw["question"], avoid_norms):
+                continue
+
+            unique_distractors: list[str] = []
+            seen = {correct_opt.casefold()}
+            for d in raw["distractors"]:
+                d_clean = str(d).strip()
+                dk = d_clean.casefold()
+                if dk and dk not in seen and not _answer_matches_option(check["answer"], d_clean):
+                    seen.add(dk)
+                    unique_distractors.append(d_clean)
+                if len(unique_distractors) == 3:
+                    break
+            if len(unique_distractors) != 3:
+                continue
+
+            try:
+                slot = next(slot_iter)
+            except StopIteration:
+                break
+
+            options = [correct_opt, *unique_distractors]
+            rng.shuffle(options)
+            correct_index = options.index(correct_opt)
+            avoid_norms.append(_norm_stem(raw["question"]))
+            results.append(
+                {
+                    "slot": slot,
+                    "question": raw["question"],
+                    "options": options,
+                    "correct_index": correct_index,
+                    "explanation": raw["explanation"],
+                    "sources": [],
+                    "solver_kind": spec["solver_kind"],
+                    "problem_spec": spec,
+                    "question_source": "solver_verified",
+                    "question_type": "trace",
+                    "cognitive_level": "apply",
+                }
+            )
+            emitted = True
+            break
+        if not emitted:
+            continue
 
     return results

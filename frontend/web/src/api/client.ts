@@ -16,6 +16,7 @@ import type {
   QuizAnswerSubmission,
   QuizApiResult,
   QuizAttemptResponse,
+  QuizGenerationMode,
   QuizHistoryItem,
   QuizMode,
   QuizQuestion,
@@ -466,6 +467,11 @@ export class DsaApiClient {
     topic: string,
     numQuestions: number,
     signal?: AbortSignal,
+    options?: {
+      quizGenerationMode?: QuizGenerationMode;
+      recentStems?: string[];
+      allowOutOfScope?: boolean;
+    },
   ): Promise<QuizApiResult> {
     const topicCheck = validateTopicInput(topic, true);
     if (!topicCheck.valid) {
@@ -484,13 +490,24 @@ export class DsaApiClient {
       });
     }
 
+    const payloadBody: Record<string, unknown> = {
+      topic: topicCheck.value,
+      num_questions: countCheck.value,
+    };
+    if (options?.quizGenerationMode) {
+      payloadBody.quiz_generation_mode = options.quizGenerationMode;
+    }
+    if (options?.allowOutOfScope) {
+      payloadBody.allow_out_of_scope = true;
+    }
+    if (options?.recentStems && options.recentStems.length > 0) {
+      payloadBody.recent_stems = options.recentStems.slice(0, 15).map((s) => s.slice(0, 240));
+    }
+
     const { data, headers } = await this.requestJson<QuizApiResult>("/api/quiz", {
       method: "POST",
       token,
-      body: JSON.stringify({
-        topic: topicCheck.value,
-        num_questions: countCheck.value,
-      }),
+      body: JSON.stringify(payloadBody),
       timeoutSeconds: this.studyTimeouts.quiz + HTTP_TIMEOUT_MARGIN_SECONDS,
       externalSignal: signal,
     });
@@ -608,6 +625,10 @@ export class DsaApiClient {
     numQuestions: number,
     mode: QuizMode = "exam",
     signal?: AbortSignal,
+    options?: {
+      quizGenerationMode?: QuizGenerationMode;
+      allowOutOfScope?: boolean;
+    },
   ): Promise<QuizAttemptResponse> {
     const topicCheck = validateTopicInput(topic, true);
     if (!topicCheck.valid) {
@@ -625,14 +646,21 @@ export class DsaApiClient {
         message: countCheck.error || "Số lượng câu hỏi không hợp lệ.",
       });
     }
+    const payloadBody: Record<string, unknown> = {
+      topic: topicCheck.value,
+      num_questions: countCheck.value,
+      mode,
+    };
+    if (options?.quizGenerationMode) {
+      payloadBody.quiz_generation_mode = options.quizGenerationMode;
+    }
+    if (options?.allowOutOfScope) {
+      payloadBody.allow_out_of_scope = true;
+    }
     const { data } = await this.requestJson<QuizAttemptResponse>("/api/quiz/attempts", {
       method: "POST",
       token: accessToken,
-      body: JSON.stringify({
-        topic: topicCheck.value,
-        num_questions: countCheck.value,
-        mode,
-      }),
+      body: JSON.stringify(payloadBody),
       timeoutSeconds: this.studyTimeouts.quiz + HTTP_TIMEOUT_MARGIN_SECONDS,
       externalSignal: signal,
     });

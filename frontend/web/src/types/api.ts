@@ -183,9 +183,15 @@ export interface ChatApiResult extends RAGResponse {
   process_time_ms: string | null;
 }
 
+export type QuizGenerationMode = "topic_based" | "document_grounded";
+export type QuizQuestionSource = "solver_verified" | "ai_generated" | "document_grounded";
+
 export interface QuizRequest {
   topic: string;
   num_questions: number;
+  quiz_generation_mode?: QuizGenerationMode;
+  allow_out_of_scope?: boolean;
+  recent_stems?: string[];
 }
 
 export interface QuizQuestion {
@@ -196,12 +202,19 @@ export interface QuizQuestion {
   explanation: string;
   sources: number[];
   evidence: Citation[];
+  question_source?: QuizQuestionSource;
+  question_type?: string | null;
+  cognitive_level?: string | null;
 }
 
 export interface QuizResponse extends RAGResponse {
   questions: QuizQuestion[];
   requested_count: number;
   generated_count: number;
+  quiz_generation_mode?: QuizGenerationMode;
+  resolved_topic?: string | null;
+  topic_scope_status?: string | null;
+  warnings?: string[];
 }
 
 export interface QuizApiResult extends QuizResponse {
@@ -299,6 +312,9 @@ export interface QuizAttemptQuestion {
   explanation: string | null;
   selected_index: number | null;
   is_correct: boolean | null;
+  question_source?: QuizQuestionSource | string | null;
+  question_type?: string | null;
+  cognitive_level?: string | null;
 }
 
 export interface QuizAttemptResponse {
@@ -306,6 +322,10 @@ export interface QuizAttemptResponse {
   workspace_id: string;
   topic: string;
   mode: QuizMode;
+  quiz_generation_mode?: QuizGenerationMode;
+  resolved_topic?: string | null;
+  topic_scope_status?: string | null;
+  warnings?: string[];
   status: "created" | "submitted" | "empty";
   generation_status: string;
   message: string | null;

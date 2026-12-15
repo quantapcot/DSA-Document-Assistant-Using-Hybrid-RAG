@@ -1,0 +1,518 @@
+{
+  "generated_at": "2026-12-15T18:26:02.655005+00:00",
+  "model": "openai/gpt-oss-120b",
+  "live": false,
+  "human_verified": false,
+  "splits": [
+    "development",
+    "held_out"
+  ],
+  "summaries": {
+    "document_grounded": {
+      "mode": "document_grounded",
+      "supported_scenarios": 8,
+      "abstain_scenarios": 2,
+      "abstain_zero_llm_pass": "2/2",
+      "requested_questions": 40,
+      "generated_questions": 29,
+      "yield_rate": 0.725,
+      "clean_full_set_rate": 0.25,
+      "avg_logical_llm_calls": 9.0,
+      "avg_provider_calls": 9.0,
+      "total_provider_retries": 0,
+      "total_prompt_tokens": 87600,
+      "total_completion_tokens": 70660,
+      "total_tokens": 158260,
+      "tokens_per_valid_question": 5457.2,
+      "avg_latency_ms": 11.6,
+      "failure_rate": 0.75,
+      "correct_index_distribution": {
+        "0": 10,
+        "1": 7,
+        "2": 8,
+        "3": 4
+      },
+      "question_types": {
+        "unspecified": 29
+      },
+      "question_sources": {
+        "document_grounded": 29
+      }
+    }
+  },
+  "cross_attempt_duplication": {
+    "document_grounded": {
+      "DEV-01": 1.0,
+      "DEV-02": 1.0,
+      "HO-01": 1.0
+    }
+  },
+  "runs": {
+    "document_grounded": [
+      {
+        "scenario_id": "DEV-01",
+        "topic": "Binary Search Tree",
+        "mode": "document_grounded",
+        "live": false,
+        "expected_scope": "supported",
+        "requested_count": 5,
+        "generated_count": 5,
+        "clean_full_set": true,
+        "generation_mode": "llm",
+        "generation_error": null,
+        "elapsed_ms": 15.0,
+        "logical_llm_calls": 9,
+        "provider_calls": 9,
+        "provider_retries": 0,
+        "deterministic_verified": 4,
+        "prompt_tokens": 10950,
+        "completion_tokens": 8120,
+        "total_tokens": 19070,
+        "tokens_per_valid_question": 3814.0,
+        "metrics": {
+          "generated_count": 5,
+          "structural_valid_rate": 1.0,
+          "explanation_consistent_rate": 1.0,
+          "distractor_valid_rate": 1.0,
+          "code_syntax_valid_rate": 1.0,
+          "topic_aligned_rate": 1.0,
+          "question_types": {
+            "unspecified": 5
+          },
+          "question_sources": {
+            "document_grounded": 5
+          },
+          "correct_index_distribution": {
+            "0": 2,
+            "1": 1,
+            "2": 1,
+            "3": 1
+          },
+          "citation_present_rate": 1.0,
+          "intra_quiz_duplicate_pairs": 0
+        },
+        "stems": [
+          "Chèn lần lượt các khóa [50, 30, 70, 20, 40, 60, 80] vào một cây nhị phân tìm kiếm (BST) rỗng (khóa nhỏ hơn nằm bên trái, khóa lớn hơn nằm bên phải). Kết quả duyệt theo thứ tự giữa (Inorder — LNR) là gì?",
+          "Xét một BST được xây dựng bằng cách thêm tuần tự các giá trị 40, 20, 60, 10, 30, 50 (nhánh trái nhỏ hơn gốc, nhánh phải lớn hơn gốc). Khi áp dụng phép duyệt tiền tự (Preorder: Gốc -> Trái -> Phải), dãy nút thu được là dãy nào?",
+          "Độ phức tạp thời gian tìm kiếm trong trường hợp xấu nhất của cây nhị phân tìm kiếm (BST) không cân bằng gồm n nút là bao nhiêu?",
+          "Theo kiến thức chuẩn về Binary Search Tree, khẳng định nào mô tả đúng tính chất cốt lõi (slot 4)?",
+          "Khi một cây nhị phân tìm kiếm (BST) gồm n nút có chiều cao cân bằng h = O(log n), độ phức tạp thời gian tìm kiếm một khóa là bao nhiêu?"
+        ],
+        "sample_questions": []
+      },
+      {
+        "scenario_id": "DEV-02",
+        "topic": "Hash Table",
+        "mode": "document_grounded",
+        "live": false,
+        "expected_scope": "supported",
+        "requested_count": 5,
+        "generated_count": 5,
+        "clean_full_set": true,
+        "generation_mode": "llm",
+        "generation_error": null,
+        "elapsed_ms": 16.0,
+        "logical_llm_calls": 9,
+        "provider_calls": 9,
+        "provider_retries": 0,
+        "deterministic_verified": 4,
+        "prompt_tokens": 10950,
+        "completion_tokens": 8120,
+        "total_tokens": 19070,
+        "tokens_per_valid_question": 3814.0,
+        "metrics": {
+          "generated_count": 5,
+          "structural_valid_rate": 1.0,
+          "explanation_consistent_rate": 1.0,
+          "distractor_valid_rate": 1.0,
+          "code_syntax_valid_rate": 1.0,
+          "topic_aligned_rate": 1.0,
+          "question_types": {
+            "unspecified": 5
+          },
+          "question_sources": {
+            "document_grounded": 5
+          },
+          "correct_index_distribution": {
+            "0": 2,
+            "1": 1,
+            "2": 1,
+            "3": 1
+          },
+          "citation_present_rate": 1.0,
+          "intra_quiz_duplicate_pairs": 0
+        },
+        "stems": [
+          "Cho bảng băm kích thước M = 7 (chỉ số 0..6) dùng hàm băm h(k) = k mod 7 và xử lý xung đột bằng dò tuyến tính (Linear Probing). Sau khi chèn lần lượt các khóa [10, 22, 31, 4, 15], trạng thái mảng bảng băm (None là ô trống) là gì?",
+          "Với hàm băm phân bố đều và hệ số tải (load factor) bị chặn hằng số, độ phức tạp thời gian trung bình kỳ vọng cho thao tác tìm kiếm/chèn/xóa trên Hash Table là bao nhiêu?",
+          "Độ phức tạp thời gian trường hợp xấu nhất của thao tác tìm kiếm trong Hash Table (khi tất cả n khóa đều bị đụng độ vào cùng một ô) là bao nhiêu?",
+          "Theo kiến thức chuẩn về Hash Table, khẳng định nào mô tả đúng tính chất cốt lõi (slot 4)?",
+          "Một bảng băm (Hash Table) có kích thước m = 20 ô đang lưu trữ n = 15 khóa. Hệ số tải (load factor α = n / m) của bảng băm này bằng bao nhiêu?"
+        ],
+        "sample_questions": []
+      },
+      {
+        "scenario_id": "DEV-03",
+        "topic": "Dijkstra",
+        "mode": "document_grounded",
+        "live": false,
+        "expected_scope": "supported",
+        "requested_count": 5,
+        "generated_count": 3,
+        "clean_full_set": false,
+        "generation_mode": "llm",
+        "generation_error": "invalid_output",
+        "elapsed_ms": 16.0,
+        "logical_llm_calls": 9,
+        "provider_calls": 9,
+        "provider_retries": 0,
+        "deterministic_verified": 2,
+        "prompt_tokens": 10950,
+        "completion_tokens": 9260,
+        "total_tokens": 20210,
+        "tokens_per_valid_question": 6736.7,
+        "metrics": {
+          "generated_count": 3,
+          "structural_valid_rate": 1.0,
+          "explanation_consistent_rate": 1.0,
+          "distractor_valid_rate": 1.0,
+          "code_syntax_valid_rate": 1.0,
+          "topic_aligned_rate": 1.0,
+          "question_types": {
+            "unspecified": 3
+          },
+          "question_sources": {
+            "document_grounded": 3
+          },
+          "correct_index_distribution": {
+            "0": 1,
+            "1": 1,
+            "2": 1
+          },
+          "citation_present_rate": 1.0,
+          "intra_quiz_duplicate_pairs": 0
+        },
+        "stems": [
+          "Độ phức tạp thời gian của thuật toán Dijkstra trên đồ thị trọng số không âm biểu diễn bằng danh sách kề khi dùng Binary Min-Heap là bao nhiêu?",
+          "Cho đồ thị có hướng trọng số không âm gồm các cạnh (u -> v, w): (A->B, 2), (A->C, 5), (B->C, 1), (B->D, 4), (C->D, 1). Chạy thuật toán Dijkstra từ đỉnh nguồn A, khoảng cách ngắn nhất tới đỉnh D là bao nhiêu?",
+          "Theo kiến thức chuẩn về Dijkstra, khẳng định nào mô tả đúng tính chất cốt lõi (slot 3)?"
+        ],
+        "sample_questions": []
+      },
+      {
+        "scenario_id": "DEV-04",
+        "topic": "Stack",
+        "mode": "document_grounded",
+        "live": false,
+        "expected_scope": "supported",
+        "requested_count": 5,
+        "generated_count": 4,
+        "clean_full_set": false,
+        "generation_mode": "llm",
+        "generation_error": "invalid_output",
+        "elapsed_ms": 15.0,
+        "logical_llm_calls": 9,
+        "provider_calls": 9,
+        "provider_retries": 0,
+        "deterministic_verified": 3,
+        "prompt_tokens": 10950,
+        "completion_tokens": 8120,
+        "total_tokens": 19070,
+        "tokens_per_valid_question": 4767.5,
+        "metrics": {
+          "generated_count": 4,
+          "structural_valid_rate": 1.0,
+          "explanation_consistent_rate": 1.0,
+          "distractor_valid_rate": 1.0,
+          "code_syntax_valid_rate": 1.0,
+          "topic_aligned_rate": 1.0,
+          "question_types": {
+            "unspecified": 4
+          },
+          "question_sources": {
+            "document_grounded": 4
+          },
+          "correct_index_distribution": {
+            "0": 1,
+            "1": 1,
+            "2": 1,
+            "3": 1
+          },
+          "citation_present_rate": 1.0,
+          "intra_quiz_duplicate_pairs": 0
+        },
+        "stems": [
+          "Cho một ngăn xếp (Stack LIFO) ban đầu rỗng. Thực hiện lần lượt các thao tác: push(4), push(9), pop(), push(7), push(2), pop(). Trạng thái ngăn xếp (từ đáy lên đỉnh) sau cùng là gì?",
+          "Cho một hàng đợi (Queue FIFO) ban đầu rỗng. Thực hiện lần lượt: enqueue(4), enqueue(9), dequeue(), enqueue(7), dequeue(). Trạng thái hàng đợi (từ đầu đến cuối) sau cùng là gì?",
+          "Độ phức tạp thời gian của các thao tác push và pop trên Stack (cài đặt bằng danh sách liên kết hoặc mảng cố định) là bao nhiêu?",
+          "Theo kiến thức chuẩn về Stack, khẳng định nào mô tả đúng tính chất cốt lõi (slot 4)?"
+        ],
+        "sample_questions": []
+      },
+      {
+        "scenario_id": "HO-01",
+        "topic": "AVL",
+        "mode": "document_grounded",
+        "live": false,
+        "expected_scope": "supported",
+        "requested_count": 5,
+        "generated_count": 3,
+        "clean_full_set": false,
+        "generation_mode": "llm",
+        "generation_error": "invalid_output",
+        "elapsed_ms": 0.0,
+        "logical_llm_calls": 9,
+        "provider_calls": 9,
+        "provider_retries": 0,
+        "deterministic_verified": 2,
+        "prompt_tokens": 10950,
+        "completion_tokens": 9260,
+        "total_tokens": 20210,
+        "tokens_per_valid_question": 6736.7,
+        "metrics": {
+          "generated_count": 3,
+          "structural_valid_rate": 1.0,
+          "explanation_consistent_rate": 1.0,
+          "distractor_valid_rate": 1.0,
+          "code_syntax_valid_rate": 1.0,
+          "topic_aligned_rate": 1.0,
+          "question_types": {
+            "unspecified": 3
+          },
+          "question_sources": {
+            "document_grounded": 3
+          },
+          "correct_index_distribution": {
+            "0": 1,
+            "1": 1,
+            "2": 1
+          },
+          "citation_present_rate": 1.0,
+          "intra_quiz_duplicate_pairs": 0
+        },
+        "stems": [
+          "Độ phức tạp thời gian tìm kiếm trong trường hợp xấu nhất của cây AVL có n nút là bao nhiêu?",
+          "Xét một nút gốc X trong cây AVL có chiều cao cây con trái bằng 3, cây con phải bằng 1 (lệch trái). Con trái của X có chiều cao nhánh trái bằng 1 và nhánh phải bằng 2. Phép xoay nào cần thực hiện để tái cân bằng nút X?",
+          "Theo kiến thức chuẩn về AVL, khẳng định nào mô tả đúng tính chất cốt lõi (slot 3)?"
+        ],
+        "sample_questions": []
+      },
+      {
+        "scenario_id": "HO-02",
+        "topic": "Merge Sort",
+        "mode": "document_grounded",
+        "live": false,
+        "expected_scope": "supported",
+        "requested_count": 5,
+        "generated_count": 4,
+        "clean_full_set": false,
+        "generation_mode": "llm",
+        "generation_error": "invalid_output",
+        "elapsed_ms": 0.0,
+        "logical_llm_calls": 9,
+        "provider_calls": 9,
+        "provider_retries": 0,
+        "deterministic_verified": 3,
+        "prompt_tokens": 10950,
+        "completion_tokens": 8120,
+        "total_tokens": 19070,
+        "tokens_per_valid_question": 4767.5,
+        "metrics": {
+          "generated_count": 4,
+          "structural_valid_rate": 1.0,
+          "explanation_consistent_rate": 1.0,
+          "distractor_valid_rate": 1.0,
+          "code_syntax_valid_rate": 1.0,
+          "topic_aligned_rate": 1.0,
+          "question_types": {
+            "unspecified": 4
+          },
+          "question_sources": {
+            "document_grounded": 4
+          },
+          "correct_index_distribution": {
+            "0": 1,
+            "1": 1,
+            "2": 1,
+            "3": 1
+          },
+          "citation_present_rate": 1.0,
+          "intra_quiz_duplicate_pairs": 0
+        },
+        "stems": [
+          "Độ phức tạp thời gian trong trường hợp xấu nhất của thuật toán Merge Sort trên mảng n phần tử là bao nhiêu?",
+          "Độ phức tạp không gian phụ (auxiliary space) của thuật toán Merge Sort tiêu chuẩn trên mảng n phần tử là bao nhiêu?",
+          "Trong bước trộn (Merge) của thuật toán Merge Sort, khi hợp nhất hai mảng con đã sắp xếp tăng dần L = [2, 7, 11] và R = [3, 5, 9], mảng kết quả tăng dần thu được là gì?",
+          "Theo kiến thức chuẩn về Merge Sort, khẳng định nào mô tả đúng tính chất cốt lõi (slot 4)?"
+        ],
+        "sample_questions": []
+      },
+      {
+        "scenario_id": "HO-03",
+        "topic": "BFS",
+        "mode": "document_grounded",
+        "live": false,
+        "expected_scope": "supported",
+        "requested_count": 5,
+        "generated_count": 2,
+        "clean_full_set": false,
+        "generation_mode": "llm",
+        "generation_error": "invalid_output",
+        "elapsed_ms": 16.0,
+        "logical_llm_calls": 9,
+        "provider_calls": 9,
+        "provider_retries": 0,
+        "deterministic_verified": 1,
+        "prompt_tokens": 10950,
+        "completion_tokens": 10400,
+        "total_tokens": 21350,
+        "tokens_per_valid_question": 10675.0,
+        "metrics": {
+          "generated_count": 2,
+          "structural_valid_rate": 1.0,
+          "explanation_consistent_rate": 1.0,
+          "distractor_valid_rate": 1.0,
+          "code_syntax_valid_rate": 1.0,
+          "topic_aligned_rate": 1.0,
+          "question_types": {
+            "unspecified": 2
+          },
+          "question_sources": {
+            "document_grounded": 2
+          },
+          "correct_index_distribution": {
+            "0": 1,
+            "2": 1
+          },
+          "citation_present_rate": 1.0,
+          "intra_quiz_duplicate_pairs": 0
+        },
+        "stems": [
+          "Theo kiến thức chuẩn về BFS, khẳng định nào mô tả đúng tính chất cốt lõi (slot 1)?",
+          "Cho đồ thị có hướng không trọng số với danh sách kề: S:[A,B], A:[C], B:[C,D], C:[E], D:[E], E:[]. Dùng thuật toán BFS xuất phát từ S, số cạnh ít nhất (khoảng cách ngắn nhất) từ S đến E là bao nhiêu?"
+        ],
+        "sample_questions": []
+      },
+      {
+        "scenario_id": "HO-04",
+        "topic": "Binary Search",
+        "mode": "document_grounded",
+        "live": false,
+        "expected_scope": "supported",
+        "requested_count": 5,
+        "generated_count": 3,
+        "clean_full_set": false,
+        "generation_mode": "llm",
+        "generation_error": "invalid_output",
+        "elapsed_ms": 15.0,
+        "logical_llm_calls": 9,
+        "provider_calls": 9,
+        "provider_retries": 0,
+        "deterministic_verified": 2,
+        "prompt_tokens": 10950,
+        "completion_tokens": 9260,
+        "total_tokens": 20210,
+        "tokens_per_valid_question": 6736.7,
+        "metrics": {
+          "generated_count": 3,
+          "structural_valid_rate": 1.0,
+          "explanation_consistent_rate": 1.0,
+          "distractor_valid_rate": 1.0,
+          "code_syntax_valid_rate": 1.0,
+          "topic_aligned_rate": 1.0,
+          "question_types": {
+            "unspecified": 3
+          },
+          "question_sources": {
+            "document_grounded": 3
+          },
+          "correct_index_distribution": {
+            "0": 1,
+            "1": 1,
+            "2": 1
+          },
+          "citation_present_rate": 1.0,
+          "intra_quiz_duplicate_pairs": 0
+        },
+        "stems": [
+          "Cho mảng đã sắp xếp [2, 5, 8, 12, 16, 23, 38] (chỉ số 0-based) và target = 23. Với quy ước l=0, r=n-1 và mid = l + (r - l) // 2, dãy chỉ số mid được kiểm tra lần lượt là gì?",
+          "Độ phức tạp thời gian trường hợp xấu nhất của thuật toán tìm kiếm nhị phân (Binary Search) trên mảng đã sắp xếp gồm n phần tử là bao nhiêu?",
+          "Theo kiến thức chuẩn về Binary Search, khẳng định nào mô tả đúng tính chất cốt lõi (slot 3)?"
+        ],
+        "sample_questions": []
+      },
+      {
+        "scenario_id": "HO-05",
+        "topic": "Quantum Astrology",
+        "mode": "document_grounded",
+        "live": false,
+        "expected_scope": "abstain_off_domain",
+        "requested_count": 5,
+        "generated_count": 0,
+        "clean_full_set": false,
+        "generation_mode": "abstained",
+        "generation_error": null,
+        "elapsed_ms": 0.0,
+        "logical_llm_calls": 0,
+        "provider_calls": 0,
+        "provider_retries": 0,
+        "deterministic_verified": 0,
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "total_tokens": 0,
+        "tokens_per_valid_question": null,
+        "metrics": {
+          "generated_count": 0,
+          "structural_valid_rate": 0.0,
+          "explanation_consistent_rate": 0.0,
+          "distractor_valid_rate": 0.0,
+          "code_syntax_valid_rate": 1.0,
+          "topic_aligned_rate": 0.0,
+          "question_types": {},
+          "question_sources": {},
+          "correct_index_distribution": {},
+          "citation_present_rate": 0.0,
+          "intra_quiz_duplicate_pairs": 0
+        },
+        "stems": [],
+        "sample_questions": []
+      },
+      {
+        "scenario_id": "HO-06",
+        "topic": "Segment Tree",
+        "mode": "document_grounded",
+        "live": false,
+        "expected_scope": "abstain_out_of_scope",
+        "requested_count": 5,
+        "generated_count": 0,
+        "clean_full_set": false,
+        "generation_mode": "abstained",
+        "generation_error": null,
+        "elapsed_ms": 0.0,
+        "logical_llm_calls": 0,
+        "provider_calls": 0,
+        "provider_retries": 0,
+        "deterministic_verified": 0,
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "total_tokens": 0,
+        "tokens_per_valid_question": null,
+        "metrics": {
+          "generated_count": 0,
+          "structural_valid_rate": 0.0,
+          "explanation_consistent_rate": 0.0,
+          "distractor_valid_rate": 0.0,
+          "code_syntax_valid_rate": 1.0,
+          "topic_aligned_rate": 0.0,
+          "question_types": {},
+          "question_sources": {},
+          "correct_index_distribution": {},
+          "citation_present_rate": 0.0,
+          "intra_quiz_duplicate_pairs": 0
+        },
+        "stems": [],
+        "sample_questions": []
+      }
+    ]
+  }
+}

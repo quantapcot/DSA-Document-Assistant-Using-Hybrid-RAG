@@ -96,6 +96,10 @@ class Settings(BaseSettings):
     CHAT_HISTORY_MAX_TOKENS: int = Field(default=320, ge=64, le=1200)
     CONVERSATIONAL_STATE_TTL_SECONDS: float = Field(default=3600.0, ge=60.0, le=86400.0)
 
+    # State 8.4: Topic-based Quiz Optimization (default: topic_based; preserves document_grounded)
+    QUIZ_DEFAULT_GENERATION_MODE: str = "topic_based"  # "topic_based" | "document_grounded"
+    QUIZ_ENABLE_E5_DEDUP: bool = True
+
     model_config = SettingsConfigDict(
         env_file=(_BACKEND_DIR.parent / ".env", _BACKEND_DIR / ".env", ".env"),
         env_file_encoding="utf-8",

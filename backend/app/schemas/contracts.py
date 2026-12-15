@@ -68,26 +68,39 @@ class ChatRequest(BaseModel):
 
 
 SourceLabel = Annotated[int, Field(strict=True, ge=1)]
+MAX_QUIZ_QUESTIONS = 5
+QuizGenerationMode = Literal["topic_based", "document_grounded"]
+QuizQuestionSource = Literal["solver_verified", "ai_generated", "document_grounded"]
+
+
+def validate_quiz_topic_value(value: str) -> str:
+    """Shared single-topic validator used by both Guest and Account Quiz endpoints."""
+    topic = " ".join(normalize("NFKC", value).split())
+    if not topic:
+        raise ValueError("Chủ đề không được để trống.")
+    if len(topic) > 150:
+        raise ValueError("Chủ đề không được vượt quá 150 ký tự.")
+    if not coherent_quiz_topic(topic):
+        raise ValueError(
+            "Mỗi bài Quiz chỉ nhận một chủ đề hoặc nhóm kiến thức liên quan. "
+            "Các mục liệt kê phải được nhận diện và thuộc cùng một nhóm."
+        )
+    return topic
 
 
 class QuizRequest(BaseModel):
     topic: str = Field(validation_alias=AliasChoices("topic", "query"))
-    num_questions: int = Field(5, ge=1, le=5)
+    num_questions: int = Field(5, ge=1, le=MAX_QUIZ_QUESTIONS)
     workspace_id: str | None = None
     corpus_id: str | None = None
+    quiz_generation_mode: QuizGenerationMode | None = None
+    allow_out_of_scope: bool = False
+    recent_stems: list[Annotated[str, Field(max_length=240)]] = Field(default_factory=list, max_length=15)
 
     @field_validator("topic")
     @classmethod
     def single_topic(cls, value: str) -> str:
-        topic = " ".join(normalize("NFKC", value).split())
-        if not topic:
-            raise ValueError("Chủ đề không được để trống.")
-        if len(topic) > 150:
-            raise ValueError("Chủ đề không được vượt quá 150 ký tự.")
-        if not coherent_quiz_topic(topic):
-            raise ValueError("Mỗi bài Quiz chỉ nhận một chủ đề hoặc nhóm kiến thức liên quan. "
-                             "Các mục liệt kê phải được nhận diện và thuộc cùng một nhóm.")
-        return topic
+        return validate_quiz_topic_value(value)
 
 
 class QuizContent(BaseModel):
@@ -97,18 +110,25 @@ class QuizContent(BaseModel):
     options: list[str] = Field(min_length=4, max_length=4)
     correct_index: int = Field(ge=0, le=3, strict=True)
     explanation: str = Field(min_length=1)
-    sources: list[SourceLabel] = Field(min_length=1, max_length=3)
+    sources: list[SourceLabel] = Field(default_factory=list, max_length=3)
 
 
 class QuizQuestion(QuizContent):
     topic: str = Field(min_length=1, max_length=150)
     evidence: list[Citation] = Field(default_factory=list)
+    question_source: QuizQuestionSource = "ai_generated"
+    question_type: Optional[str] = None
+    cognitive_level: Optional[str] = None
 
 
 class QuizResponse(RAGResponse):
     questions: list[QuizQuestion] = Field(default_factory=list)
     requested_count: int = 0
     generated_count: int = 0
+    quiz_generation_mode: QuizGenerationMode = "topic_based"
+    resolved_topic: Optional[str] = None
+    topic_scope_status: Optional[str] = None
+    warnings: list[str] = Field(default_factory=list)
 
 
 class RoadmapRequest(BaseModel):
@@ -199,10 +219,20 @@ class QuestionBlueprint(BaseModel):
     slot: int = Field(strict=True, ge=1, le=5)
     concept_id: str = Field(min_length=1)
     concept_name: str = Field(min_length=1, max_length=150)
-    dsa_attribute: Literal["definition", "complexity", "trace", "edge_case", "comparison"]
-    cognitive_level: Literal["recall", "understand", "apply"]
+    dsa_attribute: Literal[
+        "definition",
+        "complexity",
+        "trace",
+        "edge_case",
+        "comparison",
+        "code_trace",
+        "bug_detection",
+        "ds_selection",
+        "application",
+    ]
+    cognitive_level: Literal["recall", "understand", "apply", "analyze"]
     objective: str = Field(min_length=1, max_length=240)
-    source_labels: list[SourceLabel] = Field(min_length=1, max_length=3)
+    source_labels: list[SourceLabel] = Field(default_factory=list, max_length=3)
     solver_kind: Optional[str] = None
 
 # ==========================================

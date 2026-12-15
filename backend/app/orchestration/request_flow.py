@@ -27,7 +27,7 @@ from .chat_retrieval import (
     merge_cached_and_fresh_evidence,
     retrieve_chat_evidence,
 )
-from .concept_inventory import build_study_topics
+from .concept_inventory import build_study_topics, study_concept_targets
 from .conversation_context import (
     CachedEvidenceState,
     conversation_context_store,
@@ -536,6 +536,151 @@ async def retrieve_for_quiz(body, request):
     except Exception:
         logger.exception("Study evidence gathering failed")
         raise HTTPException(500, "Lỗi truy xuất tài liệu.") from None
+
+
+@dataclass(frozen=True)
+class TopicResolutionResult:
+    canonical_topic: str
+    concept_names: list[str]
+    scope_status: str  # "supported" | "category_match" | "mentioned_only" | "out_of_scope" | "confirmed_out_of_scope" | "off_domain" | "empty_workspace"
+    available_topics: list[str]
+    warnings: list[str]
+
+
+def get_loaded_quiz_embedder(request) -> Any:
+    """Return an already-loaded local E5 embedder if initialized on app state (never triggers cold model load)."""
+    engine = getattr(request.app.state, "retrieval_engine", None)
+    if engine is None:
+        return None
+    embedder = getattr(engine, "_embedder", None) or getattr(engine, "embedder", None)
+    if embedder is None:
+        return None
+    # Guard against lazy embedder wrapper that has not loaded weights yet
+    if hasattr(embedder, "_model") and getattr(embedder, "_model") is None:
+        return None
+    return embedder
+
+
+async def resolve_topic_for_quiz(body, request) -> TopicResolutionResult:
+    """Resolve quiz topic against the workspace's Scoped Concept Inventory (0 LLM calls, no Hybrid Retrieval).
+
+    Enforces bilingual VI/EN alias resolution, canonical topic normalization, and strict domain/scope checks:
+      - Empty workspace -> `empty_workspace`
+      - Fake / off-domain topic -> `off_domain` (always abstains)
+      - Valid DSA topic absent from workspace -> `out_of_scope` (abstains unless `allow_out_of_scope=True`)
+      - Mentioned-only topic -> `mentioned_only` (allowed with transparent warning)
+      - Supported concept / category -> `supported` / `category_match`
+    """
+    query = body.topic
+    engine, workspace, corpus = _study_scope(body, request)
+    started = monotonic()
+    try:
+        if await run_in_threadpool(_scope_is_empty, engine, corpus, workspace):
+            return TopicResolutionResult(
+                canonical_topic=query,
+                concept_names=[],
+                scope_status="empty_workspace",
+                available_topics=[],
+                warnings=[],
+            )
+        inventory = await run_in_threadpool(
+            build_study_topics, engine, workspace, corpus, include_mentioned_only=True,
+        )
+    except Exception:
+        logger.exception("Concept inventory resolution failed for topic=%r", query)
+        raise HTTPException(500, "Lỗi đọc phạm vi chủ đề từ tài liệu trong phiên.") from None
+    finally:
+        if metrics := study_metrics.get():
+            metrics.inventory_reads += 1
+            metrics.retrieval_ms += (monotonic() - started) * 1000
+
+    all_topics = list(inventory.topics or ())
+    supported_all = [r.name for r in all_topics if r.evidence_status == "supported"]
+    available_topics = supported_all or [r.name for r in all_topics[:8]]
+
+    norm_q = match_text(query)
+    targets = list(study_concept_targets(query))
+    if not targets:
+        targets = list(concept_targets(query))
+    recognized_names = list(dict.fromkeys(t.name for t in targets))
+    recognized_set = set(recognized_names)
+
+    direct_matches = [
+        r for r in all_topics
+        if r.name in recognized_set
+        or norm_q == match_text(r.name)
+        or any(norm_q == a for a in r.aliases)
+    ]
+    category_matches = [
+        r for r in all_topics
+        if r.category and (norm_q == match_text(r.category) or norm_q in match_text(r.category))
+    ]
+    fuzzy_matches = [
+        r for r in all_topics
+        if norm_q and (
+            norm_q in match_text(r.name)
+            or any(norm_q in a for a in r.aliases)
+        )
+    ]
+
+    matched = direct_matches or fuzzy_matches
+    is_category = False
+    if not matched and category_matches:
+        matched = category_matches
+        is_category = True
+
+    if matched:
+        sup = [r for r in matched if r.evidence_status == "supported"]
+        if sup:
+            canonical = sup[0].name if (len(recognized_names) <= 1 and not is_category and len(sup) == 1) else query
+            return TopicResolutionResult(
+                canonical_topic=canonical,
+                concept_names=[r.name for r in sup[:6]],
+                scope_status="category_match" if is_category else "supported",
+                available_topics=available_topics[:8],
+                warnings=[],
+            )
+        canonical = matched[0].name if (len(recognized_names) <= 1 and len(matched) == 1) else query
+        return TopicResolutionResult(
+            canonical_topic=canonical,
+            concept_names=[r.name for r in matched[:6]],
+            scope_status="mentioned_only",
+            available_topics=available_topics[:8],
+            warnings=[
+                f'Chủ đề "{canonical}" chỉ xuất hiện sơ lược trong tài liệu phiên học; '
+                "câu hỏi được tạo theo chuẩn kiến thức DSA cho chủ đề này (không kèm trích dẫn tài liệu)."
+            ],
+        )
+
+    # Not matched in workspace inventory: distinguish valid DSA concept vs off-domain / fake topic
+    if recognized_names:
+        canonical = recognized_names[0] if len(recognized_names) == 1 else query
+        if getattr(body, "allow_out_of_scope", False):
+            return TopicResolutionResult(
+                canonical_topic=canonical,
+                concept_names=recognized_names[:6],
+                scope_status="confirmed_out_of_scope",
+                available_topics=available_topics[:8],
+                warnings=[
+                    f'Chủ đề "{canonical}" chưa có trong tài liệu phiên học hiện tại; '
+                    "bạn đã xác nhận tạo câu hỏi theo kiến thức DSA chuẩn ngoài tài liệu tải lên."
+                ],
+            )
+        return TopicResolutionResult(
+            canonical_topic=canonical,
+            concept_names=[],
+            scope_status="out_of_scope",
+            available_topics=available_topics[:8],
+            warnings=[],
+        )
+
+    return TopicResolutionResult(
+        canonical_topic=query,
+        concept_names=[],
+        scope_status="off_domain",
+        available_topics=available_topics[:8],
+        warnings=[],
+    )
 
 
 async def resolve_quiz_concepts(body, request) -> list[str]:

@@ -126,6 +126,7 @@ def create_quiz_attempt(
         db.flush()
 
         q_rows: list[QuizAttemptQuestion] = []
+        meta_by_index: dict[int, dict[str, Any]] = {}
         for idx, q in enumerate(quiz.questions):
             q_row = QuizAttemptQuestion(
                 attempt_id=attempt.id,
@@ -139,10 +140,62 @@ def create_quiz_attempt(
             )
             db.add(q_row)
             q_rows.append(q_row)
+            meta_by_index[idx] = {
+                "question_source": getattr(q, "question_source", None),
+                "question_type": getattr(q, "question_type", None),
+                "cognitive_level": getattr(q, "cognitive_level", None),
+            }
 
         db.commit()
         db.refresh(attempt)
-        return _build_attempt_payload(attempt, q_rows, {})
+        payload = _build_attempt_payload(attempt, q_rows, {})
+        for q_view in payload["questions"]:
+            q_meta = meta_by_index.get(q_view["question_index"], {})
+            q_view.update({k: v for k, v in q_meta.items() if v is not None})
+        return payload
+
+
+def list_recent_quiz_stems(
+    engine: Engine,
+    *,
+    user_id: UUID,
+    workspace_id: str,
+    topic: str,
+    limit: int = 15,
+) -> list[str]:
+    """Return recent question stems from THIS user's own attempts in THIS workspace for anti-repeat diversity.
+
+    Strictly isolated by (user_id, workspace_id): never leaks or shares history across accounts.
+    """
+    safe_limit = max(1, min(int(limit), 30))
+    norm_topic = " ".join((topic or "").strip().casefold().split())
+    if not norm_topic:
+        return []
+    with Session(engine) as db:
+        rows = db.execute(
+            select(QuizAttemptQuestion.question_text, QuizAttempt.topic)
+            .join(QuizAttempt, QuizAttemptQuestion.attempt_id == QuizAttempt.id)
+            .where(
+                QuizAttempt.user_id == user_id,
+                QuizAttempt.workspace_id == workspace_id,
+            )
+            .order_by(QuizAttempt.created_at.desc(), QuizAttemptQuestion.question_index.asc())
+            .limit(safe_limit * 4)
+        ).all()
+    stems: list[str] = []
+    seen: set[str] = set()
+    for q_text, attempt_topic in rows:
+        a_norm = " ".join((attempt_topic or "").strip().casefold().split())
+        if a_norm != norm_topic and norm_topic not in a_norm and a_norm not in norm_topic:
+            continue
+        clean = " ".join(str(q_text or "").split())
+        if not clean or clean in seen:
+            continue
+        seen.add(clean)
+        stems.append(clean[:240])
+        if len(stems) >= safe_limit:
+            break
+    return stems
 
 
 def get_quiz_attempt(
