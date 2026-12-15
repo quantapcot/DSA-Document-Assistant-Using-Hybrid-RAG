@@ -48,11 +48,16 @@ def test_golden_loader_rejects_untrusted_bundle(tmp_path):
 
 
 def test_references_match_all_public_and_hidden_cases(golden_bank, cxx):
-    assert validate_golden_programs(golden_bank, cxx=cxx) == 176
+    expected_runs = sum(len(problem.cases) * len(problem.languages) for problem in golden_bank.problems)
+    assert len(golden_bank.problems) == 18
+    assert expected_runs == 436
+    assert validate_golden_programs(golden_bank, cxx=cxx) == expected_runs
 
 
 def test_starters_compile_and_run_for_every_language_record(golden_bank, cxx):
-    assert validate_golden_programs(golden_bank, cxx=cxx, starters=True) == 16
+    expected_starters = sum(len(problem.languages) for problem in golden_bank.problems)
+    assert expected_starters == 36
+    assert validate_golden_programs(golden_bank, cxx=cxx, starters=True) == expected_starters
 
 
 def _count(db, model):
@@ -72,29 +77,37 @@ def test_cli_seeds_as_owner_and_repeating_it_preserves_data(seed_engines, golden
         AUTH_MIGRATION_DATABASE_URL=content.url.render_as_string(hide_password=False),
         PYTHONPATH=os.pathsep.join(filter(None, [str(backend), os.getenv("PYTHONPATH")])),
     )
+    total_problems = len(golden_bank.problems)
+    total_languages = sum(len(seed.languages) for seed in golden_bank.problems)
+    total_public = sum(len(seed.public.examples) for seed in golden_bank.problems)
+    total_hidden = sum(len(seed.cases) - len(seed.public.examples) for seed in golden_bank.problems)
+    total_cases = total_public + total_hidden
     dry_run = subprocess.run(command, cwd=backend, env=env, capture_output=True, text=True, timeout=20)
     assert dry_run.returncode == 0, dry_run.stderr
-    assert dry_run.stdout.count("create ") == 8
-    assert "problems=8 languages=16 public=24 hidden=64" in dry_run.stdout
+    assert dry_run.stdout.count("create ") == total_problems
+    assert (
+        f"problems={total_problems} languages={total_languages} "
+        f"public={total_public} hidden={total_hidden}"
+    ) in dry_run.stdout
     with sessions() as db:
         assert _count(db, Problem) == 0
 
-    result = subprocess.run([*command, "--apply"], cwd=backend, env=env, capture_output=True, text=True, timeout=120)
+    result = subprocess.run([*command, "--apply"], cwd=backend, env=env, capture_output=True, text=True, timeout=180)
     assert result.returncode == 0, result.stderr
-    assert result.stdout.count("created ") == 8
+    assert result.stdout.count("created ") == total_problems
     with sessions() as db:
         problems = db.scalars(select(Problem)).all()
         original = {problem.slug: (problem.id, problem.published_version_id) for problem in problems}
-        assert len(original) == 8
-        assert _count(db, ProblemVersion) == 8
-        assert _count(db, VersionLanguage) == 16
-        assert _count(db, Topic) == len(golden_bank.topics) == 11
-        assert _count(db, SeededCase) == 88
+        assert len(original) == total_problems
+        assert _count(db, ProblemVersion) == total_problems
+        assert _count(db, VersionLanguage) == total_languages
+        assert _count(db, Topic) == len(golden_bank.topics) == 18
+        assert _count(db, SeededCase) == total_cases
         for seed in golden_bank.problems:
             problem_id, version_id = original[seed.public.slug]
             version = db.get(ProblemVersion, version_id)
             assert version.problem_id == problem_id
-            assert version.version == 1 and version.published_at is not None
+            assert version.version == seed.public.version and version.published_at is not None
             assert set(db.scalars(
                 select(Topic.slug).join(VersionTopic, VersionTopic.topic_id == Topic.id)
                 .where(VersionTopic.version_id == version_id)
@@ -105,17 +118,17 @@ def test_cli_seeds_as_owner_and_repeating_it_preserves_data(seed_engines, golden
             assert dict(db.execute(
                 select(SeededCase.visibility, func.count())
                 .where(SeededCase.version_id == version_id).group_by(SeededCase.visibility),
-            ).all()) == {"public": 3, "hidden": 8}
+            ).all()) == {"public": len(seed.public.examples), "hidden": len(seed.cases) - len(seed.public.examples)}
 
     skipped = seed_catalog(sessions, golden_bank, apply=True, cxx=cxx)
     assert {item.action for item in skipped} == {"skip"}
     with sessions() as db:
         assert {p.slug: (p.id, p.published_version_id) for p in db.scalars(select(Problem))} == original
-        assert _count(db, ProblemVersion) == 8
-        assert _count(db, VersionLanguage) == 16
-        assert _count(db, SeededCase) == 88
+        assert _count(db, ProblemVersion) == total_problems
+        assert _count(db, VersionLanguage) == total_languages
+        assert _count(db, SeededCase) == total_cases
         assert _count(db, VersionTopic) == sum(len(seed.public.topics) for seed in golden_bank.problems)
-        assert _count(db, Topic) == 11
+        assert _count(db, Topic) == 18
 
     first = golden_bank.problems[0]
     changed = replace(first, public=first.public.model_copy(update={"title": first.public.title + " revised"}))
@@ -125,6 +138,21 @@ def test_cli_seeds_as_owner_and_repeating_it_preserves_data(seed_engines, golden
     with sessions() as db:
         assert db.get(ProblemVersion, original[first.public.slug][1]).title == first.public.title
 
+    upgraded_first = replace(
+        first,
+        public=first.public.model_copy(update={"version": first.public.version + 1, "description_md": first.public.description_md + "\n\n(Bản cập nhật)"}),
+    )
+    upgraded_bank = replace(golden_bank, problems=(upgraded_first, *golden_bank.problems[1:]))
+    upgraded = seed_catalog(sessions, upgraded_bank, apply=True, cxx=cxx)
+    assert upgraded[0].action == "upgraded"
+    assert {item.action for item in upgraded[1:]} == {"skip"}
+    with sessions() as db:
+        refreshed = db.scalar(select(Problem).where(Problem.slug == first.public.slug))
+        assert refreshed.id == original[first.public.slug][0]
+        assert refreshed.published_version_id != original[first.public.slug][1]
+        assert db.get(ProblemVersion, original[first.public.slug][1]) is not None
+        assert db.get(ProblemVersion, refreshed.published_version_id).version == first.public.version + 1
+
     for role in ("api", "worker"):
         with pytest.raises(ContentConnectionBlocked):
             seed_catalog(sessionmaker(seed_engines[role]), golden_bank)
@@ -133,12 +161,12 @@ def test_cli_seeds_as_owner_and_repeating_it_preserves_data(seed_engines, golden
                 db.execute(select(VersionLanguage.reference_source))
             assert denied.value.orig.sqlstate == "42501"
             if role == "api":
-                assert db.scalar(text("SELECT count(*) FROM practice.practice_public_test_cases")) == 24
+                assert db.scalar(text("SELECT count(*) FROM practice.practice_public_test_cases")) == total_public + len(first.public.examples)
                 with pytest.raises(DBAPIError) as denied, db.begin_nested():
                     db.execute(select(SeededCase.stdin).where(SeededCase.visibility == "hidden"))
                 assert denied.value.orig.sqlstate == "42501"
             else:
-                assert db.scalar(select(func.count(SeededCase.position)).where(SeededCase.visibility == "hidden")) == 64
+                assert db.scalar(select(func.count(SeededCase.position)).where(SeededCase.visibility == "hidden")) == total_hidden + (len(first.cases) - len(first.public.examples))
 
 
 def test_seed_reports_conflict_with_existing_draft_without_writing(seed_engines, golden_bank, cxx):

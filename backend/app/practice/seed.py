@@ -40,7 +40,7 @@ class ContentConnectionBlocked(SeedError):
 class SeedItem:
     slug: str
     version: int
-    action: Literal["create", "skip", "conflict", "created"]
+    action: Literal["create", "upgrade", "skip", "conflict", "created", "upgraded"]
     languages: int
     public_cases: int
     hidden_cases: int
@@ -95,13 +95,15 @@ def _plan(db: Session, bank: GoldenBank) -> list[SeedItem]:
         conflicting_topics = [
             slug for slug in seed.public.topics if slug in existing_topics and existing_topics[slug] != bank.topics[slug]
         ]
-        action: Literal["create", "skip", "conflict"] = "create"
+        action: Literal["create", "upgrade", "skip", "conflict"] = "create"
         reason = ""
         if conflicting_topics:
             action, reason = "conflict", f"existing topic labels differ for {', '.join(conflicting_topics)}"
         elif problem is not None:
             if problem.archived_at is not None or version is None or version.published_at is None:
                 action, reason = "conflict", "slug already exists without an active published version"
+            elif seed.public.version > version.version:
+                action = "upgrade"
             elif version.version != seed.public.version:
                 action, reason = "conflict", f"active version is {version.version}"
             elif not _matches_version(db, version, seed, bank):
@@ -116,10 +118,7 @@ def _plan(db: Session, bank: GoldenBank) -> list[SeedItem]:
     return items
 
 
-def _insert_problem(db: Session, seed: ProblemSeed, bank: GoldenBank) -> None:
-    problem = Problem(slug=seed.public.slug)
-    db.add(problem)
-    db.flush()
+def _publish_version(db: Session, problem: Problem, seed: ProblemSeed, bank: GoldenBank) -> None:
     version = ProblemVersion(problem_id=problem.id, **_version_values(seed))
     db.add(version)
     db.flush()
@@ -150,6 +149,18 @@ def _insert_problem(db: Session, seed: ProblemSeed, bank: GoldenBank) -> None:
     problem.published_version_id = version.id
 
 
+def _insert_problem(db: Session, seed: ProblemSeed, bank: GoldenBank) -> None:
+    problem = Problem(slug=seed.public.slug)
+    db.add(problem)
+    db.flush()
+    _publish_version(db, problem, seed, bank)
+
+
+def _upgrade_problem(db: Session, seed: ProblemSeed, bank: GoldenBank) -> None:
+    problem = db.execute(select(Problem).where(Problem.slug == seed.public.slug).with_for_update()).scalar_one()
+    _publish_version(db, problem, seed, bank)
+
+
 def seed_catalog(
     sessions: sessionmaker, bank: GoldenBank, *, apply: bool = False, cxx: str = "g++",
 ) -> list[SeedItem]:
@@ -174,6 +185,9 @@ def seed_catalog(
             if item.action == "create":
                 _insert_problem(db, seed, bank)
                 result.append(replace(item, action="created"))
+            elif item.action == "upgrade":
+                _upgrade_problem(db, seed, bank)
+                result.append(replace(item, action="upgraded"))
             else:
                 result.append(item)
         return result
