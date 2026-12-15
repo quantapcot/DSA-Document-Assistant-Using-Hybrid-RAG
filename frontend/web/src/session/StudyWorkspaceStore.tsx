@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useSession } from "@/session/SessionContext";
 import type {
   Citation,
@@ -141,7 +141,8 @@ interface WorkspaceStoreValue {
 const WorkspaceStoreContext = createContext<WorkspaceStoreValue | null>(null);
 
 export function StudyWorkspaceStoreProvider({ children }: { children: ReactNode }) {
-  const { sessionEpoch } = useSession();
+  const { session, sessionEpoch } = useSession();
+  const prevWorkspaceIdRef = useRef<string | null>(null);
 
   const [chatMessages, setChatMessages] = useState<ChatMessageItem[]>([]);
   const [chatThreadId, setChatThreadId] = useState<string>(() => createChatThreadId());
@@ -149,15 +150,28 @@ export function StudyWorkspaceStoreProvider({ children }: { children: ReactNode 
   const [quizState, setQuizState] = useState<QuizSessionState>(DEFAULT_QUIZ_STATE);
   const [studyTopicsState, setStudyTopicsState] = useState<StudyTopicsViewState>(DEFAULT_TOPICS_STATE);
 
-  // Absolute session isolation: reset every local study state on session change/expiry/deletion
+  // Absolute session isolation: reset every local study state on session change/expiry/deletion.
+  // Preserve sessionStorage active attempt ref during initial reload hydration until the owning workspace restores;
+  // clear it immediately when leaving/deleting the owning workspace.
   useEffect(() => {
     setChatMessages([]);
     setChatThreadId(createChatThreadId());
     setChatDraft("");
     setQuizState(DEFAULT_QUIZ_STATE);
     setStudyTopicsState(DEFAULT_TOPICS_STATE);
-    saveActiveAttemptRef(null);
-  }, [sessionEpoch]);
+
+    const prevWs = prevWorkspaceIdRef.current;
+    const nextWs = session?.workspace_id ?? null;
+    if (prevWs !== null && prevWs !== nextWs) {
+      const saved = loadActiveAttemptRef();
+      if (saved && saved.workspaceId === prevWs) {
+        saveActiveAttemptRef(null);
+      }
+    }
+    if (nextWs !== null) {
+      prevWorkspaceIdRef.current = nextWs;
+    }
+  }, [session?.workspace_id, sessionEpoch]);
 
   const clearChat = useCallback(() => {
     setChatMessages([]);

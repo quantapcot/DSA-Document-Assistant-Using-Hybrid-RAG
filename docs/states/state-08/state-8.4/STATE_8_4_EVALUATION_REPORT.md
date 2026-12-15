@@ -109,9 +109,34 @@ Rà soát kỹ thuật trực tiếp trên `12` câu `ai_generated` trong file l
 - Đã bổ sung hướng dẫn chống 3 lỗi này trực tiếp vào prompt của `generate_topic_quiz()` (bắt buộc lỗi thật ở `bug_detection`, ràng buộc phân biệt duy nhất ở `application`/`ds_selection`, và nhắc quy ước dấu `bf` cho AVL) — **không chạy lại live benchmark lần 2 để bảo toàn quota demo**, do đó hiệu quả của bản tinh chỉnh prompt này chưa được đo live lại (`NOT RE-MEASURED LIVE`).
 - Giữ nghiêm cờ **`human_verified = false`** và khuyến nghị giữ chế độ `document_grounded` cho kịch bản cần độ chặt trích dẫn cao nhất, đồng thời luôn hiển thị rõ nhãn `Kiểm chứng thuật toán` vs. `AI theo chủ đề` trên UI.
 
+### 4.3. Kiểm Chứng Live Groq Sau Bản Sửa Independent Review (`Post-Fix`, `comparison_state84_live_postfix.json`)
+
+> **Lưu ý tính trung thực:** Các số liệu gốc tại commit `b71f301` ở Mục `2.1` và `4.2` được giữ nguyên toàn vẹn. Bảng dưới đây ghi nhận **riêng biệt** kết quả chạy live Groq sau bản sửa P0 (Verified Bug Templates + Deterministic Risk Detectors + Selective High-Risk Batch Audit giới hạn `<= 2` logical calls) trên cùng `3` kịch bản đại diện (`DEV-01 Binary Search Tree`, `HO-01 AVL`, `HO-02 Merge Sort`, `human_verified = false`, lưu đầy đủ toàn bộ `15/15` câu trong `evaluation/state8_quiz/results/comparison_state84_live_postfix.json`).
+
+| Chỉ số | Document-grounded (Gốc `b71f301`) | Topic-based (Trước sửa `b71f301`) | Topic-based (Sau sửa P0 — Post-Fix) | So với Doc-grounded |
+|---|---|---|---|---|
+| **Yield (`generated / requested`)** | `15/15` (`100%`) | `15/15` (`100%`) | **`15/15` (`100%`)** | Giữ nguyên `100%` |
+| **Clean Full-Set Rate** | `3/3` (`100%`) | `3/3` (`100%`) | **`3/3` (`100%`)** | Giữ nguyên `100%` |
+| **Avg Logical LLM Calls / Quiz** | `4.00` | `1.33` | **`2.00`** *(trần cứng `<= 2`)* | **`-50.0%`** |
+| **Avg Actual Provider Calls / Quiz** | `5.33` | `1.33` | **`2.00`** (`0` retries) | **`-62.5%`** |
+| **Tổng Tokens (`3` quizzes)** | `22,082` | `7,913` | **`8,832`** | **`-60.0%`** |
+| **Tokens / Valid Question** | `1,472.1` | `527.5` | **`588.8`** | **`-60.0%`** |
+| **Độ trễ trung bình / Quiz (ms)** | `62,906 ms` | `22,418 ms` | **`22,614 ms`** *(`4.5s–5.2s` trên `DEV-01`/`HO-02`; `58.1s` trên `HO-01` do Groq rolling TPM)* | **`-64.1%`** |
+| **Nguồn câu hỏi (`solver_verified : ai_generated`)** | `6 : 9` (`document_grounded`) | `3 : 12` | **`6 : 9`** (`3` trace + `3` verified bug + `9` AI) | Tách bạch minh bạch |
+| **Phân bố đáp án (`0:1:2:3`)** | `3 : 4 : 4 : 4` | `3 : 5 : 4 : 3` | **`3 : 5 : 2 : 5`** | Cân bằng đều |
+| **Question Correctness (rà soát kỹ sư, `human_verified=false`)** | — | `12/15` (`80.0%`) | **`15/15` (`100%`)** | Khắc phục `3/3` lớp lỗi P0 |
+| **Answer Correctness (rà soát kỹ sư, `human_verified=false`)** | — | `12/15` (`80.0%`) | **`15/15` (`100%`)** | **`0/9` lỗi ngữ nghĩa AI** *(trước sửa: `3/12`)* |
+
+**Kết quả kiểm định từng lớp lỗi P0 trên tập Post-Fix (`15/15` câu đã lưu đầy đủ và kiểm tra thủ công từng câu):**
+1. **Lỗi dấu AVL (`HO-01`):** Câu `solver_verified` Q1 (`bf = 1 - 3 = -2`, con phải `bf = 1 - 2 = -1` → `RR`), câu `solver_verified` Q2 (`insert_avl` thiếu nhánh `bf < -1` cho `[15, 25, 35]`), và câu `ai_generated` Q5 (`bf(X) = +2`, con trái `bf = -1` → xoay kép Trái-Phải `LR`) đều **100% nhất quán dấu toán học**.
+2. **Lỗi `bug_detection` giả (`DEV-01`, `HO-01`, `HO-02`):** Cả `3/3` câu `bug_detection` đều sử dụng template lỗi thuật toán đã kiểm chứng bằng Python (BST Delete thiếu `root.right = delete(root.right, succ.key)`, AVL thiếu nhánh xoay phải RR, Merge Sort thiếu `res.extend(L[i:]); res.extend(R[j:])`) — `0` lỗi giả, `100%` AST hợp lệ.
+3. **Lỗi thiếu khối mã / đa đáp án mơ hồ (`HO-02`):** Bộ lọc `_has_missing_code_snippet` đã bắt sống lỗi LLM quên khối mã ```` ``` ```` ở slot 4 của `HO-02` ngay trong lúc chạy thực (`study_output reason=missing_code_snippet slot=4`) và thay thế thành công bằng câu đạt chuẩn trong Call #2. Câu `ds_selection` của `DEV-01` (Q4) đặt ràng buộc phân biệt rõ (`O(log n)` xấu nhất + duyệt tăng dần) nên chỉ `AVL Tree` đáp ứng duy nhất.
+4. **Ghi nhận trung thực về độ sắc của distractor (`human_verified = false`):** Trong `9` câu `ai_generated`, có `2` câu có phương án nhiễu đúng ở nghĩa tổng quát nhưng kém đặc hiệu hơn đáp án chọn (`DEV-01 Q3` phương án A đúng chung về duyệt có thứ tự dù đề hỏi kịch bản không cần thứ tự; `HO-01 Q3` phương án D là tính chất chung của BST chứ không phải bất biến riêng của AVL). Cả hai câu vẫn có đáp án đúng rõ ràng nhất, nhưng được ghi nhận minh bạch để không thổi phồng kết quả và tiếp tục giữ cờ **`human_verified = false`**.
+
 ---
 
 ## 5. Kết Luận Đánh Giá State 8.4
 
-- **Đã chứng minh bằng thực nghiệm live (`n = 3` chủ đề, `15` câu/chế độ):** Topic-based Quiz giảm **`75.0%`** số provider calls/quiz (`5.33 → 1.33`), giảm **`64.2%`** tokens/câu (`1,472.1 → 527.5`), giảm **`64.4%`** độ trễ trung bình (`62.9s → 22.4s`, chỉ `4.2s–6.8s` khi không chạm rolling TPM), giảm lặp cross-attempt từ `60%` xuống `20%`, đạt `100%` yield/clean full-set và bao phủ đủ `9/9` dạng câu hỏi DSA mà không giả tạo citation.
-- **Đánh đổi được ghi nhận minh bạch:** Việc loại bỏ LLM Answer Checker bắt buộc giúp giảm chi phí và độ trễ rất mạnh, nhưng làm lộ ra lỗi ngữ nghĩa tinh vi ở một số câu `ai_generated` (như dấu AVL hoặc `bug_detection` giả). Đây là ranh giới kỹ thuật rõ ràng giữa câu `solver_verified` (`100%` đúng toán học) và câu `ai_generated` (`human_verified = false`).
+- **Trước bản sửa Independent Review (`b71f301`, `n = 3` chủ đề, `15` câu/chế độ):** Topic-based Quiz giảm `75.0%` provider calls (`5.33 → 1.33`), giảm `64.2%` tokens/câu (`1,472.1 → 527.5`), nhưng phát sinh `3/12` lỗi ngữ nghĩa ở câu `ai_generated`.
+- **Sau bản sửa Independent Review (`Post-Fix`, cùng `n = 3` chủ đề, `15` câu):** Bổ sung Verified Bug Templates + Deterministic Risk Detectors + Selective High-Risk Batch Audit giữ trần cứng `<= 2` logical calls/quiz đã nâng **Question & Answer Correctness lên `15/15` (`100%`, `0/9` lỗi ngữ nghĩa AI, `6/6` solver chuẩn toán học)** trong khi vẫn giảm **`62.5%` provider calls (`5.33 → 2.00`)**, **`60.0%` tokens/câu (`1,472.1 → 588.8`)**, và **`64.1%` độ trễ trung bình (`62.9s → 22.6s`, chỉ `4.5s–5.2s` khi không chạm rolling TPM)**.
+- **Trạng thái nghiệm thu:** Đạt toàn bộ mandatory gates kỹ thuật (offline unit/integration, PG16 `6c03`, frontend Vitest/lint/build, post-fix live Groq, và `10/10` Real Chrome Live Browser E2E), đồng thời giữ minh bạch **`human_verified = false`** cho mọi số liệu đánh giá ngữ nghĩa live.

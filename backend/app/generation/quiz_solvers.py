@@ -1638,6 +1638,472 @@ _TOPIC_SOLVER_REGISTRY: tuple[tuple[tuple[str, ...], Any], ...] = (
 )
 
 
+# ==============================================================================
+# STATE 8.4 P0 — VERIFIED PARAMETERIZED BUG DETECTION PATTERNS (STATIC, NO EVAL)
+# Each snippet is a textbook-verified Python implementation with ONE genuine,
+# unmistakable logic/boundary bug and concrete counterexample — eliminating
+# LLM hallucinations that claim a bug on correct code.
+# ==============================================================================
+
+def _bug_bst_delete_no_reattach(rng: random.Random) -> dict[str, Any]:
+    root_k = rng.choice([15, 20, 30, 50])
+    left_k = root_k - rng.choice([5, 8, 10])
+    right_k = root_k + rng.choice([10, 12, 15])
+    succ_k = root_k + rng.choice([3, 4, 5])
+    return {
+        "bug_kind": "bst_delete_duplicate_successor",
+        "question": (
+            f"Đoạn mã Python sau cài đặt hàm xóa nút trong Binary Search Tree (BST), nhưng chứa đúng một lỗi logic. "
+            f"Khi cây có các khóa [{root_k}, {left_k}, {right_k}, {succ_k}] và gọi `delete(root, {root_k})`, lỗi nào xảy ra?\n"
+            "```python\n"
+            "def delete(root, key):\n"
+            "    if not root:\n"
+            "        return None\n"
+            "    if key < root.key:\n"
+            "        root.left = delete(root.left, key)\n"
+            "    elif key > root.key:\n"
+            "        root.right = delete(root.right, key)\n"
+            "    else:\n"
+            "        if not root.left:\n"
+            "            return root.right\n"
+            "        if not root.right:\n"
+            "            return root.left\n"
+            "        succ = root.right\n"
+            "        while succ.left:\n"
+            "            succ = succ.left\n"
+            "        root.key = succ.key\n"
+            "    return root\n"
+            "```"
+        ),
+        "correct_opt": (
+            f"Sau khi gán `root.key = succ.key`, hàm quên xóa nút kế tiếp `{succ_k}` ở cây con phải "
+            "(`root.right = delete(root.right, succ.key)`), khiến khóa bị trùng lặp trong BST."
+        ),
+        "distractors": [
+            "Hàm trả về `None` ngay cả khi khóa cần xóa tồn tại ở cây con trái.",
+            "Vòng lặp `while succ.left:` luôn chạy vô hạn vì BST có chu trình.",
+            "Hàm không xử lý trường hợp nút bị xóa là nút lá (không có con nào).",
+        ],
+        "explanation": (
+            f"Khi xóa nút có đủ 2 con ({root_k}), hàm chép khóa của inorder successor ({succ_k}) lên gốc "
+            f"nhưng thiếu dòng `root.right = delete(root.right, succ.key)` nên khóa {succ_k} xuất hiện hai lần và vi phạm bất biến BST."
+        ),
+    }
+
+
+def _bug_avl_missing_right_heavy(rng: random.Random) -> dict[str, Any]:
+    k1 = rng.choice([10, 15, 20])
+    k2, k3 = k1 + 10, k1 + 20
+    return {
+        "bug_kind": "avl_missing_rr_rebalance",
+        "question": (
+            f"Đoạn mã Python sau cài đặt chèn nút vào cây AVL (quy ước `bf = height(left) - height(right)`). "
+            f"Khi chèn tuần tự `[{k1}, {k2}, {k3}]`, cây thu được bị mất cân bằng. Nguyên nhân chính xác là gì?\n"
+            "```python\n"
+            "def insert_avl(node, key):\n"
+            "    if not node:\n"
+            "        return Node(key)\n"
+            "    if key < node.key:\n"
+            "        node.left = insert_avl(node.left, key)\n"
+            "    else:\n"
+            "        node.right = insert_avl(node.right, key)\n"
+            "    node.height = max(height(node.left), height(node.right)) + 1\n"
+            "    bf = height(node.left) - height(node.right)\n"
+            "    if bf > 1 and key < node.left.key:\n"
+            "        return rotate_right(node)\n"
+            "    return node\n"
+            "```"
+        ),
+        "correct_opt": (
+            "Hàm chỉ xử lý nhánh lệch trái (`bf > 1`), bỏ sót hoàn toàn nhánh lệch phải (`bf < -1`, "
+            "cụ thể là trường hợp RR cần `rotate_left(node)`)."
+        ),
+        "distractors": [
+            "Công thức `bf = height(node.left) - height(node.right)` sai dấu nên không thể nhận diện cây lệch.",
+            "Đoạn mã cập nhật `node.height` trước khi gọi đệ quy chèn vào cây con.",
+            "Hàm dùng `key < node.key` thay vì `key <= node.key` nên không chèn được các khóa tăng dần.",
+        ],
+        "explanation": (
+            f"Chèn tăng dần [{k1}, {k2}, {k3}] tạo nhánh lệch phải tại gốc {k1} với bf = -2 (trường hợp RR). "
+            "Hàm chỉ kiểm tra `bf > 1` và thiếu `if bf < -1 and key > node.right.key: return rotate_left(node)`."
+        ),
+    }
+
+
+def _bug_merge_sort_missing_tail(rng: random.Random) -> dict[str, Any]:
+    l_vals = sorted(rng.sample(range(2, 30), 3))
+    r_vals = sorted(rng.sample(range(31, 60), 3))
+    return {
+        "bug_kind": "merge_sort_missing_remaining_elements",
+        "question": (
+            f"Đoạn mã hàm `merge(L, R)` của Merge Sort dưới đây chứa đúng một lỗi logic. "
+            f"Với `L = {_format_list(l_vals)}` và `R = {_format_list(r_vals)}`, hàm trả về kết quả sai vì lý do nào?\n"
+            "```python\n"
+            "def merge(L, R):\n"
+            "    res = []\n"
+            "    i = j = 0\n"
+            "    while i < len(L) and j < len(R):\n"
+            "        if L[i] <= R[j]:\n"
+            "            res.append(L[i])\n"
+            "            i += 1\n"
+            "        else:\n"
+            "            res.append(R[j])\n"
+            "            j += 1\n"
+            "    return res\n"
+            "```"
+        ),
+        "correct_opt": (
+            "Sau vòng lặp `while`, hàm quên nối các phần tử còn dư ở `L[i:]` và `R[j:]` vào `res`, "
+            f"nên toàn bộ phần tử còn lại của `R` ({_format_list(r_vals)}) bị mất."
+        ),
+        "distractors": [
+            "Điều kiện `L[i] <= R[j]` làm mất tính ổn định (stability) của Merge Sort.",
+            "Vòng lặp `while` bị lỗi `IndexError` ngay ở bước lặp đầu tiên khi `i = 0, j = 0`.",
+            "Hàm cần sắp xếp lại `res` bằng `res.sort()` trước khi trả về.",
+        ],
+        "explanation": (
+            f"Vì mọi phần tử của L đều nhỏ hơn R, vòng lặp dừng khi `i == len(L)` và `j == 0`; "
+            "thiếu `res.extend(L[i:]); res.extend(R[j:])` làm mất sạch các phần tử còn lại của R."
+        ),
+    }
+
+
+def _bug_binary_search_infinite_loop(rng: random.Random) -> dict[str, Any]:
+    arr = sorted(rng.sample(range(5, 50), 5))
+    target = arr[-1]
+    return {
+        "bug_kind": "binary_search_no_mid_plus_one",
+        "question": (
+            f"Đoạn mã Binary Search dưới đây tìm `target = {target}` trong mảng đã sắp xếp `arr = {_format_list(arr)}`. "
+            "Lỗi logic nào khiến hàm rơi vào vòng lặp vô hạn?\n"
+            "```python\n"
+            "def binary_search(arr, target):\n"
+            "    left, right = 0, len(arr) - 1\n"
+            "    while left <= right:\n"
+            "        mid = (left + right) // 2\n"
+            "        if arr[mid] == target:\n"
+            "            return mid\n"
+            "        if arr[mid] < target:\n"
+            "            left = mid\n"
+            "        else:\n"
+            "            right = mid - 1\n"
+            "    return -1\n"
+            "```"
+        ),
+        "correct_opt": (
+            "Khi `arr[mid] < target`, hàm gán `left = mid` thay vì `left = mid + 1`; khi còn 2 phần tử "
+            "(`left = 3, right = 4`), `mid = 3` không đổi dẫn tới vòng lặp vô hạn."
+        ),
+        "distractors": [
+            "Biểu thức `mid = (left + right) // 2` luôn làm tròn lên nên bỏ qua phần tử đầu mảng.",
+            "Điều kiện vòng lặp `while left <= right:` phải sửa thành `while left < right:` mới tìm được phần tử cuối.",
+            "Hàm trả về `mid` thay vì `arr[mid]` nên kết quả bị sai.",
+        ],
+        "explanation": (
+            f"Với mảng 5 phần tử và target = {target} (ở chỉ số 4), khi left = 3, right = 4 thì mid = (3+4)//2 = 3; "
+            "vì arr[3] < target và `left = mid` giữ nguyên left = 3 nên vòng lặp chạy vô hạn. Cần sửa thành `left = mid + 1`."
+        ),
+    }
+
+
+def _bug_bfs_uses_pop_instead_of_popleft(rng: random.Random) -> dict[str, Any]:
+    start = rng.choice(["A", "S"])
+    return {
+        "bug_kind": "bfs_stack_pop_mistake",
+        "question": (
+            f"Đoạn mã Python sau nhằm cài đặt duyệt theo chiều rộng (BFS) từ đỉnh `'{start}'` bằng `collections.deque`, "
+            "nhưng lại không duyệt theo từng lớp khoảng cách. Lỗi nằm ở đâu?\n"
+            "```python\n"
+            "from collections import deque\n"
+            "def bfs(adj, start):\n"
+            "    visited = {start}\n"
+            "    q = deque([start])\n"
+            "    order = []\n"
+            "    while q:\n"
+            "        u = q.pop()\n"
+            "        order.append(u)\n"
+            "        for v in adj[u]:\n"
+            "            if v not in visited:\n"
+            "                visited.add(v)\n"
+            "                q.append(v)\n"
+            "    return order\n"
+            "```"
+        ),
+        "correct_opt": (
+            "Hàm gọi `q.pop()` (lấy phần tử ở cuối theo LIFO như Stack) thay vì `q.popleft()` (lấy phần tử ở đầu theo FIFO của Queue)."
+        ),
+        "distractors": [
+            "Đánh dấu `visited.add(v)` ngay khi đưa vào hàng đợi làm bỏ sót đỉnh kề.",
+            "Không thể khởi tạo `deque([start])` với một phần tử ban đầu.",
+            "Thứ tự `order.append(u)` trước vòng `for` làm đảo ngược toàn bộ kết quả BFS.",
+        ],
+        "explanation": (
+            "BFS bắt buộc dùng hàng đợi FIFO (`q.popleft()`). Dùng `q.pop()` biến `deque` thành ngăn xếp LIFO "
+            "nên thuật toán đi sâu từng nhánh thay vì duyệt theo từng lớp khoảng cách."
+        ),
+    }
+
+
+def _bug_dijkstra_wrong_relax_sign(rng: random.Random) -> dict[str, Any]:
+    start = rng.choice(["A", "S"])
+    return {
+        "bug_kind": "dijkstra_wrong_relax_comparison",
+        "question": (
+            f"Đoạn mã Python cài đặt vòng lặp giãn cạnh (relax) trong thuật toán Dijkstra từ đỉnh `'{start}'` "
+            "(đồ thị trọng số không âm) chứa một lỗi logic nghiêm trọng. Lỗi đó là gì?\n"
+            "```python\n"
+            "import heapq\n"
+            "def dijkstra(adj, start):\n"
+            "    dist = {start: 0}\n"
+            "    pq = [(0, start)]\n"
+            "    while pq:\n"
+            "        d, u = heapq.heappop(pq)\n"
+            "        if d > dist.get(u, float('inf')):\n"
+            "            continue\n"
+            "        for v, w in adj[u]:\n"
+            "            if d + w > dist.get(v, float('inf')):\n"
+            "                dist[v] = d + w\n"
+            "                heapq.heappush(pq, (d + w, v))\n"
+            "    return dist\n"
+            "```"
+        ),
+        "correct_opt": (
+            "Điều kiện giãn cạnh viết sai dấu `d + w > dist.get(v, float('inf'))` thay vì `<`, "
+            "khiến mọi đỉnh chưa thăm (đang là `+inf`) không bao giờ được cập nhật."
+        ),
+        "distractors": [
+            "Câu lệnh `if d > dist.get(u, float('inf')): continue` loại bỏ nhầm đỉnh có đường đi ngắn nhất.",
+            "`heapq.heappop(pq)` lấy phần tử lớn nhất thay vì nhỏ nhất nên không dùng được cho Dijkstra.",
+            "Không được khởi tạo `dist = {start: 0}` mà phải khởi tạo bằng `1`.",
+        ],
+        "explanation": (
+            "Vì khoảng cách ban đầu của các đỉnh khác là `float('inf')`, điều kiện `d + w > inf` luôn sai, "
+            "nên không có cạnh nào được giãn. Cần sửa thành `if d + w < dist.get(v, float('inf')):`."
+        ),
+    }
+
+
+def _bug_hash_tombstone_stop(rng: random.Random) -> dict[str, Any]:
+    size = rng.choice([7, 11])
+    return {
+        "bug_kind": "hash_linear_probing_tombstone_stop",
+        "question": (
+            f"Đoạn mã tìm kiếm khóa trên bảng băm kích thước `M = {size}` dùng Linear Probing "
+            "(ô trống là `None`, ô đã xóa được đánh dấu là `'DELETED'`) có lỗi logic nào?\n"
+            "```python\n"
+            "def search(table, key):\n"
+            "    m = len(table)\n"
+            "    idx = key % m\n"
+            "    for _ in range(m):\n"
+            "        if table[idx] is None or table[idx] == 'DELETED':\n"
+            "            return -1\n"
+            "        if table[idx] == key:\n"
+            "            return idx\n"
+            "        idx = (idx + 1) % m\n"
+            "    return -1\n"
+            "```"
+        ),
+        "correct_opt": (
+            "Hàm dừng tìm kiếm ngay khi gặp `'DELETED'` (tombstone), làm đứt chuỗi dò và trả về `-1` "
+            "dù khóa cần tìm vẫn nằm ở các ô phía sau trong chuỗi Linear Probing."
+        ),
+        "distractors": [
+            "Công thức `(idx + 1) % m` không quay vòng về chỉ số `0` khi chạm cuối bảng.",
+            "Hàm phải dừng khi gặp `table[idx] != key` ngay ở bước đầu tiên.",
+            "Vòng lặp `for _ in range(m)` luôn chạy vô hạn nếu bảng đầy.",
+        ],
+        "explanation": (
+            "Trong Open Addressing / Linear Probing, chỉ dừng khi gặp ô thật sự trống (`None`). "
+            "Khi gặp `'DELETED'`, hàm phải tiếp tục bước dò sang `(idx + 1) % m`."
+        ),
+    }
+
+
+def _bug_stack_missing_empty_check(rng: random.Random) -> dict[str, Any]:
+    sample = rng.choice(["(()", "((()", "()("])
+    return {
+        "bug_kind": "stack_parentheses_missing_final_empty_check",
+        "question": (
+            f"Đoạn mã kiểm tra chuỗi ngoặc tròn hợp lệ bằng Stack dưới đây trả về `True` sai cho chuỗi `'{sample}'`. "
+            "Lỗi logic nằm ở đâu?\n"
+            "```python\n"
+            "def is_valid(s):\n"
+            "    st = []\n"
+            "    for ch in s:\n"
+            "        if ch == '(':\n"
+            "            st.append(ch)\n"
+            "        elif ch == ')':\n"
+            "            if not st:\n"
+            "                return False\n"
+            "            st.pop()\n"
+            "    return True\n"
+            "```"
+        ),
+        "correct_opt": (
+            "Cuối hàm trả về `True` cố định thay vì `return len(st) == 0`, nên bỏ sót các ngoặc mở `'('` còn dư chưa được đóng trong ngăn xếp."
+        ),
+        "distractors": [
+            "Khi gặp `')'` mà `not st`, hàm phải gọi `st.pop()` trước khi trả về `False`.",
+            "Ngăn xếp phải dùng `st.pop(0)` thay vì `st.pop()` để đúng nguyên tắc LIFO.",
+            "Vòng lặp `for ch in s` không duyệt ký tự cuối cùng của chuỗi.",
+        ],
+        "explanation": (
+            f"Với chuỗi '{sample}', sau khi duyệt hết vẫn còn ký tự '(' trong `st`, nhưng hàm vẫn trả `True`. "
+            "Cần sửa dòng cuối thành `return len(st) == 0`."
+        ),
+    }
+
+
+def _bug_heap_sift_down_wrong_child(rng: random.Random) -> dict[str, Any]:
+    return {
+        "bug_kind": "min_heap_sift_down_picks_larger_child",
+        "question": (
+            "Đoạn mã `sift_down` cho Binary Min-Heap (0-based) dưới đây bị vi phạm tính chất Min-Heap sau khi gọi. "
+            "Lỗi logic nằm ở dòng nào?\n"
+            "```python\n"
+            "def sift_down(h, i):\n"
+            "    n = len(h)\n"
+            "    while 2 * i + 1 < n:\n"
+            "        left, right = 2 * i + 1, 2 * i + 2\n"
+            "        pick = left\n"
+            "        if right < n and h[right] > h[left]:\n"
+            "            pick = right\n"
+            "        if h[i] <= h[pick]:\n"
+            "            break\n"
+            "        h[i], h[pick] = h[pick], h[i]\n"
+            "        i = pick\n"
+            "```"
+        ),
+        "correct_opt": (
+            "Điều kiện `h[right] > h[left]` chọn con **lớn hơn** thay vì con **nhỏ hơn** (`h[right] < h[left]`), "
+            "khiến phần tử lớn hơn bị đẩy lên làm cha trong Min-Heap."
+        ),
+        "distractors": [
+            "Chỉ số con trái/phải của mảng 0-based phải là `2 * i` và `2 * i + 1`.",
+            "Điều kiện vòng lặp `while 2 * i + 1 < n:` bỏ qua trường hợp nút có cả hai con.",
+            "Điều kiện `if h[i] <= h[pick]: break` phải đổi thành `>=` mới đúng Min-Heap.",
+        ],
+        "explanation": (
+            "Trong Min-Heap, khi đẩy nút xuống phải so sánh với con nhỏ hơn để bảo đảm nút cha mới nhỏ hơn hoặc bằng cả hai con; "
+            "do đó cần sửa `h[right] > h[left]` thành `h[right] < h[left]`."
+        ),
+    }
+
+
+def _bug_quicksort_missing_base_case(rng: random.Random) -> dict[str, Any]:
+    return {
+        "bug_kind": "quicksort_missing_base_case",
+        "question": (
+            "Đoạn mã cài đặt Quick Sort đệ quy dưới đây bị lỗi `RecursionError` (tràn ngăn xếp đệ quy) với mọi mảng đầu vào. "
+            "Nguyên nhân chính xác là gì?\n"
+            "```python\n"
+            "def quicksort(arr):\n"
+            "    pivot = arr[0]\n"
+            "    less = [x for x in arr[1:] if x <= pivot]\n"
+            "    greater = [x for x in arr[1:] if x > pivot]\n"
+            "    return quicksort(less) + [pivot] + quicksort(greater)\n"
+            "```"
+        ),
+        "correct_opt": (
+            "Hàm thiếu điều kiện dừng cơ sở (`if len(arr) <= 1: return arr`), nên tiếp tục gọi đệ quy trên mảng rỗng và gây `IndexError`/`RecursionError`."
+        ),
+        "distractors": [
+            "Chọn `pivot = arr[0]` không bao giờ chia được mảng có phần tử trùng nhau.",
+            "Phép nối danh sách `+` không bảo toàn thứ tự giữa `less`, `[pivot]` và `greater`.",
+            "Điều kiện `x <= pivot` phải sửa thành `x < pivot` mới tránh đệ quy vô hạn.",
+        ],
+        "explanation": (
+            "Không có điều kiện cơ sở `if len(arr) <= 1: return arr`, lời gọi đệ quy sẽ truyền danh sách rỗng `[]` "
+            "và truy cập `arr[0]` gây lỗi hoặc không dừng được."
+        ),
+    }
+
+
+_VERIFIED_BUG_REGISTRY: tuple[tuple[tuple[str, ...], Any], ...] = (
+    (("bst", "binary search tree", "cây nhị phân tìm kiếm", "cây tìm kiếm nhị phân"), _bug_bst_delete_no_reattach),
+    (("avl",), _bug_avl_missing_right_heavy),
+    (("merge sort", "mergesort", "sắp xếp trộn"), _bug_merge_sort_missing_tail),
+    (("binary search", "tìm kiếm nhị phân"), _bug_binary_search_infinite_loop),
+    (("bfs", "breadth", "chiều rộng"), _bug_bfs_uses_pop_instead_of_popleft),
+    (("dijkstra",), _bug_dijkstra_wrong_relax_sign),
+    (("hash", "bảng băm", "băm", "linear probing", "open addressing"), _bug_hash_tombstone_stop),
+    (("stack", "ngăn xếp", "lifo"), _bug_stack_missing_empty_check),
+    (("heap", "đống", "priority queue", "hàng đợi ưu tiên"), _bug_heap_sift_down_wrong_child),
+    (("quick sort", "quicksort", "sắp xếp nhanh"), _bug_quicksort_missing_base_case),
+)
+
+
+def build_verified_bug_questions(
+    topic: str,
+    pending_slots: Sequence[int],
+    *,
+    concept_names: Sequence[str] | None = None,
+    max_count: int = 1,
+    seed: int | None = None,
+    avoid_stems: Sequence[str] | None = None,
+) -> list[dict[str, Any]]:
+    """Emit verified static-template bug_detection questions (0 LLM calls, zero eval/exec)."""
+    cap = min(max(0, int(max_count)), 1, len(pending_slots))
+    if cap <= 0:
+        return []
+
+    norm_topic = f" {' '.join([topic, *(concept_names or ())]).casefold()} "
+    is_bst_only = (
+        any(k in norm_topic for k in ("bst", "binary search tree", "cây nhị phân tìm kiếm", "cây tìm kiếm nhị phân"))
+        and "binary search " not in norm_topic.replace("binary search tree", "")
+    )
+
+    matching_gens = []
+    for keywords, gen_fn in _VERIFIED_BUG_REGISTRY:
+        if gen_fn is _bug_binary_search_infinite_loop and is_bst_only:
+            continue
+        if any(kw in norm_topic for kw in keywords):
+            matching_gens.append(gen_fn)
+    if not matching_gens:
+        return []
+
+    rng = random.Random(seed) if seed is not None else random.Random()
+    rng.shuffle(matching_gens)
+    avoid_norms = [_norm_stem(s) for s in (avoid_stems or ()) if s]
+    results: list[dict[str, Any]] = []
+    slot_iter = iter(pending_slots)
+
+    for gen_fn in matching_gens:
+        if len(results) >= cap:
+            break
+        raw = gen_fn(rng)
+        if not raw or _is_stem_avoided(raw["question"], avoid_norms):
+            continue
+        correct_opt = str(raw["correct_opt"]).strip()
+        distractors = [str(d).strip() for d in raw["distractors"] if str(d).strip() and str(d).strip().casefold() != correct_opt.casefold()]
+        if len(distractors) != 3:
+            continue
+        try:
+            slot = next(slot_iter)
+        except StopIteration:
+            break
+        options = [correct_opt, *distractors]
+        rng.shuffle(options)
+        correct_index = options.index(correct_opt)
+        avoid_norms.append(_norm_stem(raw["question"]))
+        results.append(
+            {
+                "slot": slot,
+                "question": raw["question"],
+                "options": options,
+                "correct_index": correct_index,
+                "explanation": raw["explanation"],
+                "sources": [],
+                "solver_kind": f"verified_bug:{raw['bug_kind']}",
+                "problem_spec": {"bug_kind": raw["bug_kind"]},
+                "question_source": "solver_verified",
+                "question_type": "bug_detection",
+                "cognitive_level": "analyze",
+            }
+        )
+    return results
+
+
 def build_topic_solver_questions(
     topic: str,
     pending_slots: Sequence[int],

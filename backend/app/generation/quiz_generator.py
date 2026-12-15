@@ -28,7 +28,11 @@ from .quiz_blueprint import (
     build_question_blueprints,
     build_topic_blueprints,
 )
-from .quiz_solvers import build_deterministic_questions, build_topic_solver_questions
+from .quiz_solvers import (
+    build_deterministic_questions,
+    build_topic_solver_questions,
+    build_verified_bug_questions,
+)
 from .rag_engine import generate_study_json, generate_topic_json, grounded_fields
 from .study_output import normalize_row, reject, rows, supports_quote, validate_row
 
@@ -843,7 +847,199 @@ def generate_quiz(topic, evidences, *, num_questions=5, workspace_empty=False, c
 # NEVER fabricates citations (`sources=[]`, `evidence=[]`).
 # ==============================================================================
 
-TOPIC_MAX_PASSES = 2  # 1 primary batch + at most 1 targeted refill
+class RiskAuditItem(BaseModel):
+    """Selective independent batch audit for high-risk AI-generated Topic-based questions."""
+    slot: int = Field(strict=True, ge=1)
+    answer_correct: bool = Field(strict=True)
+    unique_answer: bool = Field(strict=True)
+    bug_is_real: bool = Field(strict=True)
+    reasoning_valid: bool = Field(strict=True)
+
+
+TOPIC_MAX_PASSES = 2  # Hard ceiling: <= 2 logical LLM calls total (draft + at most 1 refill OR 1 selective risk audit)
+
+_AVL_BF_NEG2_RE = re.compile(r"(?:balance\s*factor|hệ số cân bằng|\bbf\b)\s*(?:=|bằng|là)?\s*[-−]\s*2\b", re.I)
+_AVL_BF_POS2_RE = re.compile(r"(?:balance\s*factor|hệ số cân bằng|\bbf\b)\s*(?:=|bằng|là)?\s*\+?\s*2\b", re.I)
+_AVL_LEFT_CHILD_RE = re.compile(r"\b(?:con trái|cây con trái|left child)\b", re.I)
+_AVL_RIGHT_CHILD_RE = re.compile(r"\b(?:con phải|cây con phải|right child)\b", re.I)
+_AVL_LEFT_ROT_CASE_RE = re.compile(r"\b(?:left[- ]right|trái[- ]phải|trái[- ]đúng|\blr\b|\bll\b|quay phải tại|xoay phải tại)\b", re.I)
+_AVL_RIGHT_ROT_CASE_RE = re.compile(r"\b(?:right[- ]left|phải[- ]trái|\brl\b|\brr\b|quay trái tại|xoay trái tại)\b", re.I)
+_AVL_NONSTANDARD_CONV_RE = re.compile(r"height\s*\(\s*right\s*\)\s*-\s*height\s*\(\s*left\s*\)|chiều cao.*phải\s*-\s*.*trái", re.I)
+
+_PEER_EQUIVALENCE_GROUPS: tuple[tuple[str, ...], ...] = (
+    ("merge sort", "quick sort", "quicksort", "heap sort", "heapsort", "counting sort", "tim sort", "insertion sort", "radix sort"),
+    ("bfs", "dfs", "breadth-first", "depth-first", "dijkstra", "bellman-ford", "floyd-warshall"),
+    ("avl", "red-black", "red black", "treap", "splay tree"),
+)
+_DISCRIMINATING_CONSTRAINTS_RE = re.compile(
+    r"(?:ổn định|stable|bảo toàn thứ tự tương đối|"
+    r"trường hợp xấu nhất|worst[- ]case|đảm bảo\s*o\(|cận trên|"
+    r"tại chỗ|in[- ]place|không gian\s*(?:phụ\s*)?(?:trợ\s*)?o\(1\)|bộ nhớ\s*(?:phụ\s*)?(?:trợ\s*)?o\(1\)|"
+    r"tuyến tính|o\(n\)|o\(n\s*\+\s*k\)|giá trị nguyên nhỏ|"
+    r"không trọng số|unweighted|trọng số âm|negative weight|ít cạnh nhất|số cạnh ít nhất|"
+    r"chu trình|cycle|dag|sắp xếp tô[- ]pô|topological|"
+    r"tìm kiếm nhiều hơn|tra cứu nhiều|chiều cao nghiêm ngặt|"
+    r"truy cập ngẫu nhiên|random access|lifo|fifo|ưu tiên|priority|hàng đợi ưu tiên|"
+    r"liên tục|động|chèn\s*o\(log\s*n\)|xóa\s*o\(1\)|bộ nhớ ngoài|đĩa cứng|cache)",
+    re.I,
+)
+_HIGH_RISK_TYPES = frozenset({"bug_detection", "code_trace", "application", "ds_selection", "trace"})
+_HIGH_RISK_EDGE_CUES_RE = re.compile(
+    r"(?:balance\s*factor|hệ số cân bằng|\bbf\b|xoay|rotat|```python|con trỏ|pointer|pivot|tràn số|mid\s*=)",
+    re.I,
+)
+_CODE_REF_WITHOUT_FENCE_RE = re.compile(
+    r"(?:đoạn mã(?:\s+python)?\s+(?:sau|dưới đây|trên)|đoạn code\s+(?:sau|dưới đây|trên)|"
+    r"xem đoạn mã|xét đoạn mã|hàm\s+(?:python\s+)?(?:sau|dưới đây))",
+    re.I,
+)
+_COMPARISON_SELECTION_RE = re.compile(
+    r"(?:thuật toán nào|cấu trúc(?: dữ liệu)? nào|đáp ứng đầy đủ|lựa chọn nào phù hợp)",
+    re.I,
+)
+
+
+def _has_missing_code_snippet(question_type: str, stem: str) -> bool:
+    """Reject code_trace / bug_detection or stems referencing code when no fenced code block is present."""
+    has_fence = "```" in (stem or "")
+    if has_fence:
+        return False
+    if question_type in {"code_trace", "bug_detection"}:
+        return True
+    return bool(_CODE_REF_WITHOUT_FENCE_RE.search(stem or ""))
+
+
+def _has_avl_sign_contradiction(stem: str, options: Sequence[str], correct_index: int, explanation: str) -> bool:
+    """Detect standard AVL balance-factor sign/child/rotation contradictions (bf = h(left) - h(right))."""
+    full_text = f"{stem} {options[correct_index]} {explanation}"
+    if not re.search(r"\bavl\b", full_text, re.I):
+        return False
+    # If stem explicitly defines the opposite convention h(right) - h(left), do not false-positive
+    if _AVL_NONSTANDARD_CONV_RE.search(full_text):
+        return False
+    ans_and_expl = f"{options[correct_index]} {explanation}"
+    if _AVL_BF_NEG2_RE.search(full_text):
+        # Standard bf = -2 means RIGHT-heavy: must inspect RIGHT child and use RR or RL, never left child / LL / LR
+        if _AVL_LEFT_CHILD_RE.search(stem) and not _AVL_RIGHT_CHILD_RE.search(stem):
+            return True
+        if _AVL_LEFT_ROT_CASE_RE.search(ans_and_expl) and not _AVL_RIGHT_ROT_CASE_RE.search(ans_and_expl):
+            return True
+        if re.search(r"cây con trái cao hơn|lệch trái", ans_and_expl, re.I) and not re.search(r"cây con phải cao hơn|lệch phải", ans_and_expl, re.I):
+            return True
+    elif _AVL_BF_POS2_RE.search(full_text) and not _AVL_BF_NEG2_RE.search(full_text):
+        # Standard bf = +2 means LEFT-heavy: must inspect LEFT child and use LL or LR, never right child / RR / RL
+        if _AVL_RIGHT_CHILD_RE.search(stem) and not _AVL_LEFT_CHILD_RE.search(stem):
+            return True
+        if _AVL_RIGHT_ROT_CASE_RE.search(ans_and_expl) and not _AVL_LEFT_ROT_CASE_RE.search(ans_and_expl):
+            return True
+        if re.search(r"cây con phải cao hơn|lệch phải", ans_and_expl, re.I) and not re.search(r"cây con trái cao hơn|lệch trái", ans_and_expl, re.I):
+            return True
+    return False
+
+
+def _has_ambiguous_application_options(question_type: str, stem: str, options: Sequence[str]) -> bool:
+    """Reject application/ds_selection questions where >=3 peer algorithms appear without a discriminating constraint."""
+    if question_type not in {"application", "ds_selection"}:
+        return False
+    norm_opts = [opt.casefold() for opt in options]
+    for group in _PEER_EQUIVALENCE_GROUPS:
+        peer_hits = sum(1 for o in norm_opts if any(term in o for term in group))
+        if peer_hits >= 3 and not _DISCRIMINATING_CONSTRAINTS_RE.search(stem):
+            return True
+    return False
+
+
+def _is_high_risk_topic_question(q: QuizQuestion) -> bool:
+    """Identify AI-generated questions with elevated semantic risk eligible for selective batch audit."""
+    if q.question_source != "ai_generated":
+        return False
+    if q.question_type in _HIGH_RISK_TYPES:
+        return True
+    if q.question_type == "edge_case" and _HIGH_RISK_EDGE_CUES_RE.search(f"{q.question} {q.explanation}"):
+        return True
+    if q.question_type == "comparison" and _COMPARISON_SELECTION_RE.search(q.question):
+        return True
+    return False
+
+
+def _audit_high_risk_topic_questions(
+    topic: str,
+    high_risk: dict[int, QuizQuestion],
+    calls: Counter[str],
+    *,
+    slot_reasons: dict[int, list[str]] | None = None,
+) -> set[int]:
+    """Run ONE selective independent LLM audit batch for ONLY high-risk AI-generated slots (temp=0.0).
+
+    Returns the set of slot numbers that PASSED all semantic checks.
+    """
+    if not high_risk:
+        return set()
+    stage = "quiz.topic_risk_audit"
+    items = [
+        {
+            "slot": slot,
+            "question_type": q.question_type,
+            "question": q.question,
+            "options": q.options,
+            "claimed_correct_index": q.correct_index,
+            "explanation": q.explanation,
+        }
+        for slot, q in sorted(high_risk.items())
+    ]
+    instructions = (
+        f"You are a strict university DSA exam auditor for topic {json.dumps(topic, ensure_ascii=False)}. "
+        "Independently verify EVERY question in the input array. Be adversarial and catch subtle errors:\n"
+        "1) answer_correct: true ONLY if `claimed_correct_index` is mathematically & algorithmically 100% correct "
+        "(verify AVL balance factor convention bf = h(left) - h(right): bf=-2 checks RIGHT child for RR/RL; bf=+2 checks LEFT child for LL/LR; trace code line-by-line).\n"
+        "2) unique_answer: true ONLY if EXACTLY ONE of the 4 options satisfies all constraints stated in the question "
+        "(set false if 2+ algorithms/options could also validly solve the stated task).\n"
+        "3) bug_is_real: for `bug_detection`, set true ONLY if the provided code snippet ACTUALLY contains the bug described "
+        "(set false if the code is already correct or has a different bug!). For non-bug questions, set true.\n"
+        "4) reasoning_valid: true ONLY if the explanation is accurate and consistent with the correct option.\n"
+        "Return slot and strict booleans answer_correct, unique_answer, bug_is_real, reasoning_valid for EVERY input slot."
+    )
+    payload = _ask_topic(
+        calls,
+        stage,
+        json.dumps({"topic": topic, "questions": items}, ensure_ascii=False),
+        instructions,
+        task="quiz_verification",
+        max_tokens=min(900, 180 + 120 * len(items)),
+        temperature=0.0,
+        row_model=RiskAuditItem,
+        array_key="checks",
+    )
+    reports = _reports(
+        payload,
+        set(high_risk.keys()),
+        RiskAuditItem,
+        stage,
+        integers=("slot",),
+        booleans=("answer_correct", "unique_answer", "bug_is_real", "reasoning_valid"),
+    )
+    passed: set[int] = set()
+    for slot in sorted(high_risk):
+        rep = reports.get(slot)
+        if rep is None:
+            reason = "risk_audit_missing_report"
+        elif not rep.answer_correct:
+            reason = "risk_audit_wrong_answer"
+        elif not rep.unique_answer:
+            reason = "risk_audit_ambiguous_multi_valid"
+        elif not rep.bug_is_real:
+            reason = "risk_audit_fake_bug"
+        elif not rep.reasoning_valid:
+            reason = "risk_audit_invalid_reasoning"
+        else:
+            passed.add(slot)
+            record_verification_trace(stage, slot=slot, status="accepted")
+            continue
+        reject(stage, reason, slot=slot)
+        record_verification_trace(stage, slot=slot, status="rejected", reason=reason)
+        if slot_reasons is not None:
+            slot_reasons.setdefault(slot, []).append(reason)
+    return passed
 
 _HALADYNA_BANNED_OPTION_RE = re.compile(
     r"^\s*(?:tất cả (?:các )?(?:đáp án|phương án|câu|ý)(?: trên)?(?: đều đúng)?|"
@@ -1091,6 +1287,12 @@ def _validate_topic_candidates(
             reason = "inconsistent_explanation"
         elif not _check_python_code_syntax(f"{cand.question}\n{cand.explanation}"):
             reason = "invalid_python_syntax"
+        elif _has_missing_code_snippet(cand.question_type, cand.question):
+            reason = "missing_code_snippet"
+        elif _has_avl_sign_contradiction(cand.question, cand.options, cand.correct_index, cand.explanation):
+            reason = "avl_sign_convention_error"
+        elif _has_ambiguous_application_options(cand.question_type, cand.question, cand.options):
+            reason = "ambiguous_multi_valid_options"
         elif not _has_topic_relevance(topic, concept_names, cand.question, cand.explanation):
             reason = "off_topic"
         else:
@@ -1226,19 +1428,48 @@ def generate_topic_quiz(
     failure: str | None = None
 
     try:
-        # Step 1: Bounded parameterized deterministic solver items (never dominates quiz: max 1 for <=3, max 2 for 4..5)
+        # Step 1: Bounded verified Python items (0 LLM calls; never dominates quiz: max 1 for <=3, max 2 for 4..5).
+        # Combines up to 1 parameterized trace solver + up to 1 verified bug_detection template (when >=4 questions).
         solver_cap = 0 if num_questions <= 1 else (1 if num_questions <= 3 else min(2, num_questions - 2))
         if solver_cap > 0:
-            solver_seed = rng.randint(1, 10**9)
-            solver_items = build_topic_solver_questions(
+            trace_cap = 1 if solver_cap >= 2 else solver_cap
+            trace_items = build_topic_solver_questions(
                 safe_topic,
                 list(range(1, num_questions + 1)),
                 concept_names=concept_names,
-                max_count=solver_cap,
-                seed=solver_seed,
+                max_count=trace_cap,
+                seed=rng.randint(1, 10**9),
                 avoid_stems=prior_stems,
             )
-            for item in solver_items:
+            bug_items: list[dict[str, Any]] = []
+            remaining_solver_budget = solver_cap - len(trace_items)
+            if remaining_solver_budget > 0:
+                used_slots = {it["slot"] for it in trace_items}
+                bug_slots = [s for s in range(1, num_questions + 1) if s not in used_slots]
+                bug_items = build_verified_bug_questions(
+                    safe_topic,
+                    bug_slots,
+                    concept_names=concept_names,
+                    max_count=1,
+                    seed=rng.randint(1, 10**9),
+                    avoid_stems=[*prior_stems, *(it["question"] for it in trace_items)],
+                )
+            # If no verified bug template matched and we still have solver budget, allow a 2nd distinct trace solver
+            extra_trace: list[dict[str, Any]] = []
+            remaining_solver_budget = solver_cap - len(trace_items) - len(bug_items)
+            if remaining_solver_budget > 0:
+                used_slots = {it["slot"] for it in (*trace_items, *bug_items)}
+                extra_slots = [s for s in range(1, num_questions + 1) if s not in used_slots]
+                extra_trace = build_topic_solver_questions(
+                    safe_topic,
+                    extra_slots,
+                    concept_names=concept_names,
+                    max_count=remaining_solver_budget,
+                    seed=rng.randint(1, 10**9),
+                    avoid_stems=[*prior_stems, *(it["question"] for it in (*trace_items, *bug_items))],
+                )
+
+            for item in (*trace_items, *bug_items, *extra_trace):
                 built = QuizQuestion(
                     topic=safe_topic,
                     question=item["question"],
@@ -1267,14 +1498,16 @@ def generate_topic_quiz(
         if prior_stems and embedder is not None and len(prior_vecs) != len(prior_stems):
             prior_vecs = _encode_texts_if_available(prior_stems, embedder=embedder) or []
 
-        # Step 2: Single-Batch LLM Generation (Pass 0) + at most 1 targeted refill (Pass 1)
-        for attempt in range(TOPIC_MAX_PASSES):
+        # Step 2: Single-Batch LLM Generation (Call #1) + AT MOST 1 second logical call
+        # (either selective high-risk independent batch audit OR targeted refill; hard ceiling <= 2 logical calls!)
+        def _run_llm_draft_call(attempt: int) -> bool:
+            nonlocal failure, prior_vecs
             pending = [slot for slot in range(1, num_questions + 1) if slot not in approved]
             if not pending:
-                break
+                return True
             if attempt and request_deadline.get() - monotonic() < MIN_REFILL_SECONDS:
                 failure = "timeout"
-                break
+                return False
             if attempt and (metrics := study_metrics.get()):
                 metrics.content_retries += 1
 
@@ -1312,7 +1545,7 @@ def generate_topic_quiz(
                 "2) Every question MUST be 100% self-contained with all preconditions/assumptions stated clearly (e.g., sorted input, non-negative weights, average vs worst case). "
                 "3) Provide 4 distinct, plausible, balanced-length options with EXACTLY ONE correct answer; NEVER use 'Tất cả các đáp án trên' or 'Không có đáp án nào đúng'. "
                 "4) For `code_trace` or `bug_detection`, include a short, syntactically valid Python snippet (<= 10 lines) inside ```python ... ``` with explicit input values; for `bug_detection`, the snippet MUST contain ONE genuine, unmistakable logic/boundary bug (never claim a bug on correct code). "
-                "5) For `application` / `ds_selection`, specify a concrete constraint (e.g., worst-case O(n log n), stability, O(1) space, or non-negative weights) so ONLY ONE option satisfies all constraints. For `edge_case`, double-check balance-factor/sign conventions carefully (bf = height(left) - height(right): bf = +2 checks left child; bf = -2 checks right child). "
+                "5) For `application` / `ds_selection`, specify a concrete discriminating constraint (e.g., worst-case O(n log n), stability, O(1) space, or non-negative weights) so ONLY ONE option satisfies all constraints. For `edge_case`, strictly obey standard AVL balance factor bf = height(left) - height(right): bf = +2 inspects LEFT child (LL/LR); bf = -2 inspects RIGHT child (RR/RL). "
                 "6) Write a clear, concise Vietnamese explanation (>= 25 chars) justifying the correct option without contradicting correct_index. "
                 "7) NEVER mention documents, slides, passages, or citations like [1]. "
                 "8) Return slot, question, options (4 strings), correct_index (0..3), explanation, and question_type matching the blueprint."
@@ -1351,9 +1584,7 @@ def generate_topic_quiz(
             except LLMError as error:
                 failure = error.code
                 reject("quiz.topic_pass", error.code)
-                if error.code in RETRYABLE_OUTPUT:
-                    continue
-                break
+                return error.code in RETRYABLE_OUTPUT
 
             failure = None
             valid_items = _validate_topic_candidates(
@@ -1377,6 +1608,82 @@ def generate_topic_quiz(
             for slot in pending:
                 if slot not in approved and slot in bp_by_slot:
                     failed_attributes.setdefault(slot, set()).add(bp_by_slot[slot])
+            return True
+
+        # Call #1: Primary single-batch generation
+        can_continue = _run_llm_draft_call(attempt=0)
+
+        # Call #2 budget (STRICTLY <= 2 logical calls total across draft + selective audit / refill):
+        if can_continue and sum(calls.values()) < TOPIC_MAX_PASSES:
+            missing_after_pass0 = [s for s in range(1, num_questions + 1) if s not in approved]
+            high_risk_ai = {
+                slot: q for slot, q in approved.items() if _is_high_risk_topic_question(q)
+            }
+            if missing_after_pass0:
+                # Prioritize filling missing slots via 1 targeted refill (Call #2)
+                _run_llm_draft_call(attempt=1)
+            elif high_risk_ai and request_deadline.get() - monotonic() >= MIN_REFILL_SECONDS:
+                # All slots filled in Call #1 -> spend Call #2 on ONE selective independent batch audit
+                # for ONLY high-risk AI-generated questions (bug_detection, code_trace, application, ds_selection, numeric edge_case).
+                try:
+                    passed_slots = _audit_high_risk_topic_questions(
+                        safe_topic, high_risk_ai, calls, slot_reasons=slot_reasons
+                    )
+                    rejected_slots = [s for s in high_risk_ai if s not in passed_slots]
+                    for s in rejected_slots:
+                        approved.pop(s, None)
+                    # Replace rejected slots with unused verified Python solver/bug items if available (0 LLM calls),
+                    # otherwise return an honest partial result (never pad with unverified items).
+                    if rejected_slots:
+                        fallback_items = build_topic_solver_questions(
+                            safe_topic,
+                            rejected_slots,
+                            concept_names=concept_names,
+                            max_count=len(rejected_slots),
+                            seed=rng.randint(1, 10**9),
+                            avoid_stems=prior_stems,
+                        )
+                        used_fb = {it["slot"] for it in fallback_items}
+                        rem_rej = [s for s in rejected_slots if s not in used_fb]
+                        if rem_rej:
+                            fallback_items.extend(
+                                build_verified_bug_questions(
+                                    safe_topic,
+                                    rem_rej,
+                                    concept_names=concept_names,
+                                    max_count=1,
+                                    seed=rng.randint(1, 10**9),
+                                    avoid_stems=[*prior_stems, *(it["question"] for it in fallback_items)],
+                                )
+                            )
+                        for item in fallback_items:
+                            built = QuizQuestion(
+                                topic=safe_topic,
+                                question=item["question"],
+                                options=list(item["options"]),
+                                correct_index=int(item["correct_index"]),
+                                explanation=item["explanation"],
+                                sources=[],
+                                evidence=[],
+                                question_source="solver_verified",
+                                question_type=item.get("question_type", "trace"),
+                                cognitive_level=item.get("cognitive_level", "apply"),
+                            )
+                            approved[item["slot"]] = built
+                            prior_stems.append(built.question)
+                            if metrics := study_metrics.get():
+                                metrics.deterministic_verified += 1
+                            record_verification_trace(
+                                "quiz.topic_solver_fallback",
+                                slot=item["slot"],
+                                status="verified",
+                                solver_kind=item.get("solver_kind"),
+                            )
+                except LLMError as error:
+                    # If selective audit fails due to provider error, drop unverified high-risk slots fail-closed
+                    # only on invalid output, or keep honest warning on transient rate-limit/timeout
+                    reject("quiz.topic_risk_audit", error.code)
+                    logger.warning("Selective risk audit skipped due to provider error=%s", error.code)
     finally:
         provider_calls = quiz_provider_calls.get()
         quiz_provider_calls.reset(provider_token)

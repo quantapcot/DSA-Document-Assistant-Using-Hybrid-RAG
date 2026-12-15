@@ -66,6 +66,9 @@ class QuizAttempt(LearningBase):
     workspace_id: Mapped[str] = mapped_column(String(64))
     topic: Mapped[str] = mapped_column(String(200))
     mode: Mapped[str] = mapped_column(String(16), server_default="exam")
+    quiz_generation_mode: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    resolved_topic: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    topic_scope_status: Mapped[str | None] = mapped_column(String(32), nullable=True)
     status: Mapped[str] = mapped_column(String(16), server_default="created")
     requested_count: Mapped[int] = mapped_column(Integer)
     generated_count: Mapped[int] = mapped_column(Integer)
@@ -93,6 +96,9 @@ class QuizAttemptQuestion(LearningBase):
     correct_index: Mapped[int] = mapped_column(Integer)
     explanation: Mapped[str] = mapped_column(Text)
     evidence_json: Mapped[list[dict]] = mapped_column(JSON)
+    question_source: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    question_type: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    cognitive_level: Mapped[str | None] = mapped_column(String(32), nullable=True)
 
 
 class QuizAttemptAnswer(LearningBase):

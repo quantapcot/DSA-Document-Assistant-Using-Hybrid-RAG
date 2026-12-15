@@ -132,7 +132,7 @@ class QuizAttemptResponse(BaseModel):
     workspace_id: str
     topic: str
     mode: Literal["exam", "practice"]
-    quiz_generation_mode: QuizGenerationMode = "topic_based"
+    quiz_generation_mode: QuizGenerationMode | None = None
     resolved_topic: str | None = None
     topic_scope_status: str | None = None
     warnings: list[str] = Field(default_factory=list)

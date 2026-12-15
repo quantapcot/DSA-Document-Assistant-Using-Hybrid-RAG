@@ -322,7 +322,7 @@ export interface QuizAttemptResponse {
   workspace_id: string;
   topic: string;
   mode: QuizMode;
-  quiz_generation_mode?: QuizGenerationMode;
+  quiz_generation_mode?: QuizGenerationMode | null;
   resolved_topic?: string | null;
   topic_scope_status?: string | null;
   warnings?: string[];
@@ -377,6 +377,9 @@ export interface QuizHistoryItem {
   workspace_id: string;
   topic: string;
   mode: QuizMode;
+  quiz_generation_mode?: QuizGenerationMode | null;
+  resolved_topic?: string | null;
+  topic_scope_status?: string | null;
   status: "created" | "submitted";
   requested_count: number;
   generated_count: number;

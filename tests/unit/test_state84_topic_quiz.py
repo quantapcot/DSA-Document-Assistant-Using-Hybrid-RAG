@@ -31,11 +31,19 @@ from app.generation import quiz_generator
 from app.generation.quiz_blueprint import build_topic_blueprints
 from app.generation.quiz_solvers import (
     _TOPIC_SOLVER_REGISTRY,
+    _VERIFIED_BUG_REGISTRY,
     build_topic_solver_questions,
+    build_verified_bug_questions,
     verify_deterministic_problem,
 )
-from app.learning.models import LearningBase
-from app.learning.quiz_grading import create_quiz_attempt, list_recent_quiz_stems
+from app.learning.models import LearningBase, QuizAttempt, QuizAttemptQuestion
+from app.learning.quiz_grading import (
+    create_quiz_attempt,
+    get_quiz_attempt,
+    list_recent_quiz_stems,
+    submit_quiz_attempt,
+)
+from app.learning.history import list_quiz_attempt_history
 from app.orchestration import request_flow
 from app.schemas.contracts import ConceptRecord, QuizQuestion, QuizResponse, StudyTopicsResponse
 
@@ -188,11 +196,12 @@ def test_topic_quiz_single_batch_1_logical_call_no_fake_citations_and_source_lab
 
     def _fake_topic_json(topic_prompt, instructions, **kwargs):
         llm_calls["count"] += 1
-        # Slot 1 is filled by solver_verified for BST; slots 2..5 are drafted by single-batch LLM
+        # Slots 1..2 are filled by solver_verified (trace + verified bug template) for BST;
+        # slots 3..5 are low-risk AI slots (definition, complexity, comparison) -> strictly 1 logical call.
         return {
             "questions": [
                 {
-                    "slot": 2,
+                    "slot": 3,
                     "question": "Đặc điểm bất biến cốt lõi của Binary Search Tree (BST) tại mỗi nút u là gì?",
                     "options": [
                         "Mọi khóa ở cây con trái nhỏ hơn khóa tại u và mọi khóa ở cây con phải lớn hơn khóa tại u.",
@@ -205,29 +214,12 @@ def test_topic_quiz_single_batch_1_logical_call_no_fake_citations_and_source_lab
                     "question_type": "definition",
                 },
                 {
-                    "slot": 3,
-                    "question": "Trong Binary Search Tree (BST), trường hợp nào làm độ phức tạp tìm kiếm suy biến thành O(n)?",
-                    "options": [
-                        "Các khóa được chèn theo thứ tự tăng dần tạo cây lệch hoàn toàn.",
-                        "Cây có số nút bằng lũy thừa của 2 trừ 1.",
-                        "Mỗi nút đều có đủ hai con trái và phải.",
-                        "Khóa cần tìm nằm ở nút gốc của cây.",
-                    ],
+                    "slot": 4,
+                    "question": "Trong Binary Search Tree (BST), độ phức tạp thời gian tìm kiếm trường hợp xấu nhất khi cây suy biến là bao nhiêu?",
+                    "options": ["O(n)", "O(1)", "O(log n)", "O(n log n)"],
                     "correct_index": 0,
                     "explanation": "Khi chèn dãy tăng dần vào BST không tự cân bằng, chiều cao h = n - 1 nên tìm kiếm tốn O(n).",
-                    "question_type": "edge_case",
-                },
-                {
-                    "slot": 4,
-                    "question": (
-                        "Cho đoạn mã Python tìm khóa nhỏ nhất trong BST khác rỗng:\n"
-                        "```python\ndef find_min(node):\n    while node.left is not None:\n        node = node.left\n    return node.val\n```\n"
-                        "Độ phức tạp không gian phụ của hàm find_min là bao nhiêu?"
-                    ),
-                    "options": ["O(1)", "O(log n)", "O(n)", "O(n log n)"],
-                    "correct_index": 0,
-                    "explanation": "Hàm dùng vòng lặp while chỉ lưu một con trỏ node nên không gian phụ là O(1).",
-                    "question_type": "code_trace",
+                    "question_type": "complexity",
                 },
                 {
                     "slot": 5,
@@ -331,7 +323,7 @@ def test_topic_quiz_quality_gate_rejects_bad_code_haladyna_contradiction_injecti
         return {
             "questions": [
                 {
-                    "slot": 2,
+                    "slot": 3,
                     "question": "Khi gọi thao tác pop() trên một Stack đang rỗng, tình huống lỗi nào xảy ra?",
                     "options": [
                         "Stack Underflow (tràn dưới ngăn xếp)",
@@ -363,8 +355,8 @@ def test_topic_quiz_quality_gate_rejects_bad_code_haladyna_contradiction_injecti
     # Max 2 logical LLM calls (1 primary + 1 targeted refill), NEVER 3!
     assert llm_calls["count"] == 2
     assert metrics.logical_llm_calls == 2
-    # 1 solver question + 1 valid refill = 2/5 honest partial result (all 4 bad candidates rejected!)
-    assert resp.generated_count == 2
+    # 2 solver questions (trace + verified bug) + 1 valid refill = 3/5 honest partial result (all bad AI candidates rejected!)
+    assert resp.generated_count == 3
     assert resp.requested_count == 5
     assert resp.generation_error == "invalid_output"
     assert len(resp.warnings) >= 1
@@ -650,3 +642,448 @@ def test_guest_quiz_api_supports_both_topic_based_default_and_preserved_document
     assert r_doc.status_code == 200
     assert r_doc.json()["quiz_generation_mode"] == "document_grounded"
     assert called_modes == ["doc_retrieve", "doc_gen"]
+
+
+# ==============================================================================
+# FINAL REVIEW FIX — P0 SEMANTIC QUALITY REGRESSION TESTS
+# ==============================================================================
+
+def test_p0_avl_sign_convention_guard_catches_contradictions_and_allows_valid_variants():
+    opts = ["Xoay kép Trái-Phải (LR)", "Xoay đơn Trái (RR)", "Xoay đơn Phải (LL)", "Xoay kép Phải-Trái (RL)"]
+    # 1. Exact observed error class: bf = -2 paired with left child / LR rotation (contradicts bf = h(left) - h(right))
+    assert quiz_generator._has_avl_sign_contradiction(
+        "Một nút A trên cây AVL có hệ số cân bằng bf = -2 và con trái B có bf = +1. Cần thực hiện phép xoay nào?",
+        opts,
+        0,
+        "Khi nút mất cân bằng có bf = -2 và con trái có bf = +1, ta dùng phép xoay kép Trái-Phải (LR).",
+    ) is True
+
+    # 2. Held-out symmetric contradiction: bf = +2 paired with right child / RR rotation
+    assert quiz_generator._has_avl_sign_contradiction(
+        "Tại nút gốc cây AVL có hệ số cân bằng bf = +2 và nút con phải có bf = -1. Cần phép xoay nào?",
+        opts,
+        1,
+        "Cây lệch phải với bf = +2 nên áp dụng phép xoay Phải-Phải (RR).",
+    ) is True
+
+    # 3. Valid standard convention: bf = -2 paired with right child (RL rotation) -> MUST PASS
+    assert quiz_generator._has_avl_sign_contradiction(
+        "Tại nút A của cây AVL có hệ số cân bằng bf = -2 và con phải B có bf = +1. Cần thực hiện phép xoay nào?",
+        opts,
+        3,
+        "Vì bf(A) = height(left) - height(right) = -2 nên cây lệch phải và con phải lệch trái, cần xoay kép Phải-Trái (RL).",
+    ) is False
+
+    # 4. Valid standard convention: bf = +2 paired with left child (LL rotation) -> MUST PASS
+    assert quiz_generator._has_avl_sign_contradiction(
+        "Nút X trong cây AVL có bf = +2 và con trái Y có bf = +1. Phép xoay nào khôi phục cân bằng?",
+        opts,
+        2,
+        "Cây lệch trái-trái (LL) nên chỉ cần một phép xoay đơn sang phải tại X.",
+    ) is False
+
+    # 5. Explicit non-standard convention (bf = height(right) - height(left)) -> MUST NOT false-positive
+    assert quiz_generator._has_avl_sign_contradiction(
+        "Giả sử quy ước bf = height(right) - height(left). Nút A có bf = +2 và con phải B có bf = +1. Cần xoay gì?",
+        opts,
+        1,
+        "Theo quy ước height(right) - height(left), cây lệch phải-phải nên xoay đơn sang trái (RR).",
+    ) is False
+
+
+def test_p0_ambiguous_application_and_ds_selection_guard_blocks_multi_valid_and_allows_constrained():
+    # 1. Exact observed error class: Merge Sort / Quick Sort / Heap Sort / Radix Sort without discriminating constraint
+    assert quiz_generator._has_ambiguous_application_options(
+        "application",
+        "Một hệ thống thương mại điện tử cần sắp xếp một danh sách sản phẩm theo giá tăng dần. Thuật toán nào phù hợp?",
+        ["Merge Sort", "Quick Sort", "Heap Sort", "Radix Sort"],
+    ) is True
+
+    # 2. Held-out graph variant: 4 peer algorithms without discriminating constraint
+    assert quiz_generator._has_ambiguous_application_options(
+        "ds_selection",
+        "Hệ thống bản đồ cần tìm đường đi trên đồ thị thành phố. Thuật toán nào được sử dụng?",
+        ["BFS", "DFS", "Dijkstra", "Bellman-Ford"],
+    ) is True
+
+    # 3. Same sorting options WITH discriminating constraint (stability + guaranteed O(n log n)) -> MUST PASS
+    assert quiz_generator._has_ambiguous_application_options(
+        "application",
+        "Hệ thống cần sắp xếp ổn định (stable) danh sách giao dịch với độ phức tạp xấu nhất đảm bảo O(n log n). Thuật toán nào phù hợp?",
+        ["Merge Sort", "Quick Sort", "Heap Sort", "Selection Sort"],
+    ) is False
+
+    # 4. Same graph options WITH discriminating constraint (negative edge weights) -> MUST PASS
+    assert quiz_generator._has_ambiguous_application_options(
+        "ds_selection",
+        "Đồ thị có hướng chứa cạnh trọng số âm nhưng không có chu trình âm. Thuật toán nào tìm đường đi ngắn nhất chính xác?",
+        ["BFS", "DFS", "Dijkstra", "Bellman-Ford"],
+    ) is False
+
+    # 5. Missing fenced code block guard catches phantom "Xem đoạn mã Python sau..." stems
+    assert quiz_generator._has_missing_code_snippet(
+        "code_trace",
+        "Xem đoạn mã Python sau mô tả Merge Sort. Khi gọi merge_sort([4, 2, 7, 1]), kết quả là gì?",
+    ) is True
+    assert quiz_generator._has_missing_code_snippet(
+        "code_trace",
+        "Xem đoạn mã sau:\n```python\ndef f(x):\n    return x + 1\n```\nKết quả f(2)?",
+    ) is False
+
+
+def test_p0_verified_bug_templates_all_families_parseable_unbiased_and_zero_exec():
+    import ast
+    import re
+
+    fence_re = re.compile(r"```(?:python|py)\s*\n(.*?)```", re.S | re.I)
+    pos_counts = Counter()
+
+    for aliases, _builder in _VERIFIED_BUG_REGISTRY:
+        family_name = aliases[0]
+        for seed in range(20):
+            items = build_verified_bug_questions(family_name, [2], max_count=1, seed=seed)
+            assert len(items) == 1, f"Expected 1 verified bug item for {family_name}"
+            item = items[0]
+            assert item["question_source"] == "solver_verified"
+            assert item["question_type"] == "bug_detection"
+            assert item["cognitive_level"] == "analyze"
+            assert item["sources"] == []
+            assert len(item["options"]) == 4
+            assert len({o.strip().casefold() for o in item["options"]}) == 4
+            assert 0 <= item["correct_index"] <= 3
+            blocks = fence_re.findall(item["question"])
+            assert blocks, f"Verified bug template for {family_name} missing Python code block"
+            for code in blocks:
+                ast.parse(code)
+            pos_counts[item["correct_index"]] += 1
+
+    assert set(pos_counts.keys()) == {0, 1, 2, 3}
+    total = sum(pos_counts.values())
+    for idx in range(4):
+        assert 0.15 <= (pos_counts[idx] / total) <= 0.35
+
+
+def test_p0_selective_high_risk_batch_audit_rejects_fake_bug_and_caps_at_2_logical_calls():
+    stages_called = []
+
+    def _fake_topic_json(topic_prompt, instructions, *, stage=None, **kwargs):
+        stages_called.append(stage)
+        if stage == "quiz.topic_batch":
+            # Topic without a Python solver (e.g. Trie): all 3 slots drafted by LLM, 2 of them high-risk
+            return {
+                "questions": [
+                    {
+                        "slot": 1,
+                        "question": "Cấu trúc cây tiền tố Trie lưu trữ các ký tự của xâu tại đâu?",
+                        "options": [
+                            "Trên các cạnh hoặc nút theo từng tiền tố chung từ gốc xuống lá.",
+                            "Trong mảng băm phẳng không phân cấp ký tự.",
+                            "Chỉ lưu ký tự cuối cùng của mỗi từ tại nút gốc.",
+                            "Sắp xếp ngẫu nhiên không phụ thuộc thứ tự ký tự.",
+                        ],
+                        "correct_index": 0,
+                        "explanation": "Trie tổ chức mỗi mức theo ký tự tiếp theo của xâu để chia sẻ tiền tố chung.",
+                        "question_type": "definition",
+                    },
+                    {
+                        # Reproduces error class #2: AI claims bug on actually valid Python code!
+                        "slot": 2,
+                        "question": (
+                            "Tìm lỗi sai trong hàm chèn từ vào Trie sau:\n"
+                            "```python\ndef insert(root, word):\n    node = root\n    for ch in word:\n        node = node.children.setdefault(ch, TrieNode())\n    node.is_end = True\n```\n"
+                            "Lỗi logic nào tồn tại trong đoạn mã trên?"
+                        ),
+                        "options": [
+                            "Quên gán node.is_end = True sau vòng lặp.",
+                            "Vòng lặp duyệt ngược từ cuối xâu lên đầu xâu.",
+                            "Không tạo nút con mới khi ký tự chưa tồn tại.",
+                            "Trả về sai kiểu số nguyên thay vì chuỗi.",
+                        ],
+                        "correct_index": 0,
+                        "explanation": "Hàm thiếu đánh dấu kết thúc từ ở cuối vòng lặp.",
+                        "question_type": "bug_detection",
+                    },
+                    {
+                        "slot": 3,
+                        "question": "Xét đoạn mã tìm tiền tố trong Trie gồm n từ độ dài tối đa L:\n```python\ndef starts_with(root, prefix):\n    node = root\n    for ch in prefix:\n        if ch not in node.children:\n            return False\n        node = node.children[ch]\n    return True\n```\nĐộ phức tạp thời gian của hàm theo độ dài m của prefix là gì?",
+                        "options": ["O(m)", "O(n * L)", "O(log n)", "O(m^2)"],
+                        "correct_index": 0,
+                        "explanation": "Vòng lặp duyệt tối đa m ký tự của prefix, mỗi bước tra cứu dict O(1) nên tổng thời gian là O(m).",
+                        "question_type": "code_trace",
+                    },
+                ]
+            }
+        if stage == "quiz.topic_risk_audit":
+            # Selective independent batch audit inspects ONLY slots 2 & 3 (not low-risk slot 1)
+            return {
+                "checks": [
+                    {
+                        "slot": 2,
+                        "answer_correct": False,
+                        "unique_answer": False,
+                        "bug_is_real": False,
+                        "reasoning_valid": False,
+                    },
+                    {
+                        "slot": 3,
+                        "answer_correct": True,
+                        "unique_answer": True,
+                        "bug_is_real": True,
+                        "reasoning_valid": True,
+                    },
+                ]
+            }
+        raise AssertionError(f"Unexpected stage called: {stage}")
+
+    metrics = StudyMetrics(audit_enabled=True, request_id="t_audit")
+    tok = study_metrics.set(metrics)
+    try:
+        with patch.object(quiz_generator, "generate_topic_json", side_effect=_fake_topic_json):
+            resp = quiz_generator.generate_topic_quiz(
+                "Trie",
+                num_questions=3,
+                concept_names=["Trie"],
+                scope_status="supported",
+                seed=11,
+            )
+    finally:
+        study_metrics.reset(tok)
+
+    # Strictly <= 2 logical calls (1 primary draft + 1 selective high-risk batch audit)
+    assert stages_called == ["quiz.topic_batch", "quiz.topic_risk_audit"]
+    assert metrics.logical_llm_calls == 2
+    # Fake-bug slot 2 was REJECTED -> honest partial result (2/3), keeping slot 1 and verified slot 3!
+    assert resp.generated_count == 2
+    assert resp.requested_count == 3
+    assert resp.generation_error == "invalid_output"
+    assert all("Tìm lỗi sai trong hàm chèn từ vào Trie" not in q.question for q in resp.questions)
+
+
+# ==============================================================================
+# FINAL REVIEW FIX — P1 METADATA PERSISTENCE ACROSS CREATE / GET / SUBMIT / HISTORY
+# ==============================================================================
+
+def test_p1_quiz_metadata_persists_across_create_get_submit_history_and_legacy_null_safe():
+    engine = _make_sqlite_engine()
+    alice = _seed_user(engine, "alice_meta@example.com")
+
+    quiz = QuizResponse(
+        query="AVL",
+        answer="Đã tạo đủ 2/2 câu.",
+        confidence_score=1.0,
+        generation_mode="llm",
+        requested_count=2,
+        generated_count=2,
+        quiz_generation_mode="topic_based",
+        resolved_topic="AVL",
+        topic_scope_status="supported",
+        questions=[
+            QuizQuestion(
+                topic="AVL",
+                question="Trace phép xoay đơn trên cây AVL với dãy khóa [10, 20, 30]. Gốc mới là gì?",
+                options=["20", "10", "30", "Không đổi"],
+                correct_index=0,
+                explanation="Chèn 10, 20, 30 gây lệch phải-phải nên xoay trái đưa 20 lên gốc.",
+                sources=[],
+                evidence=[],
+                question_source="solver_verified",
+                question_type="trace",
+                cognitive_level="apply",
+            ),
+            QuizQuestion(
+                topic="AVL",
+                question="Chiều cao tối đa của cây AVL có n nút thuộc lớp độ phức tạp nào?",
+                options=["O(log n)", "O(n)", "O(sqrt(n))", "O(1)"],
+                correct_index=0,
+                explanation="Nhờ điều kiện |bf| <= 1, chiều cao cây AVL luôn bị chặn bởi O(log n).",
+                sources=[],
+                evidence=[],
+                question_source="ai_generated",
+                question_type="complexity",
+                cognitive_level="understand",
+            ),
+        ],
+    )
+
+    # 1. Create Exam attempt -> answers hidden, metadata present
+    created = create_quiz_attempt(engine, user_id=alice.id, workspace_id="ws-meta", topic="AVL", quiz=quiz, mode="exam")
+    assert created["quiz_generation_mode"] == "topic_based"
+    assert created["resolved_topic"] == "AVL"
+    assert created["topic_scope_status"] == "supported"
+    assert [q["question_source"] for q in created["questions"]] == ["solver_verified", "ai_generated"]
+    assert [q["question_type"] for q in created["questions"]] == ["trace", "complexity"]
+    assert [q["cognitive_level"] for q in created["questions"]] == ["apply", "understand"]
+    assert all(q["correct_index"] is None for q in created["questions"])
+
+    from uuid import UUID
+    attempt_uuid = UUID(created["attempt_id"])
+
+    # 2. Reload via GET before submit -> metadata STILL preserved, exam answers STILL hidden
+    reloaded = get_quiz_attempt(engine, user_id=alice.id, attempt_id=attempt_uuid)
+    assert reloaded is not None
+    assert reloaded["quiz_generation_mode"] == "topic_based"
+    assert reloaded["resolved_topic"] == "AVL"
+    assert reloaded["topic_scope_status"] == "supported"
+    assert [q["question_source"] for q in reloaded["questions"]] == ["solver_verified", "ai_generated"]
+    assert [q["question_type"] for q in reloaded["questions"]] == ["trace", "complexity"]
+    assert [q["cognitive_level"] for q in reloaded["questions"]] == ["apply", "understand"]
+    assert all(q["correct_index"] is None for q in reloaded["questions"])
+
+    # 3. Submit -> answers revealed, metadata preserved; idempotent replay preserves metadata too
+    sub_answers = [{"question_index": q["question_index"], "selected_index": 0} for q in created["questions"]]
+    submitted = submit_quiz_attempt(engine, user_id=alice.id, attempt_id=attempt_uuid, submitted_answers=sub_answers)
+    assert submitted["quiz_generation_mode"] == "topic_based"
+    assert submitted["resolved_topic"] == "AVL"
+    assert [q["question_source"] for q in submitted["questions"]] == ["solver_verified", "ai_generated"]
+    assert [q["correct_index"] for q in submitted["questions"]] == [0, 0]
+
+    replay = submit_quiz_attempt(engine, user_id=alice.id, attempt_id=attempt_uuid, submitted_answers=sub_answers)
+    assert replay["idempotent_replay"] is True
+    assert replay["quiz_generation_mode"] == "topic_based"
+    assert [q["question_source"] for q in replay["questions"]] == ["solver_verified", "ai_generated"]
+
+    # 4. History listing returns persisted attempt metadata
+    history = list_quiz_attempt_history(engine, user_id=alice.id)
+    assert len(history["items"]) == 1
+    assert history["items"][0]["quiz_generation_mode"] == "topic_based"
+    assert history["items"][0]["resolved_topic"] == "AVL"
+    assert history["items"][0]["topic_scope_status"] == "supported"
+
+    # 5. Historical NULL row MUST stay None (NEVER fabricated as topic_based or solver_verified!)
+    from sqlalchemy.orm import Session
+    legacy_attempt_id = uuid4()
+    with Session(engine) as db:
+        db.add(
+            QuizAttempt(
+                id=legacy_attempt_id,
+                user_id=alice.id,
+                workspace_id="ws-meta",
+                topic="BST",
+                mode="exam",
+                status="submitted",
+                requested_count=1,
+                generated_count=1,
+                answered_count=1,
+                correct_count=1,
+                score_percent=100.0,
+                quiz_generation_mode=None,
+                resolved_topic=None,
+                topic_scope_status=None,
+            )
+        )
+        db.flush()
+        db.add(
+            QuizAttemptQuestion(
+                id=uuid4(),
+                attempt_id=legacy_attempt_id,
+                question_index=0,
+                topic="BST",
+                question_text="Legacy BST question",
+                options_json=["A", "B", "C", "D"],
+                correct_index=0,
+                explanation="Legacy explanation",
+                evidence_json=[],
+                question_source=None,
+                question_type=None,
+                cognitive_level=None,
+            )
+        )
+        db.commit()
+
+    legacy_loaded = get_quiz_attempt(engine, user_id=alice.id, attempt_id=legacy_attempt_id)
+    assert legacy_loaded is not None
+    assert legacy_loaded["quiz_generation_mode"] is None
+    assert legacy_loaded["resolved_topic"] is None
+    assert legacy_loaded["topic_scope_status"] is None
+    assert legacy_loaded["questions"][0]["question_source"] is None
+    assert legacy_loaded["questions"][0]["question_type"] is None
+    assert legacy_loaded["questions"][0]["cognitive_level"] is None
+
+
+# ==============================================================================
+# FINAL REVIEW FIX — P1 TOPIC RESOLUTION HARDENING
+# ==============================================================================
+
+@pytest.mark.anyio
+async def test_p1_resolve_topic_rejects_off_domain_with_dsa_alias_ambiguous_substring_and_partial_multi_concept(monkeypatch):
+    topics = [
+        ConceptRecord(
+            canonical_id="binary_search_tree",
+            name="Binary Search Tree",
+            aliases=["bst", "binary search tree", "cay nhi phan tim kiem"],
+            category="Trees & Heaps",
+            workspace_id="ws-1",
+            corpus_id="session-upload",
+            evidence_status="supported",
+            extraction_method="rule",
+            fingerprint="fp1",
+        ),
+        ConceptRecord(
+            canonical_id="stack",
+            name="Stack",
+            aliases=["stack", "ngan xep"],
+            category="Linear Structures",
+            workspace_id="ws-1",
+            corpus_id="session-upload",
+            evidence_status="supported",
+            extraction_method="rule",
+            fingerprint="fp1",
+        ),
+    ]
+    fake_inventory = StudyTopicsResponse(
+        workspace_id="ws-1",
+        corpus_id="session-upload",
+        topics=topics,
+        total=2,
+        supported_count=2,
+        mentioned_only_count=0,
+    )
+    monkeypatch.setattr(request_flow, "_study_scope", lambda body, req: (object(), "ws-1", "session-upload"))
+    monkeypatch.setattr(request_flow, "_scope_is_empty", lambda eng, c, w: False)
+    monkeypatch.setattr(request_flow, "build_study_topics", lambda eng, w, c, include_mentioned_only=True: fake_inventory)
+
+    # 1. Off-domain topic embedding a real DSA alias ("Stack", "Queue", "Tree") MUST be rejected as off_domain
+    #    EVEN WHEN allow_out_of_scope=True!
+    for bad_topic in [
+        "Nấu phở bò kiểu Stack",
+        "Stack of pancakes recipe",
+        "Bitcoin Queue trading",
+        "Đá bóng với Binary Search Tree",
+    ]:
+        res = await request_flow.resolve_topic_for_quiz(
+            SimpleNamespace(topic=bad_topic, allow_out_of_scope=True), SimpleNamespace()
+        )
+        assert res.scope_status == "off_domain", f"Expected off_domain for {bad_topic!r}, got {res.scope_status}"
+
+    # 2. Ambiguous substring ("in" is inside "Binary Search Tree", "Binary Search" is substring of "Binary Search Tree")
+    res_short = await request_flow.resolve_topic_for_quiz(
+        SimpleNamespace(topic="in", allow_out_of_scope=False), SimpleNamespace()
+    )
+    assert res_short.scope_status == "off_domain"
+
+    res_bs = await request_flow.resolve_topic_for_quiz(
+        SimpleNamespace(topic="Binary Search", allow_out_of_scope=False), SimpleNamespace()
+    )
+    # Binary Search is a valid DSA topic, NOT Binary Search Tree -> must be out_of_scope, NOT falsely matched to BST!
+    assert res_bs.scope_status == "out_of_scope"
+    assert res_bs.canonical_topic == "Binary Search"
+
+    # 3. Multi-concept query ("BST & AVL"): BST is supported, AVL is missing -> MUST be out_of_scope until confirmed!
+    res_multi_missing = await request_flow.resolve_topic_for_quiz(
+        SimpleNamespace(topic="BST & AVL", allow_out_of_scope=False), SimpleNamespace()
+    )
+    assert res_multi_missing.scope_status == "out_of_scope"
+    assert any("AVL" in w for w in res_multi_missing.warnings)
+
+    res_multi_confirmed = await request_flow.resolve_topic_for_quiz(
+        SimpleNamespace(topic="BST & AVL", allow_out_of_scope=True), SimpleNamespace()
+    )
+    assert res_multi_confirmed.scope_status == "confirmed_out_of_scope"
+    assert set(res_multi_confirmed.concept_names) >= {"Binary Search Tree", "AVL"}
+
+    # 4. Explicit category umbrella ("Trees & Heaps" / "Cấu trúc cây") still matches cleanly when supported
+    res_cat = await request_flow.resolve_topic_for_quiz(
+        SimpleNamespace(topic="Trees & Heaps", allow_out_of_scope=False), SimpleNamespace()
+    )
+    assert res_cat.scope_status == "category_match"
+    assert "Binary Search Tree" in res_cat.concept_names

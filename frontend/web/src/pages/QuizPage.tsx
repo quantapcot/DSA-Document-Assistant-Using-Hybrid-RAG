@@ -61,7 +61,7 @@ function attemptToQuizResult(attempt: QuizAttemptResponse): QuizApiResult {
     generation_error: attempt.status === "empty" ? attempt.generation_status : null,
     requested_count: attempt.requested_count,
     generated_count: attempt.generated_count,
-    quiz_generation_mode: attempt.quiz_generation_mode,
+    quiz_generation_mode: attempt.quiz_generation_mode ?? undefined,
     resolved_topic: attempt.resolved_topic,
     topic_scope_status: attempt.topic_scope_status,
     warnings: attempt.warnings ?? [],
@@ -776,6 +776,12 @@ export function QuizPage() {
                       <Badge variant={item.mode === "exam" ? "info" : "outline"}>
                         {item.mode === "exam" ? "Kiểm tra" : "Luyện tập"}
                       </Badge>
+                      {item.quiz_generation_mode === "document_grounded" && (
+                        <Badge variant="info">Bám sát tài liệu</Badge>
+                      )}
+                      {item.quiz_generation_mode === "topic_based" && (
+                        <Badge variant="outline">Theo chủ đề</Badge>
+                      )}
                       {item.status === "submitted" ? (
                         <Badge variant={(item.score_percent ?? 0) >= 60 ? "success" : "danger"}>
                           {item.correct_count}/{item.generated_count} ({Math.round(item.score_percent ?? 0)}%)

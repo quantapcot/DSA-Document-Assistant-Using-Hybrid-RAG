@@ -105,10 +105,11 @@ def test_c64_schema_status_and_state673_conversations_and_deleted_citations(monk
     app = _build_app(engine, active)
     client = TestClient(app)
 
-    # C64: Schema status reports version 6c02 & ready=True
+    # C64: Schema status reports expected version (6c03) & ready=True
+    from app.learning.schema import EXPECTED_LEARNING_SCHEMA_VERSION
     st = client.get("/api/learning/schema-status").json()
     assert st["ready"] is True
-    assert st["current_version"] == "6c02"
+    assert st["current_version"] == EXPECTED_LEARNING_SCHEMA_VERSION
     assert st["missing_tables"] == []
 
     # Create 2 conversations & verify pagination

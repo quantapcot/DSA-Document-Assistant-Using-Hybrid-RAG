@@ -39,6 +39,10 @@ def _serialize_question(
         "options": list(q.options_json or []),
         # C62: In exam mode before submission, hide evidence snippets too so answers cannot leak.
         "evidence": list(q.evidence_json or []) if reveal_answers else [],
+        # Non-leaking provenance metadata persisted in DB (None for pre-6c03 historical rows; never fabricated).
+        "question_source": q.question_source,
+        "question_type": q.question_type,
+        "cognitive_level": q.cognitive_level,
     }
     if reveal_answers:
         item["correct_index"] = q.correct_index
@@ -68,6 +72,9 @@ def _build_attempt_payload(
         "workspace_id": attempt.workspace_id,
         "topic": attempt.topic,
         "mode": attempt.mode,
+        "quiz_generation_mode": attempt.quiz_generation_mode,
+        "resolved_topic": attempt.resolved_topic,
+        "topic_scope_status": attempt.topic_scope_status,
         "status": attempt.status,
         "requested_count": attempt.requested_count,
         "generated_count": attempt.generated_count,
@@ -114,6 +121,9 @@ def create_quiz_attempt(
             workspace_id=workspace_id,
             topic=topic[:200],
             mode=mode,
+            quiz_generation_mode=getattr(quiz, "quiz_generation_mode", None),
+            resolved_topic=(getattr(quiz, "resolved_topic", None) or topic)[:200],
+            topic_scope_status=getattr(quiz, "topic_scope_status", None),
             status="created",
             requested_count=requested,
             generated_count=generated,
@@ -126,7 +136,6 @@ def create_quiz_attempt(
         db.flush()
 
         q_rows: list[QuizAttemptQuestion] = []
-        meta_by_index: dict[int, dict[str, Any]] = {}
         for idx, q in enumerate(quiz.questions):
             q_row = QuizAttemptQuestion(
                 attempt_id=attempt.id,
@@ -137,22 +146,16 @@ def create_quiz_attempt(
                 correct_index=int(q.correct_index),
                 explanation=q.explanation,
                 evidence_json=[c.model_dump() for c in q.evidence],
+                question_source=getattr(q, "question_source", None),
+                question_type=getattr(q, "question_type", None),
+                cognitive_level=getattr(q, "cognitive_level", None),
             )
             db.add(q_row)
             q_rows.append(q_row)
-            meta_by_index[idx] = {
-                "question_source": getattr(q, "question_source", None),
-                "question_type": getattr(q, "question_type", None),
-                "cognitive_level": getattr(q, "cognitive_level", None),
-            }
 
         db.commit()
         db.refresh(attempt)
-        payload = _build_attempt_payload(attempt, q_rows, {})
-        for q_view in payload["questions"]:
-            q_meta = meta_by_index.get(q_view["question_index"], {})
-            q_view.update({k: v for k, v in q_meta.items() if v is not None})
-        return payload
+        return _build_attempt_payload(attempt, q_rows, {})
 
 
 def list_recent_quiz_stems(

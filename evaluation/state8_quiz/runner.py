@@ -228,6 +228,28 @@ def _mock_study_json_for_offline(query, evidence, instructions, *, stage=None, *
     slots = json.loads(m_slots.group(1)) if m_slots else [1, 2, 3, 4, 5]
     metrics = study_metrics.get()
 
+    if stage == "quiz.topic_risk_audit":
+        if metrics:
+            metrics.provider_calls += 1
+            metrics.token_usage.setdefault(stage, {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0})
+            metrics.token_usage[stage]["prompt_tokens"] += 420
+            metrics.token_usage[stage]["completion_tokens"] += 110
+            metrics.token_usage[stage]["total_tokens"] += 530
+        parsed = json.loads(query) if query.strip().startswith(("[", "{")) else []
+        items = parsed if isinstance(parsed, list) else (parsed.get("questions") or parsed.get("items") or [])
+        checks = [
+            {
+                "slot": int(item["slot"]),
+                "answer_correct": True,
+                "unique_answer": True,
+                "bug_is_real": True,
+                "reasoning_valid": True,
+            }
+            for item in items
+            if isinstance(item, dict) and "slot" in item
+        ]
+        return {"checks": checks}
+
     if stage == "quiz.topic_batch":
         if metrics:
             metrics.provider_calls += 1
@@ -530,7 +552,7 @@ def run_single_scenario(
         "tokens_per_valid_question": round(total_tok / gen_count, 1) if gen_count else None,
         "metrics": eval_stats,
         "stems": [q["question"] for q in q_dicts],
-        "sample_questions": q_dicts[:2] if live else [],
+        "sample_questions": q_dicts if live else [],
     }
 
 
