@@ -286,7 +286,7 @@ export function DocumentsPage() {
           <div
             role="button"
             tabIndex={0}
-            aria-label="Khu vực chọn hoặc kéo thả tệp PDF và DOCX"
+            aria-label="Khu vực chọn hoặc kéo thả tệp PDF, DOCX và ảnh PNG/JPG"
             onClick={() => fileInputRef.current?.click()}
             onKeyDown={(e) => {
               if (e.key === "Enter" || e.key === " ") {
@@ -309,15 +309,18 @@ export function DocumentsPage() {
           >
             <UploadCloud className="h-8 w-8 text-[var(--primary)]" aria-hidden="true" />
             <p className="mt-2.5 text-sm font-medium">
-              Kéo thả tệp PDF hoặc DOCX vào đây, hoặc <span className="text-[var(--primary)] underline">chọn từ máy</span>
+              Kéo thả tệp PDF, DOCX hoặc ảnh PNG/JPG vào đây, hoặc <span className="text-[var(--primary)] underline">chọn từ máy</span>
             </p>
             <p className="mt-1 text-xs text-[var(--text-muted)]">
-              Định dạng hỗ trợ: <code>.pdf</code>, <code>.docx</code> · Tối đa 15 MB mỗi tệp · Tối đa 10 tệp/lượt
+              Định dạng hỗ trợ: <code>.pdf</code>, <code>.docx</code>, <code>.png</code>, <code>.jpg</code>, <code>.jpeg</code> · Tối đa 15 MB mỗi tệp · Tối đa 10 tệp/lượt
+            </p>
+            <p className="mt-1 text-[11px] text-[var(--text-muted)]">
+              Tự động áp dụng OCR tiếng Việt/Anh cho PDF scan, ảnh nhúng và ảnh tải lên (chỉ nhận diện văn bản hiển thị, không thay thế phân tích đầy đủ sơ đồ hay công thức toán phức tạp).
             </p>
             <input
               ref={fileInputRef}
               type="file"
-              accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+              accept=".pdf,.docx,.png,.jpg,.jpeg,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/png,image/jpeg"
               multiple
               className="sr-only"
               data-testid="document-file-input"
@@ -507,6 +510,12 @@ export function DocumentsPage() {
                               0)
                               ? `Đã lọc ${(res.response.cleaning_audit.boilerplate_lines_removed ?? 0) + (res.response.cleaning_audit.repeated_headers_footers_removed ?? 0)} dòng nhiễu`
                               : null,
+                            res.response.ocr_audit?.ocr_used
+                              ? res.response.ocr_audit.ocr_low_confidence_pages &&
+                                res.response.ocr_audit.ocr_low_confidence_pages > 0
+                                ? "OCR (độ tin cậy thấp — cần kiểm tra)"
+                                : "Đã OCR"
+                              : null,
                             (res.response.source_quality_warning_count ?? 0) > 0
                               ? `${res.response.source_quality_warning_count} cảnh báo chất lượng nguồn`
                               : null,
@@ -561,7 +570,7 @@ export function DocumentsPage() {
             <EmptyState
               icon={<FileText className="h-5 w-5" aria-hidden="true" />}
               title="Chưa có tài liệu nào trong phiên"
-              description="Kéo thả hoặc chọn tệp PDF, DOCX ở khung phía trên để bắt đầu."
+              description="Kéo thả hoặc chọn tệp PDF, DOCX hoặc ảnh PNG/JPG ở khung phía trên để bắt đầu."
             />
           ) : (
             <>
@@ -594,6 +603,11 @@ export function DocumentsPage() {
                           <FileText className="h-4 w-4 shrink-0 text-[var(--primary)]" aria-hidden="true" />
                           <span className="truncate font-semibold text-sm">{doc.filename}</span>
                           <Badge variant="outline">{doc.file_type.toUpperCase()}</Badge>
+                          {doc.ocr_used && (
+                            <Badge variant={doc.ocr_low_confidence ? "warning" : "info"}>
+                              {doc.ocr_low_confidence ? "OCR · Độ tin cậy thấp" : "OCR"}
+                            </Badge>
+                          )}
                           {(doc.source_quality_warning_count ?? 0) > 0 && (
                             <Badge variant="warning">
                               <AlertTriangle className="h-3 w-3" aria-hidden="true" />

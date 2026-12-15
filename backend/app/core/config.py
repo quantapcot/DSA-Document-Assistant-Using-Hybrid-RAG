@@ -61,6 +61,24 @@ class Settings(BaseSettings):
     CHUNK_MAX_TOKENS: int = Field(112, ge=32, le=512)
     CHUNK_OVERLAP_TOKENS: int = Field(20, ge=0, le=128)
 
+    # ── State 8.1 OCR (Scanned PDF, Embedded Images & Standalone PNG/JPG) ───
+    OCR_ENABLED: bool = True
+    OCR_LANGUAGES: str = "vi,en"
+    OCR_DEVICE: str = "auto"  # "auto" | "cpu" | "cuda"
+    OCR_DPI: int = Field(150, ge=72, le=400)
+    OCR_MIN_PAGE_TEXT_CHARS: int = Field(30, ge=0, le=500)
+    OCR_EXTRACT_EMBEDDED_IMAGES: bool = True
+    OCR_MIN_IMAGE_WIDTH: int = Field(120, ge=16)
+    OCR_MIN_IMAGE_HEIGHT: int = Field(50, ge=16)
+    OCR_MAX_IMAGE_SIDE: int = Field(1400, ge=400, le=4000)
+    OCR_MAX_IMAGE_PIXELS: int = Field(25_000_000, ge=1_000_000, le=100_000_000)
+    OCR_MIN_CONFIDENCE: float = Field(0.25, ge=0.0, le=1.0)
+    OCR_LOW_CONFIDENCE_THRESHOLD: float = Field(0.50, ge=0.0, le=1.0)
+    OCR_MAX_PAGES: int = Field(20, ge=1, le=200)
+    OCR_MAX_IMAGES: int = Field(30, ge=1, le=200)
+    OCR_TIMEOUT_SECONDS: float = Field(90.0, gt=0.0, le=600.0)
+    OCR_MODEL_DIR: Path | None = None
+
     @property
     def upload_dir(self) -> Path:
         return Path(self.SESSION_RUNTIME_DIR) / "uploads"

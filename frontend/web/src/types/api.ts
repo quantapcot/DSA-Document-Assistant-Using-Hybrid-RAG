@@ -43,6 +43,9 @@ export interface DocumentRecord {
   document_sha256?: string | null;
   embedding_model?: string | null;
   source_quality_warning_count?: number;
+  ocr_used?: boolean;
+  ocr_low_confidence?: boolean;
+  extraction_source?: "native" | "ocr" | "hybrid_ocr" | string;
 }
 
 export interface DocumentsListResponse {
@@ -65,6 +68,25 @@ export interface CleaningAuditStats {
   chars_after?: number;
 }
 
+export interface OcrAuditStats {
+  ocr_enabled?: boolean;
+  ocr_used?: boolean;
+  ocr_backend?: string | null;
+  ocr_device?: string | null;
+  ocr_pages_processed?: number;
+  ocr_pages_skipped_limit?: number;
+  ocr_images_processed?: number;
+  ocr_images_skipped_filter?: number;
+  ocr_images_skipped_duplicate?: number;
+  ocr_images_skipped_limit?: number;
+  ocr_timed_out?: boolean;
+  ocr_unavailable?: boolean;
+  ocr_low_confidence_pages?: number;
+  ocr_avg_confidence?: number | null;
+  ocr_duration_ms?: number;
+  warnings?: string[];
+}
+
 export interface UploadResponse {
   filename: string;
   document_id: string;
@@ -80,6 +102,7 @@ export interface UploadResponse {
   duplicate_content?: boolean;
   document_sha256?: string;
   cleaning_audit?: CleaningAuditStats;
+  ocr_audit?: OcrAuditStats;
   source_quality_warning_count?: number;
   message: string;
 }

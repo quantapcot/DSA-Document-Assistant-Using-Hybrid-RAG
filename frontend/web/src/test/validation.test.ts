@@ -50,6 +50,9 @@ describe("validation & history sanitization", () => {
   it("validates supported extensions, empty files, and 15 MB upload ceiling", () => {
     expect(validateUploadFile({ name: "notes.pdf", size: 1024 }).valid).toBe(true);
     expect(validateUploadFile({ name: "slides.DOCX", size: 2048 }).valid).toBe(true);
+    expect(validateUploadFile({ name: "diagram.png", size: 1024 }).valid).toBe(true);
+    expect(validateUploadFile({ name: "scan.JPG", size: 2048 }).valid).toBe(true);
+    expect(validateUploadFile({ name: "photo.jpeg", size: 2048 }).valid).toBe(true);
     expect(validateUploadFile({ name: "script.txt", size: 100 }).valid).toBe(false);
     expect(validateUploadFile({ name: "empty.pdf", size: 0 }).valid).toBe(false);
     expect(validateUploadFile({ name: "huge.pdf", size: MAX_UPLOAD_BYTES + 1 }).valid).toBe(false);

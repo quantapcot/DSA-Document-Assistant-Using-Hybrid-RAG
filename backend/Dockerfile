@@ -18,9 +18,9 @@ WORKDIR /app
 # ── Cài dependencies trước (tận dụng Docker layer cache) ──────────────────
 COPY requirements.txt .
 
-# Install PyTorch CPU-only to avoid downloading CUDA libraries
+# Install PyTorch & Torchvision CPU-only first so easyocr does not pull CUDA wheels
 RUN pip install --upgrade pip && \
-    pip install torch==2.12.1 --index-url https://download.pytorch.org/whl/cpu && \
+    pip install torch==2.12.1 torchvision --index-url https://download.pytorch.org/whl/cpu && \
     pip install -r requirements.txt && \
     python -c "import torch; print('Torch:', torch.__version__); print('CUDA:', torch.version.cuda); assert torch.version.cuda is None"
 
@@ -29,7 +29,8 @@ COPY . .
 
 # ── Tạo thư mục dữ liệu runtime ─────────────────────────────────────────────
 RUN mkdir -p /app/data/runtime/uploads \
-             /app/data/runtime/qdrant_local
+             /app/data/runtime/qdrant_local \
+             /app/data/runtime/ocr_models
 
 # ── Expose port ─────────────────────────────────────────────────────────────
 EXPOSE 8000

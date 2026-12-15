@@ -127,6 +127,7 @@ services:
       SESSION_RUNTIME_DIR: /app/data/runtime
       TUTOR_SYSTEM_MANIFEST_PATH: /app/data/corpus/system_dsa_v1/manifest.json
       HF_HOME: /root/.cache/huggingface
+      OCR_MODEL_DIR: /root/.EasyOCR/model
       ENV: ${DSA_BACKEND_ENV:-docker-local}
       FORWARDED_ALLOW_IPS: ${WEB_PROXY_IP:-172.31.250.2}
     env_file: *backend-env-files
@@ -136,6 +137,7 @@ services:
       - ./data/corpus/system_dsa_v1:/app/data/corpus/system_dsa_v1:ro
       - ./configs:/app/configs:ro
       - hf_cache:/root/.cache/huggingface
+      - ocr_models:/root/.EasyOCR/model
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=4).read()"]
       interval: 20s
@@ -200,4 +202,6 @@ volumes:
   qdrant_data_v1203:
     driver: local
   hf_cache:
+    driver: local
+  ocr_models:
     driver: local

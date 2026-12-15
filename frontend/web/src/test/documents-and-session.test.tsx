@@ -72,16 +72,20 @@ describe("Overview, Documents & Session lifecycle", () => {
     const validFile = new File(["Quick Sort partition notes"], "03_Sorting_QuickSort.pdf", {
       type: "application/pdf",
     });
+    const validImage = new File(["fake png content"], "04_AVL_Slide.png", {
+      type: "image/png",
+    });
     const invalidFile = new File(["plain text"], "bad.txt", { type: "text/plain" });
 
-    await user.upload(input, [validFile, invalidFile]);
+    await user.upload(input, [validFile, validImage, invalidFile]);
     expect(screen.getByText("03_Sorting_QuickSort.pdf")).toBeInTheDocument();
-    expect(screen.getByText("Chỉ hỗ trợ định dạng .pdf và .docx.")).toBeInTheDocument();
+    expect(screen.getByText("04_AVL_Slide.png")).toBeInTheDocument();
+    expect(screen.getByText("Chỉ hỗ trợ định dạng .pdf, .docx, .png, .jpg và .jpeg.")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Tải lên" }));
 
     await waitFor(() => {
-      expect(screen.getByTestId("document-availability-badge")).toHaveTextContent("3 tài liệu sẵn sàng");
+      expect(screen.getByTestId("document-availability-badge")).toHaveTextContent("4 tài liệu sẵn sàng");
     });
 
     // Delete newly uploaded document with confirmation dialog
@@ -89,7 +93,7 @@ describe("Overview, Documents & Session lifecycle", () => {
     await user.click(screen.getByRole("button", { name: /Xác nhận xóa tài liệu/i }));
 
     await waitFor(() => {
-      expect(screen.getByTestId("document-availability-badge")).toHaveTextContent("2 tài liệu sẵn sàng");
+      expect(screen.getByTestId("document-availability-badge")).toHaveTextContent("3 tài liệu sẵn sàng");
     });
 
     // Switch to a fresh session -> previous documents must not leak into new session

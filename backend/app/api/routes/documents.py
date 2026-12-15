@@ -208,6 +208,9 @@ def list_documents(
         "document_sha256": None,
         "embedding_model": None,
         "source_quality_warning_count": 0,
+        "ocr_used": False,
+        "ocr_low_confidence": False,
+        "extraction_sources": set(),
     })
 
     offset = None
@@ -239,6 +242,13 @@ def list_documents(
             sq_list = meta.get("source_quality_warnings")
             if isinstance(sq_list, list):
                 d["source_quality_warning_count"] += len(sq_list)
+            if meta.get("ocr_used"):
+                d["ocr_used"] = True
+            if meta.get("ocr_low_confidence"):
+                d["ocr_low_confidence"] = True
+            src = meta.get("extraction_source")
+            if isinstance(src, str) and src:
+                d["extraction_sources"].add(src)
             page = payload.get("page")
             if page:
                 d["pages"].add(page)
@@ -250,6 +260,13 @@ def list_documents(
     # Serialize để trả JSON
     result = []
     for d in docs.values():
+        sources = d["extraction_sources"]
+        if "hybrid_ocr" in sources or ({"native", "ocr"} <= sources):
+            extraction_source = "hybrid_ocr"
+        elif "ocr" in sources:
+            extraction_source = "ocr"
+        else:
+            extraction_source = "native"
         result.append({
             "document_id": d["document_id"],
             "filename": d["filename"],
@@ -261,6 +278,9 @@ def list_documents(
             "document_sha256": d["document_sha256"],
             "embedding_model": d["embedding_model"],
             "source_quality_warning_count": d["source_quality_warning_count"],
+            "ocr_used": d["ocr_used"],
+            "ocr_low_confidence": d["ocr_low_confidence"],
+            "extraction_source": extraction_source,
         })
 
     result.sort(key=lambda x: x["filename"])

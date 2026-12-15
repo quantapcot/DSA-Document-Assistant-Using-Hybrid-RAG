@@ -9,7 +9,7 @@ from zipfile import BadZipFile, is_zipfile
 
 from app.core.config import settings
 from app.document_processing.chunker import chunk_text, chunk_text_token_aware
-from app.document_processing.document_parser import parse_document
+from app.document_processing.document_parser import IMAGE_EXTENSIONS, parse_document_with_stats
 from app.document_processing.metadata import build_chunk
 from app.document_processing.source_quality import inspect_passage_source_quality
 from app.document_processing.text_cleaner import clean_pages_with_audit, is_valid_chunk_text
@@ -22,6 +22,10 @@ logger = logging.getLogger("app.orchestration.ingestion_flow")
 
 class InvalidDocumentError(ValueError):
     """The uploaded file cannot produce searchable text."""
+
+
+class OCRUnavailableError(RuntimeError):
+    """OCR was required to extract text from a scan/image, but no OCR backend is available."""
 
 
 def upload_document_id(filename: str) -> str:
@@ -74,12 +78,25 @@ def process_and_index_document(
             head = head_stream.read(1024)
         if b"%PDF-" not in head:
             raise InvalidDocumentError(f"Cannot read '{filename}' as PDF.")
+    if suffix in IMAGE_EXTENSIONS:
+        with path.open("rb") as head_stream:
+            head = head_stream.read(16)
+        if suffix == ".png" and not head.startswith(b"\x89PNG\r\n\x1a\n"):
+            raise InvalidDocumentError(f"Cannot read '{filename}' as PNG image.")
+        if suffix in {".jpg", ".jpeg"} and not head.startswith(b"\xff\xd8\xff"):
+            raise InvalidDocumentError(f"Cannot read '{filename}' as JPEG image.")
     logger.info("Bắt đầu trích xuất văn bản từ tài liệu: %s", filename)
     try:
-        pages = parse_document(path)
+        pages, ocr_stats = parse_document_with_stats(path)
     except (RuntimeError, ValueError, BadZipFile, KeyError) as exc:
-        raise InvalidDocumentError(f"Cannot read '{filename}' as PDF or DOCX.") from exc
+        raise InvalidDocumentError(f"Cannot read '{filename}' as PDF, DOCX, or image.") from exc
     if not pages:
+        if ocr_stats.ocr_unavailable:
+            raise OCRUnavailableError(
+                f"OCR backend is unavailable; cannot extract text from '{filename}'."
+            )
+        if suffix in IMAGE_EXTENSIONS and not ocr_stats.ocr_enabled:
+            raise InvalidDocumentError(f"OCR is disabled; cannot extract text from image '{filename}'.")
         raise InvalidDocumentError(f"No readable text in '{filename}'.")
 
     all_chunks = []
@@ -107,12 +124,23 @@ def process_and_index_document(
             )
         else:
             raw_chunks = chunk_text(cleaned, chunk_size=512, chunk_overlap=100)
+        chunk_min_words = 5 if (page.file_type == "image" or page.extraction_source == "ocr") else 15
         for ch in raw_chunks:
             text = ch["text"]
-            if not is_valid_chunk_text(text, min_words=15):
+            if not is_valid_chunk_text(text, min_words=chunk_min_words):
                 continue
 
-            extra_meta = {"file_type": page.file_type, **(upload_metadata or {})}
+            extra_meta = {
+                "file_type": page.file_type,
+                "extraction_source": page.extraction_source,
+                "ocr_used": page.ocr_used,
+                "ocr_low_confidence": page.ocr_low_confidence,
+                **(upload_metadata or {}),
+            }
+            if page.ocr_avg_confidence is not None:
+                extra_meta["ocr_avg_confidence"] = page.ocr_avg_confidence
+            if page.ocr_backend:
+                extra_meta["ocr_backend"] = page.ocr_backend
             doc_chunk = build_chunk(
                 filename=filename,
                 page=page.page,
@@ -179,5 +207,6 @@ def process_and_index_document(
         "corpus_id": corpus_id,
         "workspace_id": workspace_id,
         "cleaning_audit": cleaning_stats.to_dict(),
+        "ocr_audit": ocr_stats.to_dict(),
         "source_quality_warning_count": source_warning_count,
     }
