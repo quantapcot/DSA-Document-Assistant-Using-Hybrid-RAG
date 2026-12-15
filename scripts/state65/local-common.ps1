@@ -1,6 +1,64 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+function Test-DockerOnlySetting {
+    param([string] $Name, [string] $Value)
+    if ([string]::IsNullOrWhiteSpace($Value)) { return $true }
+    if ($Name -like '*_DATABASE_URL') {
+        return $Value -match '@postgres(?::\d+)?(?:/|$)'
+    }
+    if ($Name -eq 'AUTH_SMTP_HOST') { return $Value.Trim() -ieq 'mailpit' }
+    if ($Name -eq 'QDRANT_URL') { return $Value -match '^https?://qdrant(?::\d+)?(?:/|$)' }
+    if ($Name -eq 'ENV') { return $Value.Trim() -ieq 'docker-local' }
+    return $false
+}
+
+function Assert-NativeDatabaseUrls {
+    param([string[]] $Names, [string] $ProfileHint = '')
+    foreach ($name in $Names) {
+        $value = [Environment]::GetEnvironmentVariable($name)
+        if (![string]::IsNullOrWhiteSpace($value) -and (Test-DockerOnlySetting $name $value)) {
+            $hint = if ($ProfileHint) { " Update $ProfileHint or override $name in the current shell." } else { '' }
+            throw "$name points to Docker-internal host 'postgres:5432'. Windows host processes must use loopback host port '127.0.0.1:55432'.$hint"
+        }
+    }
+}
+
+function Import-LocalCredentials {
+    param([string] $Path, [string[]] $PreferProfile = @())
+    if (!(Test-Path -LiteralPath $Path -PathType Leaf)) { return }
+    try {
+        $settings = Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json -ErrorAction Stop
+    } catch {
+        throw 'Cannot read the local credentials JSON.'
+    }
+    if ($settings -isnot [pscustomobject]) { throw 'Expected a local credentials object.' }
+    $allowed = @(
+        'PRACTICE_LOCAL_PYTHON', 'PRACTICE_LOCAL_GUEST_ADMIN_KEY', 'PRACTICE_LOCAL_WORKER_KEY',
+        'PRACTICE_LOCAL_KNOWN_HOSTS', 'PRACTICE_JUDGE0_AUTH_TOKEN', 'PRACTICE_JUDGE0_DELETE_TOKEN',
+        'PRACTICE_API_DATABASE_URL', 'PRACTICE_EXECUTION_API_DATABASE_URL',
+        'PRACTICE_EXECUTION_WORKER_DATABASE_URL', 'PRACTICE_EXECUTION_WORKER_ROLE',
+        'AUTH_DATABASE_URL', 'AUTH_SECRET_KEY', 'AUTH_EMAIL_OUTBOX_KEY', 'AUTH_APP_URL',
+        'AUTH_CORS_ORIGINS', 'AUTH_COOKIE_SECURE', 'AUTH_COOKIE_SAMESITE', 'AUTH_JWT_ISSUER',
+        'AUTH_JWT_AUDIENCE', 'AUTH_SMTP_HOST', 'AUTH_SMTP_PORT', 'AUTH_SMTP_MODE', 'AUTH_SMTP_FROM',
+        'AUTH_SMTP_USERNAME', 'AUTH_SMTP_PASSWORD', 'SESSION_RUNTIME_DIR', 'QDRANT_MODE', 'QDRANT_URL',
+        'TUTOR_RAG_ENABLED', 'ENV'
+    )
+    foreach ($setting in $settings.PSObject.Properties) {
+        if ($setting.Name -cnotin $allowed -or $setting.Value -isnot [string]) {
+            throw 'The local credentials file contains an unsupported setting.'
+        }
+    }
+    foreach ($setting in $settings.PSObject.Properties) {
+        $previous = [Environment]::GetEnvironmentVariable($setting.Name)
+        $overrideDocker = ($null -ne $previous) -and (Test-DockerOnlySetting $setting.Name $previous)
+        if ($null -eq $previous -or $overrideDocker -or $setting.Name -cin $PreferProfile) {
+            [Environment]::SetEnvironmentVariable($setting.Name, $setting.Value)
+            [pscustomobject]@{ Name = $setting.Name; PreviousValue = $previous }
+        }
+    }
+}
+
 function Invoke-VBoxChecked {
     param([string[]] $Arguments)
     $output = & $VBoxManage @Arguments

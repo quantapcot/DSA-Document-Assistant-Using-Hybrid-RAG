@@ -21,9 +21,19 @@ sudo install -m 0600 qualification.compose.yaml tunnel-proxy.py credentials /etc
 
 Sau khi xác nhận đã cài, dọn bản credential tạm theo quy trình quản lý secrets của bạn. Runner dùng project Compose riêng, registry digest đã ghim và `--pull never`. Các tài nguyên Judge0 ở RAM như đợt qualification. Worker SSH listener chỉ cho phép local forwarding đến API guest. App database và repo không được mount vào VM.
 
+Để giữ cấu hình qua reboot, cài thêm unit `scripts/state65/guest/dsa-judge0-local.service` từ bản sao trên guest:
+
+```bash
+sudo install -m 0644 dsa-judge0-local.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable dsa-judge0-local.service
+```
+
+Unit dùng file `/etc/dsa-judge0-local/credentials` do root sở hữu với mode 0600. Giữ file này giữa các lần chạy. Unit chờ launcher ngắt cáp NAT và áp dụng cách ly trước khi khởi động Judge0.
+
 ## 3. Startup và demo
 
-Cấp biến môi trường dưới bằng secret manager hoặc phiên PowerShell dành riêng cho local. Các biến DSN Auth/SMTP bổ sung vẫn theo Member Quick Start.
+Launcher có thể nạp cấu hình của tài khoản Windows từ `%LOCALAPPDATA%\DSA\state65-local\secrets\settings.json`. File là JSON object có tên biến làm key và chuỗi làm giá trị. Giới hạn ACL của thư mục secrets cho tài khoản chạy launcher. Giữ hai private key và `known_hosts` trong thư mục này. Biến non-Docker đã cấp tường minh cho phiên PowerShell có ưu tiên cao hơn; riêng các giá trị chỉ dùng trong Docker kế thừa từ shell hoặc `.env` (như `@postgres:5432`, `AUTH_SMTP_HOST=mailpit`, `QDRANT_URL=http://qdrant:...`, `ENV=docker-local`) sẽ tự động được ghi đè bằng cấu hình native trong `settings.json`, và launcher sẽ báo lỗi sớm nếu bất kỳ DSN cơ sở dữ liệu native nào vẫn trỏ tới `postgres:5432` thay vì `127.0.0.1:55432`. Có thể chọn file khác bằng `-CredentialsFile`. Các biến DSN Auth/SMTP bổ sung vẫn theo Member Quick Start.
 
 | Biến | Giá trị |
 | --- | --- |
@@ -36,6 +46,7 @@ Cấp biến môi trường dưới bằng secret manager hoặc phiên PowerShe
 | `PRACTICE_LOCAL_WORKER_KEY` | Đường dẫn SSH private key Worker |
 | `PRACTICE_LOCAL_KNOWN_HOSTS` | File host key đã ghim |
 | `PRACTICE_JUDGE0_AUTH_TOKEN`, `PRACTICE_JUDGE0_DELETE_TOKEN` | Hai token dùng trong runner trên guest |
+| `PRACTICE_LOCAL_PYTHON` | Đường dẫn Python của môi trường local dùng khi bỏ qua `-Python` |
 
 Backend và frontend mặc định dùng `127.0.0.1:8000` và `127.0.0.1:5173`. Cấu hình `AUTH_APP_URL` và `AUTH_CORS_ORIGINS` phù hợp với URL web. Cấp runtime dir riêng khi dùng database thử. Các tiến trình và log của launcher được ghi dưới `%LOCALAPPDATA%\DSA\state65-local` theo mặc định. Có thể chọn `-StateDirectory` khác trong thư mục riêng.
 
@@ -45,7 +56,7 @@ Backend và frontend mặc định dùng `127.0.0.1:8000` và `127.0.0.1:5173`. 
 # .\start-local.ps1 -Python C:\Users\<user>\miniconda3\envs\dsa-rag\python.exe
 ```
 
-Script khởi động VM headless và kiểm tra SSH/Docker/cgroup. Mã thoát 2 yêu cầu sudo tại console. Chạy lệnh sau trong VM rồi chạy lại đúng lệnh PowerShell trước đó.
+Với file cấu hình đã lưu và unit guest đã enable, khởi động Docker Desktop và PostgreSQL local rồi chạy `.\start-local.ps1`. Launcher khởi động VM headless, kiểm tra SSH/Docker/cgroup và chờ unit guest. Nếu dùng setup cũ, mã thoát 2 báo cần khởi động runner qua console. Chạy lệnh sau trong VM rồi chạy lại launcher.
 
 ```bash
 sudo systemd-run --unit=dsa-judge0-local --property=KillMode=mixed --property=TimeoutStopSec=45s --property=After=docker.service /etc/dsa-judge0-local/run-judge0.sh
