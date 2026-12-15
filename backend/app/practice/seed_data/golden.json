@@ -1,5 +1,5 @@
 {
-  "private_sha256": "373ca55c6af9a49fba070d855c3ea595eb95737833f041cc047b5043f56adffc",
+  "private_sha256": "ec526b4302b5f218df34978d9bad7ffb8a9a35a2081e1810140eaccd168491d7",
   "topics": {
     "array": "Array",
     "hash-table": "Hash Table",
@@ -11,22 +11,29 @@
     "dfs": "DFS",
     "graph": "Graph",
     "bfs": "BFS",
-    "sorting": "Sorting"
+    "sorting": "Sorting",
+    "two-pointers": "Two Pointers",
+    "linked-list": "Linked List",
+    "queue": "Queue",
+    "divide-and-conquer": "Divide and Conquer",
+    "heap": "Heap",
+    "sliding-window": "Sliding Window",
+    "topological-sort": "Topological Sort"
   },
   "problems": [
     {
       "slug": "two-sum",
-      "version": 1,
+      "version": 2,
       "title": "Two Sum",
       "difficulty": "easy",
       "topics": [
         "array",
         "hash-table"
       ],
-      "description_md": "Một thiết bị ghi lại các mức thay đổi năng lượng theo thứ tự thời gian. Hãy tìm hai lần ghi khác nhau sao cho tổng của chúng đúng bằng mức cần đối soát.",
-      "input_md": "Dòng đầu gồm hai số nguyên n và target. Dòng thứ hai gồm n số nguyên a[0], …, a[n−1] theo thứ tự ghi.",
-      "output_md": "In hai chỉ số i và j, tính từ 0, với i < j và a[i] + a[j] = target.",
-      "constraints_md": "- 2 ≤ n ≤ 100 000.\n- −10⁹ ≤ a[i] ≤ 10⁹; −2×10⁹ ≤ target ≤ 2×10⁹.\n- Chính xác một cặp chỉ số i < j thỏa điều kiện. Hai giá trị có thể bằng nhau nếu nằm tại hai vị trí khác nhau.",
+      "description_md": "Cho mảng số nguyên `a` gồm `n` phần tử và một số nguyên `target`. Hãy tìm hai chỉ số phân biệt `i` và `j` (`i < j`) sao cho tổng hai phần tử tại đó đúng bằng `target`: `a[i] + a[j] = target`.\n\nDữ liệu bảo đảm luôn tồn tại **duy nhất** một cặp chỉ số thỏa mãn điều kiện.",
+      "input_md": "- Dòng 1: hai số nguyên `n` và `target`.\n- Dòng 2: `n` số nguyên `a[0], a[1], ..., a[n - 1]` cách nhau bởi khoảng trắng.",
+      "output_md": "In ra hai chỉ số `i` và `j` (đánh số từ `0`, với `i < j`) cách nhau bởi một khoảng trắng.",
+      "constraints_md": "- `2 <= n <= 100 000`\n- `-10^9 <= a[i] <= 10^9`\n- `-2 * 10^9 <= target <= 2 * 10^9`\n- Tồn tại duy nhất một cặp chỉ số `0 <= i < j < n` thỏa `a[i] + a[j] = target`.\n- Hai phần tử có thể có giá trị bằng nhau miễn là ở hai vị trí khác nhau.",
       "checker": "tokens",
       "cpu_limit_ms": 2000,
       "memory_limit_kib": 262144,
@@ -38,33 +45,33 @@
         {
           "stdin": "4 5\n4 8 -1 6\n",
           "expected_stdout": "2 3\n",
-          "explanation_md": "Hai lần ghi tại vị trí 2 và 3 lần lượt là −1 và 6."
+          "explanation_md": "`a[2] + a[3] = (-1) + 6 = 5 = target`, nên cặp chỉ số cần tìm là `2 3`."
         },
         {
           "stdin": "2 6\n3 3\n",
           "expected_stdout": "0 1\n",
-          "explanation_md": "Hai giá trị bằng nhau đến từ hai vị trí khác nhau."
+          "explanation_md": "`a[0] + a[1] = 3 + 3 = 6 = target`. Hai phần tử bằng nhau nhưng nằm ở hai chỉ số khác nhau."
         },
         {
           "stdin": "5 -9\n-6 2 -3 9 10\n",
           "expected_stdout": "0 2\n",
-          "explanation_md": "Tổng của −6 và −3 đúng bằng −9."
+          "explanation_md": "`a[0] + a[2] = (-6) + (-3) = -9 = target`."
         }
       ]
     },
     {
       "slug": "binary-search",
-      "version": 1,
+      "version": 2,
       "title": "Binary Search",
       "difficulty": "easy",
       "topics": [
         "searching",
         "array"
       ],
-      "description_md": "Các mã của một kho lưu trữ đã được sắp tăng không giảm. Khi một mã xuất hiện nhiều lần, hệ thống cần vị trí xuất hiện đầu tiên của nó.",
-      "input_md": "Dòng đầu gồm n và target. Dòng tiếp theo chứa n số nguyên đã được sắp xếp. Nếu n = 0 thì không có phần tử để đọc.",
-      "output_md": "In chỉ số tính từ 0 của lần xuất hiện đầu tiên của target. In −1 nếu không tìm thấy.",
-      "constraints_md": "- 0 ≤ n ≤ 100 000.\n- Mỗi mã và target thuộc đoạn [−10⁹, 10⁹].\n- Dãy đầu vào tăng không giảm và có thể chứa phần tử trùng.",
+      "description_md": "Cho mảng số nguyên `a` gồm `n` phần tử đã được sắp xếp theo thứ tự **tăng không giảm** (`a[0] <= a[1] <= ... <= a[n - 1]`) và một giá trị nguyên `target`.\n\nHãy tìm **chỉ số xuất hiện đầu tiên** (nhỏ nhất, đánh số từ `0`) của `target` trong mảng `a` (tương đương tìm cận dưới — lower bound khi phần tử tồn tại). Nếu `target` không xuất hiện, trả về `-1`.",
+      "input_md": "- Dòng 1: hai số nguyên `n` và `target`.\n- Dòng 2 (nếu `n > 0`): `n` số nguyên `a[0], a[1], ..., a[n - 1]` đã sắp tăng không giảm. Nếu `n = 0`, không có phần tử nào ở dòng 2.",
+      "output_md": "In ra chỉ số đầu tiên (tính từ `0`) của `target` trong `a`, hoặc `-1` nếu không tìm thấy.",
+      "constraints_md": "- `0 <= n <= 100 000`\n- `-10^9 <= a[i], target <= 10^9`\n- Mảng `a` tăng không giảm và có thể chứa các phần tử trùng lặp.\n- Gợi ý độ phức tạp mục tiêu: `O(log n)` thời gian, `O(1)` bộ nhớ phụ.",
       "checker": "tokens",
       "cpu_limit_ms": 2000,
       "memory_limit_kib": 262144,
@@ -76,33 +83,33 @@
         {
           "stdin": "5 2\n-4 2 2 2 7\n",
           "expected_stdout": "1\n",
-          "explanation_md": "Mã 2 xuất hiện tại vị trí 1, 2 và 3; vị trí đầu là 1."
+          "explanation_md": "Giá trị `2` xuất hiện tại các chỉ số `1`, `2`, `3`; vị trí đầu tiên là `1`."
         },
         {
           "stdin": "3 6\n1 4 9\n",
           "expected_stdout": "-1\n",
-          "explanation_md": "Kho không có mã 6."
+          "explanation_md": "Giá trị `6` không có trong mảng `[1, 4, 9]`, nên kết quả là `-1`."
         },
         {
           "stdin": "0 20\n\n",
           "expected_stdout": "-1\n",
-          "explanation_md": "Dãy trống nên không tìm thấy mã."
+          "explanation_md": "Mảng rỗng (`n = 0`) không chứa phần tử nào, kết quả là `-1`."
         }
       ]
     },
     {
       "slug": "valid-parentheses",
-      "version": 1,
+      "version": 2,
       "title": "Valid Parentheses",
       "difficulty": "easy",
       "topics": [
         "stack",
         "string"
       ],
-      "description_md": "Một trình đọc nhận chuỗi dấu phân nhóm. Mỗi dấu đóng phải kết thúc đúng nhóm còn mở gần nhất và đúng loại ngoặc.",
-      "input_md": "Đọc một dòng chứa chuỗi s, chỉ gồm các ký tự (, ), [, ], {, }. Dòng có thể rỗng.",
-      "output_md": "In YES nếu mọi dấu ngoặc khớp đúng loại, đúng thứ tự lồng và không còn dấu mở. Trong các trường hợp khác, in NO.",
-      "constraints_md": "- 0 ≤ độ dài s ≤ 200 000.\n- Chuỗi rỗng hợp lệ.\n- Dữ liệu không có khoảng trắng bên trong chuỗi.",
+      "description_md": "Cho chuỗi `s` chỉ gồm các ký tự ngoặc thuộc ba cặp: `(`, `)`, `[`, `]`, `{`, `}`.\n\nKiểm tra xem chuỗi `s` có phải là một **dãy ngoặc hợp lệ** hay không. Một dãy ngoặc hợp lệ khi và chỉ khi:\n1. Mỗi ngoặc mở phải được đóng bởi đúng loại ngoặc tương ứng.\n2. Các cặp ngoặc phải đóng theo đúng thứ tự lồng nhau (LIFO).\n3. Sau khi duyệt hết chuỗi, không còn ngoặc mở nào chưa được đóng.",
+      "input_md": "Một dòng duy nhất chứa chuỗi `s` (chỉ gồm `()[]{}` và không chứa khoảng trắng). Chuỗi có thể rỗng.",
+      "output_md": "In `YES` nếu `s` là dãy ngoặc hợp lệ, ngược lại in `NO`.",
+      "constraints_md": "- `0 <= |s| <= 200 000`\n- `s` chỉ chứa các ký tự trong tập `{ '(', ')', '[', ']', '{', '}' }`.\n- Chuỗi rỗng được xem là hợp lệ (`YES`).",
       "checker": "tokens",
       "cpu_limit_ms": 2000,
       "memory_limit_kib": 262144,
@@ -114,33 +121,33 @@
         {
           "stdin": "{[()]}\n",
           "expected_stdout": "YES\n",
-          "explanation_md": "Ba nhóm được mở và đóng theo thứ tự lồng nhau."
+          "explanation_md": "Các cặp `{ }`, `[ ]`, `( )` mở và đóng lồng nhau đúng thứ tự nên hợp lệ (`YES`)."
         },
         {
           "stdin": "([)]\n",
           "expected_stdout": "NO\n",
-          "explanation_md": "Dấu ) xuất hiện khi nhóm [ vẫn đang mở."
+          "explanation_md": "Gặp ngoặc đóng `)` trong khi ngoặc mở gần nhất chưa đóng là `[` nên không hợp lệ (`NO`)."
         },
         {
           "stdin": "\n",
           "expected_stdout": "YES\n",
-          "explanation_md": "Dòng rỗng không có nhóm còn dang dở."
+          "explanation_md": "Chuỗi rỗng không có ngoặc mở nào dang dở nên hợp lệ (`YES`)."
         }
       ]
     },
     {
       "slug": "maximum-subarray",
-      "version": 1,
+      "version": 2,
       "title": "Maximum Subarray",
       "difficulty": "medium",
       "topics": [
         "array",
         "dynamic-programming"
       ],
-      "description_md": "Một bộ đo ghi lãi hoặc lỗ mỗi ngày. Chọn ít nhất một ngày và chỉ chọn một đoạn ngày liên tiếp để tổng lãi của đoạn lớn nhất.",
-      "input_md": "Dòng đầu là n. Dòng sau chứa n số nguyên biểu diễn lãi hoặc lỗ của từng ngày.",
-      "output_md": "In tổng lớn nhất của một đoạn không rỗng. Chỉ in tổng, không cần in vị trí hai đầu đoạn.",
-      "constraints_md": "- 1 ≤ n ≤ 100 000.\n- Mỗi giá trị thuộc [−10⁹, 10⁹].\n- Khi mọi giá trị âm, đáp án vẫn lấy từ một đoạn không rỗng. Dùng kiểu số nguyên 64 bit trong C++ cho tổng.",
+      "description_md": "Cho mảng số nguyên `a` gồm `n` phần tử (có thể gồm số dương, số âm và số `0`).\n\nHãy tìm **tổng lớn nhất** của một **mảng con liên tiếp không rỗng** (contiguous subarray) `a[l..r]` với `0 <= l <= r < n`.",
+      "input_md": "- Dòng 1: số nguyên dương `n`.\n- Dòng 2: `n` số nguyên `a[0], a[1], ..., a[n - 1]` cách nhau bởi khoảng trắng.",
+      "output_md": "In ra một số nguyên duy nhất là tổng lớn nhất tìm được.",
+      "constraints_md": "- `1 <= n <= 100 000`\n- `-10^9 <= a[i] <= 10^9`\n- Mảng con được chọn phải có ít nhất `1` phần tử (ngay cả khi mọi phần tử đều âm).\n- Tổng có thể vượt giới hạn 32-bit signed integer; trong C++ cần dùng kiểu `long long`.",
       "checker": "tokens",
       "cpu_limit_ms": 2000,
       "memory_limit_kib": 262144,
@@ -152,33 +159,33 @@
         {
           "stdin": "5\n-5 4 -1 7 -8\n",
           "expected_stdout": "10\n",
-          "explanation_md": "Đoạn từ 4 đến 7 có ba phần tử và tổng bằng 10."
+          "explanation_md": "Mảng con liên tiếp `[4, -1, 7]` có tổng `4 + (-1) + 7 = 10`, là tổng lớn nhất có thể."
         },
         {
           "stdin": "3\n-7 -2 -9\n",
           "expected_stdout": "-2\n",
-          "explanation_md": "Đoạn tốt nhất chỉ gồm phần tử −2."
+          "explanation_md": "Tất cả phần tử đều âm; mảng con không rỗng có tổng lớn nhất là `[-2]` với tổng `-2`."
         },
         {
           "stdin": "1\n0\n",
           "expected_stdout": "0\n",
-          "explanation_md": "Một phần tử 0 là đoạn hợp lệ duy nhất."
+          "explanation_md": "Mảng chỉ có một phần tử `[0]`, nên tổng lớn nhất là `0`."
         }
       ]
     },
     {
       "slug": "binary-tree-inorder-traversal",
-      "version": 1,
+      "version": 2,
       "title": "Binary Tree Inorder Traversal",
       "difficulty": "easy",
       "topics": [
         "tree",
         "dfs"
       ],
-      "description_md": "Một bảng lưu cây nhị phân theo chỉ số nút. Khôi phục dãy giá trị khi duyệt inorder, theo thứ tự cây con trái, nút hiện tại, cây con phải.",
-      "input_md": "Dòng đầu là n. Với n > 0, nút 0 là gốc. Có n dòng kế tiếp, dòng thứ i trong số đó mô tả nút i bằng ba số value left right. left và right là chỉ số con hoặc −1 nếu không có con.",
-      "output_md": "In các giá trị theo thứ tự inorder trên một dòng, cách nhau bằng khoảng trắng. In một dòng trống khi n = 0.",
-      "constraints_md": "- 0 ≤ n ≤ 100 000; −10⁹ ≤ value ≤ 10⁹.\n- Chỉ số con hợp lệ thuộc [0, n−1] hoặc bằng −1.\n- Khi n > 0, mọi nút đều đến được từ nút 0, cây không có chu trình và mỗi nút khác gốc có đúng một cha. Giá trị có thể trùng và cây không bắt buộc là BST.",
+      "description_md": "Cho một **cây nhị phân** (Binary Tree) gồm `n` nút được đánh số từ `0` đến `n - 1`, trong đó nút `0` là gốc khi `n > 0`.\n\nHãy thực hiện **duyệt trung thứ tự (Inorder Traversal)** theo quy tắc: **cây con trái → nút hiện tại → cây con phải**, và in ra dãy giá trị các nút theo đúng thứ tự duyệt.",
+      "input_md": "- Dòng 1: số nguyên `n` (số lượng nút của cây).\n- `n` dòng tiếp theo: dòng thứ `i` (`0 <= i < n`) gồm 3 số nguyên `value left right`, lần lượt là giá trị nút `i`, chỉ số con trái và chỉ số con phải (`-1` nếu không có con tương ứng).",
+      "output_md": "In ra `n` giá trị nút theo thứ tự duyệt inorder trên một dòng, cách nhau bởi khoảng trắng. Nếu `n = 0`, in một dòng trống.",
+      "constraints_md": "- `0 <= n <= 100 000`\n- `-10^9 <= value <= 10^9`\n- `left, right` thuộc `{-1} ∪ [0, n - 1]`.\n- Khi `n > 0`, đồ thị là một cây nhị phân hợp lệ có gốc tại `0` (mọi nút đều đến được từ `0`, không chu trình).\n- Cây có thể suy biến thành dạng xích dài `100 000` nút; nên dùng duyệt lặp với Stack hoặc tăng giới hạn đệ quy hợp lý.",
       "checker": "tokens",
       "cpu_limit_ms": 2000,
       "memory_limit_kib": 262144,
@@ -190,23 +197,23 @@
         {
           "stdin": "3\n7 1 2\n9 -1 -1\n2 -1 -1\n",
           "expected_stdout": "9 7 2\n",
-          "explanation_md": "Duyệt nút 1, rồi gốc, rồi nút 2."
+          "explanation_md": "Nút `0` (giá trị `7`) có con trái là `1` (`9`) và con phải là `2` (`2`). Thứ tự inorder: `9 → 7 → 2`."
         },
         {
           "stdin": "3\n10 -1 1\n5 2 -1\n-3 -1 -1\n",
           "expected_stdout": "10 -3 5\n",
-          "explanation_md": "Sau gốc 10, duyệt cây con phải bắt đầu bằng con trái có giá trị −3."
+          "explanation_md": "Gốc `0` (`10`) không có con trái; cây con phải có gốc `1` (`5`) với con trái `2` (`-3`). Thứ tự inorder: `10 → -3 → 5`."
         },
         {
           "stdin": "0\n",
           "expected_stdout": "\n",
-          "explanation_md": "Cây trống không có giá trị để in."
+          "explanation_md": "Cây rỗng (`n = 0`) nên kết quả là dòng trống."
         }
       ]
     },
     {
       "slug": "number-of-islands",
-      "version": 1,
+      "version": 2,
       "title": "Number of Islands",
       "difficulty": "medium",
       "topics": [
@@ -214,10 +221,10 @@
         "bfs",
         "dfs"
       ],
-      "description_md": "Một lưới mô tả mặt nước và các ô đất. Hai ô đất thuộc cùng đảo nếu có đường đi qua các ô đất liền cạnh, chỉ theo bốn hướng.",
-      "input_md": "Dòng đầu gồm r và c. Nếu r và c đều dương, đọc r dòng, mỗi dòng là chuỗi c ký tự. Ký tự 1 là đất, 0 là nước. Nếu r = 0 hoặc c = 0 thì không có dòng lưới.",
-      "output_md": "In số đảo. Hai ô chỉ chạm góc không nối với nhau.",
-      "constraints_md": "- 0 ≤ r, c ≤ 500.\n- Lưới rỗng có 0 đảo. Không có khoảng trắng giữa các ký tự trên một hàng.",
+      "description_md": "Cho một lưới nhị phân kích thước `r x c` biểu diễn bản đồ gồm các ô đất (`'1'`) và ô nước (`'0'`).\n\nMột **hòn đảo** là một thành phần liên thông gồm các ô `'1'` nối với nhau theo **4 hướng** (trên, dưới, trái, phải — không tính đường chéo). Hãy đếm tổng số hòn đảo có trong lưới.",
+      "input_md": "- Dòng 1: hai số nguyên `r` và `c` (số hàng và số cột).\n- Nếu `r > 0` và `c > 0`: `r` dòng tiếp theo, mỗi dòng là một chuỗi gồm đúng `c` ký tự `'0'` hoặc `'1'` (không có khoảng trắng giữa các ký tự). Nếu `r = 0` hoặc `c = 0`, không có dòng lưới nào.",
+      "output_md": "In ra một số nguyên duy nhất là số lượng hòn đảo.",
+      "constraints_md": "- `0 <= r, c <= 500`\n- Mỗi ô chỉ nhận giá trị `'0'` hoặc `'1'`.\n- Hai ô chỉ chạm nhau ở đỉnh chéo không được tính là cùng một đảo.\n- Nếu lưới rỗng (`r = 0` hoặc `c = 0`), kết quả là `0`.",
       "checker": "tokens",
       "cpu_limit_ms": 3000,
       "memory_limit_kib": 262144,
@@ -229,32 +236,32 @@
         {
           "stdin": "3 3\n110\n010\n001\n",
           "expected_stdout": "2\n",
-          "explanation_md": "Ba ô ở góc trên trái cùng một đảo; ô dưới phải chỉ chạm góc."
+          "explanation_md": "Ba ô `'1'` ở `(0,0)`, `(0,1)`, `(1,1)` liên thông 4 hướng tạo thành 1 đảo; ô `(2,2)` chỉ chạm chéo nên là đảo thứ 2."
         },
         {
           "stdin": "1 5\n10101\n",
           "expected_stdout": "3\n",
-          "explanation_md": "Ba ô đất bị ngăn cách bằng nước trên cùng một hàng."
+          "explanation_md": "Trên một hàng `10101`, ba ô `'1'` bị ngăn cách bởi nước nên tạo thành `3` đảo riêng biệt."
         },
         {
           "stdin": "0 3\n",
           "expected_stdout": "0\n",
-          "explanation_md": "Lưới không có hàng nên không có đảo."
+          "explanation_md": "Lưới có `r = 0` hàng nên không có đảo nào (`0`)."
         }
       ]
     },
     {
       "slug": "coin-change",
-      "version": 1,
+      "version": 2,
       "title": "Coin Change",
       "difficulty": "medium",
       "topics": [
         "dynamic-programming"
       ],
-      "description_md": "Một máy thanh toán có các mệnh giá cố định. Hãy tạo đúng số tiền cần trả bằng ít đồng xu nhất. Mỗi mệnh giá có thể được dùng nhiều lần.",
-      "input_md": "Dòng đầu gồm n và amount. Dòng sau chứa n mệnh giá; khi n = 0 thì không có mệnh giá để đọc.",
-      "output_md": "In số đồng xu nhỏ nhất tạo được đúng amount, hoặc −1 nếu không thể. Khi amount = 0, in 0.",
-      "constraints_md": "- 0 ≤ n ≤ 100; 0 ≤ amount ≤ 10 000.\n- Mỗi mệnh giá thuộc [1, 10 000].\n- Mệnh giá có thể trùng hoặc lớn hơn amount. Không giới hạn số lần sử dụng mỗi mệnh giá.",
+      "description_md": "Cho mảng `coins` gồm `n` mệnh giá tiền xu nguyên dương và một số tiền mục tiêu `amount`.\n\nHãy tìm **số lượng đồng xu ít nhất** cần dùng để có tổng đúng bằng `amount`, biết rằng mỗi mệnh giá có thể được sử dụng **không giới hạn số lần** (Unbounded Knapsack / Coin Change). Nếu không tồn tại cách chọn nào, trả về `-1`.",
+      "input_md": "- Dòng 1: hai số nguyên `n` và `amount`.\n- Dòng 2 (nếu `n > 0`): `n` số nguyên dương biểu diễn các mệnh giá trong `coins`. Nếu `n = 0`, không có mệnh giá nào ở dòng 2.",
+      "output_md": "In ra số đồng xu ít nhất tạo được tổng `amount`, hoặc `-1` nếu không thể. Khi `amount = 0`, in `0`.",
+      "constraints_md": "- `0 <= n <= 100`\n- `0 <= amount <= 10 000`\n- `1 <= coins[i] <= 10 000`\n- Mảng `coins` có thể chứa mệnh giá trùng nhau hoặc lớn hơn `amount`.",
       "checker": "tokens",
       "cpu_limit_ms": 2000,
       "memory_limit_kib": 262144,
@@ -266,33 +273,33 @@
         {
           "stdin": "3 6\n1 3 4\n",
           "expected_stdout": "2\n",
-          "explanation_md": "Hai đồng mệnh giá 3 tốt hơn lựa chọn 4, 1, 1."
+          "explanation_md": "Chọn hai đồng mệnh giá `3` (`3 + 3 = 6`) chỉ tốn `2` xu, tối ưu hơn cách tham lam `4 + 1 + 1` (`3` xu)."
         },
         {
           "stdin": "2 5\n4 6\n",
           "expected_stdout": "-1\n",
-          "explanation_md": "Mọi tổng tạo được đều chẵn nên không thể tạo 5."
+          "explanation_md": "Các mệnh giá `[4, 6]` đều chẵn nên không thể tạo tổng lẻ `5`; kết quả là `-1`."
         },
         {
           "stdin": "0 0\n\n",
           "expected_stdout": "0\n",
-          "explanation_md": "Không cần đồng xu nào để tạo tổng 0."
+          "explanation_md": "Với `amount = 0`, không cần dùng đồng xu nào ngay cả khi `n = 0`, nên kết quả là `0`."
         }
       ]
     },
     {
       "slug": "merge-intervals",
-      "version": 1,
+      "version": 2,
       "title": "Merge Intervals",
       "difficulty": "medium",
       "topics": [
         "sorting",
         "array"
       ],
-      "description_md": "Một trạm ghi danh sách các khoảng đã được đặt trước. Gộp các khoảng có điểm chung thành các khoảng lớn hơn sao cho vùng được phủ giữ nguyên.",
-      "input_md": "Dòng đầu là n. Mỗi dòng trong n dòng tiếp theo gồm hai số nguyên l và r, biểu diễn khoảng đóng [l, r].",
-      "output_md": "In k là số khoảng sau khi gộp. Tiếp theo in k dòng l r, theo đầu trái tăng dần. Với n = 0 chỉ in 0.",
-      "constraints_md": "- 0 ≤ n ≤ 100 000; −10⁹ ≤ l ≤ r ≤ 10⁹.\n- Hai khoảng chung một đầu mút vẫn chồng lấn. Hai khoảng [1, 2] và [3, 4] không chồng lấn.\n- Các khoảng đầu vào có thể trùng, lồng nhau hoặc chưa được sắp xếp.",
+      "description_md": "Cho danh sách gồm `n` khoảng đóng trên trục số thực, mỗi khoảng có dạng `[l, r]` (`l <= r`).\n\nHãy **gộp tất cả các khoảng giao nhau** (hai khoảng giao nhau khi chúng có ít nhất một điểm chung, kể cả khi chỉ chung một đầu mút) và trả về danh sách các khoảng rời nhau tối giản theo thứ tự tăng dần.",
+      "input_md": "- Dòng 1: số nguyên `n` (số lượng khoảng).\n- `n` dòng tiếp theo: mỗi dòng gồm hai số nguyên `l` và `r` biểu diễn khoảng đóng `[l, r]`.",
+      "output_md": "- Dòng 1: số nguyên `k` là số khoảng sau khi gộp.\n- `k` dòng tiếp theo: mỗi dòng gồm hai số nguyên `l r` là các khoảng kết quả theo thứ tự `l` tăng dần.\n- Khi `n = 0`, chỉ in `0`.",
+      "constraints_md": "- `0 <= n <= 100 000`\n- `-10^9 <= l <= r <= 10^9`\n- Các khoảng đầu vào chưa chắc đã sắp xếp và có thể trùng nhau hoặc lồng nhau.\n- `[1, 2]` và `[2, 3]` giao nhau tại `2` nên gộp thành `[1, 3]`; `[1, 2]` và `[3, 4]` không giao nhau.",
       "checker": "tokens",
       "cpu_limit_ms": 2000,
       "memory_limit_kib": 262144,
@@ -304,17 +311,398 @@
         {
           "stdin": "3\n8 9\n2 5\n4 7\n",
           "expected_stdout": "2\n2 7\n8 9\n",
-          "explanation_md": "Hai khoảng từ 2 đến 5 và từ 4 đến 7 gộp lại; khoảng từ 8 đến 9 đứng riêng."
+          "explanation_md": "Sau khi sắp xếp: `[2, 5]`, `[4, 7]`, `[8, 9]`. Hai khoảng đầu giao nhau nên gộp thành `[2, 7]`, còn `[8, 9]` giữ nguyên."
         },
         {
           "stdin": "3\n0 0\n-2 0\n0 3\n",
           "expected_stdout": "1\n-2 3\n",
-          "explanation_md": "Cả ba khoảng có điểm chung là 0."
+          "explanation_md": "Ba khoảng `[-2, 0]`, `[0, 0]`, `[0, 3]` đều chung điểm `0` nên gộp thành duy nhất `[-2, 3]`."
         },
         {
           "stdin": "0\n",
           "expected_stdout": "0\n",
-          "explanation_md": "Danh sách trống nên kết quả có 0 khoảng."
+          "explanation_md": "Danh sách rỗng (`n = 0`) cho `0` khoảng sau khi gộp."
+        }
+      ]
+    },
+    {
+      "slug": "move-zeroes",
+      "version": 1,
+      "title": "Move Zeroes",
+      "difficulty": "easy",
+      "topics": [
+        "array",
+        "two-pointers"
+      ],
+      "description_md": "Cho mảng số nguyên `a` gồm `n` phần tử.\n\nHãy di chuyển **tất cả các phần tử có giá trị bằng `0`** về cuối mảng, đồng thời **giữ nguyên thứ tự tương đối** của tất cả các phần tử khác `0`.\n\n*Yêu cầu thực hành:* Cài đặt tại chỗ (in-place) bằng kỹ thuật **Two Pointers** trong `O(n)` thời gian và `O(1)` bộ nhớ phụ.",
+      "input_md": "- Dòng 1: số nguyên `n` (kích thước mảng).\n- Dòng 2 (nếu `n > 0`): `n` số nguyên `a[0], a[1], ..., a[n - 1]` cách nhau bởi khoảng trắng.",
+      "output_md": "In ra `n` phần tử sau khi biến đổi trên một dòng, cách nhau bởi khoảng trắng. Nếu `n = 0`, in một dòng trống.",
+      "constraints_md": "- `0 <= n <= 100 000`\n- `-10^9 <= a[i] <= 10^9`\n- Mảng có thể toàn `0`, không có `0`, hoặc chứa cả số âm và phần tử trùng nhau.",
+      "checker": "tokens",
+      "cpu_limit_ms": 2000,
+      "memory_limit_kib": 262144,
+      "starters": {
+        "python3": "import sys\n\n\ndef solve(values):\n    # TODO: Di chuyển tất cả số 0 về cuối mảng, giữ nguyên thứ tự các phần tử khác 0.\n    return values\n\n\ndef main():\n    data = list(map(int, sys.stdin.buffer.read().split()))\n    n = data[0] if data else 0\n    values = data[1:1 + n]\n    print(*solve(values))\n\n\nif __name__ == \"__main__\":\n    main()\n",
+        "cpp": "#include <iostream>\n#include <vector>\n\nvoid solve(std::vector<long long>& values) {\n    // TODO: Di chuyển tất cả số 0 về cuối mảng, giữ nguyên thứ tự các phần tử khác 0.\n}\n\nint main() {\n    std::ios::sync_with_stdio(false);\n    std::cin.tie(nullptr);\n    int n = 0;\n    if (!(std::cin >> n)) return 0;\n    std::vector<long long> values(n);\n    for (auto& value : values) std::cin >> value;\n    solve(values);\n    for (int i = 0; i < n; ++i) {\n        if (i > 0) std::cout << ' ';\n        std::cout << values[i];\n    }\n    std::cout << '\\n';\n}\n"
+      },
+      "examples": [
+        {
+          "stdin": "5\n0 1 0 3 12\n",
+          "expected_stdout": "1 3 12 0 0\r\n",
+          "explanation_md": "Các phần tử khác `0` theo thứ tự ban đầu là `1, 3, 12`; hai số `0` được chuyển về cuối."
+        },
+        {
+          "stdin": "4\n-2 0 5 0\n",
+          "expected_stdout": "-2 5 0 0\r\n",
+          "explanation_md": "Giữ nguyên thứ tự `-2, 5` và đưa hai số `0` ra cuối mảng."
+        },
+        {
+          "stdin": "0\n",
+          "expected_stdout": "\r\n",
+          "explanation_md": "Mảng rỗng nên kết quả là dòng trống."
+        }
+      ]
+    },
+    {
+      "slug": "reverse-linked-list",
+      "version": 1,
+      "title": "Reverse Linked List",
+      "difficulty": "easy",
+      "topics": [
+        "linked-list"
+      ],
+      "description_md": "Cho một **danh sách liên kết đơn (Singly Linked List)** gồm `n` nút. Hãy đảo ngược danh sách liên kết đó và trả về nút đầu (`head`) mới.\n\n**Biểu diễn stdin/stdout:** Danh sách liên kết được truyền qua `stdin` bằng số lượng nút `n` và dãy `n` giá trị từ `head` đến `tail`. Code khởi tạo đã xây sẵn các nút `ListNode` và in danh sách kết quả theo thứ tự từ `head` mới.\n\n*Yêu cầu thực hành:* Đảo con trỏ `next` trực tiếp trong `O(n)` thời gian, `O(1)` bộ nhớ phụ (tránh đệ quy sâu khi `n = 100 000`).",
+      "input_md": "- Dòng 1: số nguyên `n` (số nút của danh sách).\n- Dòng 2 (nếu `n > 0`): `n` số nguyên là giá trị các nút từ `head` đến `tail`.",
+      "output_md": "In ra `n` giá trị của danh sách sau khi đảo ngược trên một dòng, cách nhau bởi khoảng trắng. Nếu `n = 0`, in dòng trống.",
+      "constraints_md": "- `0 <= n <= 100 000`\n- `-10^9 <= val <= 10^9`\n- Giá trị các nút có thể âm hoặc trùng nhau.",
+      "checker": "tokens",
+      "cpu_limit_ms": 2000,
+      "memory_limit_kib": 262144,
+      "starters": {
+        "python3": "import sys\n\n\nclass ListNode:\n    __slots__ = (\"val\", \"next\")\n\n    def __init__(self, val=0, next_node=None):\n        self.val = val\n        self.next = next_node\n\n\ndef build_list(values):\n    head = None\n    tail = None\n    for v in values:\n        node = ListNode(v)\n        if tail is None:\n            head = tail = node\n        else:\n            tail.next = node\n            tail = node\n    return head\n\n\ndef to_list(head):\n    out = []\n    cur = head\n    while cur is not None:\n        out.append(cur.val)\n        cur = cur.next\n    return out\n\n\ndef solve(head):\n    # TODO: Đảo ngược danh sách liên kết đơn và trả về head mới.\n    return head\n\n\ndef main():\n    data = list(map(int, sys.stdin.buffer.read().split()))\n    n = data[0] if data else 0\n    head = build_list(data[1:1 + n])\n    print(*to_list(solve(head)))\n\n\nif __name__ == \"__main__\":\n    main()\n",
+        "cpp": "#include <iostream>\n#include <vector>\n\nstruct ListNode {\n    long long val;\n    ListNode* next;\n    explicit ListNode(long long v, ListNode* nxt = nullptr) : val(v), next(nxt) {}\n};\n\nListNode* solve(ListNode* head) {\n    // TODO: Đảo ngược danh sách liên kết đơn và trả về head mới.\n    return head;\n}\n\nint main() {\n    std::ios::sync_with_stdio(false);\n    std::cin.tie(nullptr);\n    int n = 0;\n    if (!(std::cin >> n)) return 0;\n    std::vector<ListNode> pool;\n    pool.reserve(n);\n    for (int i = 0; i < n; ++i) {\n        long long v;\n        std::cin >> v;\n        pool.emplace_back(v, nullptr);\n    }\n    for (int i = 0; i + 1 < n; ++i) pool[i].next = &pool[i + 1];\n    ListNode* head = n > 0 ? &pool[0] : nullptr;\n\n    ListNode* cur = solve(head);\n    bool first = true;\n    while (cur != nullptr) {\n        if (!first) std::cout << ' ';\n        first = false;\n        std::cout << cur->val;\n        cur = cur->next;\n    }\n    std::cout << '\\n';\n}\n"
+      },
+      "examples": [
+        {
+          "stdin": "5\n1 2 3 4 5\n",
+          "expected_stdout": "5 4 3 2 1\r\n",
+          "explanation_md": "Danh sách `1 → 2 → 3 → 4 → 5` sau khi đảo trở thành `5 → 4 → 3 → 2 → 1`."
+        },
+        {
+          "stdin": "2\n10 -3\n",
+          "expected_stdout": "-3 10\r\n",
+          "explanation_md": "Hai nút `10 → -3` đảo thành `-3 → 10`."
+        },
+        {
+          "stdin": "0\n",
+          "expected_stdout": "\r\n",
+          "explanation_md": "Danh sách rỗng sau khi đảo vẫn rỗng."
+        }
+      ]
+    },
+    {
+      "slug": "remove-duplicates-from-sorted-array",
+      "version": 1,
+      "title": "Remove Duplicates from Sorted Array",
+      "difficulty": "easy",
+      "topics": [
+        "array",
+        "two-pointers"
+      ],
+      "description_md": "Cho mảng số nguyên `a` gồm `n` phần tử đã được sắp xếp theo thứ tự **tăng không giảm** (`a[0] <= a[1] <= ... <= a[n - 1]`).\n\nHãy loại bỏ các phần tử trùng lặp sao cho mỗi giá trị chỉ xuất hiện **đúng một lần**, giữ nguyên thứ tự tăng dần. Trả về số lượng phần tử duy nhất `k` và dãy `k` phần tử đó.\n\n*Yêu cầu thực hành:* Sử dụng kỹ thuật **Two Pointers** tại chỗ (`O(n)` thời gian, `O(1)` bộ nhớ phụ).",
+      "input_md": "- Dòng 1: số nguyên `n`.\n- Dòng 2 (nếu `n > 0`): `n` số nguyên tăng không giảm cách nhau bởi khoảng trắng.",
+      "output_md": "- Dòng 1: số nguyên `k` là số lượng phần tử duy nhất.\n- Dòng 2 (chỉ in nếu `k > 0`): `k` phần tử duy nhất theo thứ tự tăng dần, cách nhau bởi khoảng trắng.",
+      "constraints_md": "- `0 <= n <= 100 000`\n- `-10^9 <= a[i] <= 10^9`\n- Mảng đầu vào tăng không giảm.",
+      "checker": "tokens",
+      "cpu_limit_ms": 2000,
+      "memory_limit_kib": 262144,
+      "starters": {
+        "python3": "import sys\n\n\ndef solve(values):\n    # TODO: Trả về danh sách các phần tử duy nhất theo thứ tự tăng dần (khuyến khích thao tác in-place).\n    return []\n\n\ndef main():\n    data = list(map(int, sys.stdin.buffer.read().split()))\n    n = data[0] if data else 0\n    values = data[1:1 + n]\n    unique = solve(values)\n    print(len(unique))\n    if unique:\n        print(*unique)\n\n\nif __name__ == \"__main__\":\n    main()\n",
+        "cpp": "#include <iostream>\n#include <vector>\n\nint solve(std::vector<long long>& values) {\n    // TODO: Dồn các phần tử duy nhất lên đầu mảng và trả về số lượng k.\n    return 0;\n}\n\nint main() {\n    std::ios::sync_with_stdio(false);\n    std::cin.tie(nullptr);\n    int n = 0;\n    if (!(std::cin >> n)) return 0;\n    std::vector<long long> values(n);\n    for (auto& value : values) std::cin >> value;\n    int k = solve(values);\n    std::cout << k << '\\n';\n    if (k > 0) {\n        for (int i = 0; i < k; ++i) {\n            if (i > 0) std::cout << ' ';\n            std::cout << values[i];\n        }\n        std::cout << '\\n';\n    }\n}\n"
+      },
+      "examples": [
+        {
+          "stdin": "5\n1 1 2 2 3\n",
+          "expected_stdout": "3\r\n1 2 3\r\n",
+          "explanation_md": "Có `3` giá trị duy nhất là `1, 2, 3`."
+        },
+        {
+          "stdin": "4\n-5 -5 -5 -5\n",
+          "expected_stdout": "1\r\n-5\r\n",
+          "explanation_md": "Mọi phần tử đều bằng `-5`, nên chỉ còn `1` phần tử duy nhất là `-5`."
+        },
+        {
+          "stdin": "0\n",
+          "expected_stdout": "0\r\n",
+          "explanation_md": "Mảng rỗng có `0` phần tử duy nhất."
+        }
+      ]
+    },
+    {
+      "slug": "implement-queue-using-stacks",
+      "version": 1,
+      "title": "Implement Queue Using Stacks",
+      "difficulty": "easy",
+      "topics": [
+        "stack",
+        "queue"
+      ],
+      "description_md": "Cài đặt một cấu trúc **hàng đợi FIFO (First-In, First-Out)** bằng cách chỉ sử dụng **hai ngăn xếp (Stack)** với các thao tác tiêu chuẩn (`push`, `pop`, `top/peek`, `empty`).\n\nHàng đợi cần hỗ trợ `q` truy vấn thuộc 4 loại:\n- `PUSH x`: thêm số nguyên `x` vào cuối hàng đợi.\n- `POP`: xóa và in phần tử ở đầu hàng đợi (in `EMPTY` nếu hàng đợi rỗng).\n- `PEEK`: in phần tử ở đầu hàng đợi mà không xóa (in `EMPTY` nếu hàng đợi rỗng).\n- `EMPTY`: in `YES` nếu hàng đợi rỗng, ngược lại in `NO`.\n\n*Yêu cầu thực hành:* Đạt độ phức tạp trung bình `O(1)` (amortized) cho mỗi thao tác bằng kỹ thuật hai stack `in_stack` và `out_stack`.",
+      "input_md": "- Dòng 1: số nguyên dương `q` (số lượng thao tác).\n- `q` dòng tiếp theo: mỗi dòng chứa một thao tác `PUSH x`, `POP`, `PEEK` hoặc `EMPTY`.",
+      "output_md": "Với mỗi thao tác `POP`, `PEEK` hoặc `EMPTY`, in kết quả tương ứng trên một dòng riêng.",
+      "constraints_md": "- `1 <= q <= 100 000`\n- `-10^9 <= x <= 10^9`\n- Các thao tác `POP` và `PEEK` có thể được gọi ngay cả khi hàng đợi đang rỗng.",
+      "checker": "tokens",
+      "cpu_limit_ms": 2000,
+      "memory_limit_kib": 262144,
+      "starters": {
+        "python3": "import sys\n\n\nclass MyQueue:\n    def __init__(self):\n        self._in = []\n        self._out = []\n\n    def push(self, x):\n        # TODO: Đưa x vào cuối hàng đợi.\n        pass\n\n    def pop(self):\n        # TODO: Lấy và xóa phần tử đầu hàng đợi; trả về None nếu rỗng.\n        return None\n\n    def peek(self):\n        # TODO: Xem phần tử đầu hàng đợi mà không xóa; trả về None nếu rỗng.\n        return None\n\n    def empty(self):\n        # TODO: Trả về True nếu hàng đợi rỗng, ngược lại False.\n        return True\n\n\ndef main():\n    lines = sys.stdin.read().splitlines()\n    if not lines:\n        return\n    q = int(lines[0].strip())\n    queue = MyQueue()\n    out = []\n    for line in lines[1:1 + q]:\n        parts = line.split()\n        if not parts:\n            continue\n        op = parts[0]\n        if op == \"PUSH\":\n            queue.push(int(parts[1]))\n        elif op == \"POP\":\n            val = queue.pop()\n            out.append(\"EMPTY\" if val is None else str(val))\n        elif op == \"PEEK\":\n            val = queue.peek()\n            out.append(\"EMPTY\" if val is None else str(val))\n        elif op == \"EMPTY\":\n            out.append(\"YES\" if queue.empty() else \"NO\")\n    sys.stdout.write(\"\\n\".join(out) + (\"\\n\" if out else \"\"))\n\n\nif __name__ == \"__main__\":\n    main()\n",
+        "cpp": "#include <iostream>\n#include <optional>\n#include <stack>\n#include <string>\n\nclass MyQueue {\n    std::stack<long long> in_stack_;\n    std::stack<long long> out_stack_;\n\npublic:\n    void push(long long x) {\n        // TODO: Đưa x vào cuối hàng đợi.\n        (void)x;\n    }\n\n    std::optional<long long> pop() {\n        // TODO: Lấy và xóa phần tử đầu hàng đợi; trả về std::nullopt nếu rỗng.\n        return std::nullopt;\n    }\n\n    std::optional<long long> peek() {\n        // TODO: Xem phần tử đầu hàng đợi mà không xóa; trả về std::nullopt nếu rỗng.\n        return std::nullopt;\n    }\n\n    bool empty() const {\n        // TODO: Trả về true nếu hàng đợi rỗng.\n        return true;\n    }\n};\n\nint main() {\n    std::ios::sync_with_stdio(false);\n    std::cin.tie(nullptr);\n    int q = 0;\n    if (!(std::cin >> q)) return 0;\n    MyQueue queue;\n    std::string op;\n    for (int i = 0; i < q; ++i) {\n        std::cin >> op;\n        if (op == \"PUSH\") {\n            long long x;\n            std::cin >> x;\n            queue.push(x);\n        } else if (op == \"POP\") {\n            auto val = queue.pop();\n            if (val) std::cout << *val << '\\n';\n            else std::cout << \"EMPTY\\n\";\n        } else if (op == \"PEEK\") {\n            auto val = queue.peek();\n            if (val) std::cout << *val << '\\n';\n            else std::cout << \"EMPTY\\n\";\n        } else if (op == \"EMPTY\") {\n            std::cout << (queue.empty() ? \"YES\" : \"NO\") << '\\n';\n        }\n    }\n}\n"
+      },
+      "examples": [
+        {
+          "stdin": "6\nPUSH 1\nPUSH 2\nPEEK\nPOP\nEMPTY\nPOP\n",
+          "expected_stdout": "1\r\n1\r\nNO\r\n2\r\n",
+          "explanation_md": "`PUSH 1`, `PUSH 2` đưa `1` lên đầu. `PEEK` trả `1`, `POP` lấy `1`, `EMPTY` trả `NO`, `POP` lấy `2`."
+        },
+        {
+          "stdin": "4\nEMPTY\nPOP\nPUSH -5\nPEEK\n",
+          "expected_stdout": "YES\r\nEMPTY\r\n-5\r\n",
+          "explanation_md": "Hàng đợi ban đầu rỗng (`YES`), `POP` khi rỗng in `EMPTY`, sau `PUSH -5` thì `PEEK` in `-5`."
+        },
+        {
+          "stdin": "6\nPUSH 10\nPUSH 20\nPOP\nPUSH 30\nPOP\nPOP\n",
+          "expected_stdout": "10\r\n20\r\n30\r\n",
+          "explanation_md": "Xen kẽ `PUSH` và `POP` vẫn bảo đảm thứ tự FIFO: `10`, `20`, `30`."
+        }
+      ]
+    },
+    {
+      "slug": "merge-sort",
+      "version": 1,
+      "title": "Merge Sort",
+      "difficulty": "medium",
+      "topics": [
+        "sorting",
+        "divide-and-conquer"
+      ],
+      "description_md": "Cho mảng số nguyên `a` gồm `n` phần tử. Hãy sắp xếp mảng theo thứ tự **tăng không giảm** (`a[0] <= a[1] <= ... <= a[n - 1]`).\n\n*Yêu cầu thực hành:* Tự cài đặt thuật toán **Merge Sort** theo mô hình chia để trị (Divide and Conquer) đạt độ phức tạp `O(n log n)` trong mọi trường hợp (tránh các thuật toán `O(n^2)` như Bubble/Insertion/Selection Sort).",
+      "input_md": "- Dòng 1: số nguyên `n`.\n- Dòng 2 (nếu `n > 0`): `n` số nguyên `a[0], a[1], ..., a[n - 1]` cách nhau bởi khoảng trắng.",
+      "output_md": "In ra `n` phần tử sau khi sắp xếp tăng không giảm trên một dòng, cách nhau bởi khoảng trắng. Nếu `n = 0`, in dòng trống.",
+      "constraints_md": "- `0 <= n <= 100 000`\n- `-10^9 <= a[i] <= 10^9`\n- Mảng có thể đã sắp xếp sẵn, đảo ngược hoàn toàn hoặc có rất nhiều phần tử trùng lặp.",
+      "checker": "tokens",
+      "cpu_limit_ms": 3000,
+      "memory_limit_kib": 262144,
+      "starters": {
+        "python3": "import sys\n\n\ndef solve(values):\n    # TODO: Sắp xếp mảng tăng không giảm bằng thuật toán Merge Sort.\n    return values\n\n\ndef main():\n    data = list(map(int, sys.stdin.buffer.read().split()))\n    n = data[0] if data else 0\n    values = data[1:1 + n]\n    print(*solve(values))\n\n\nif __name__ == \"__main__\":\n    main()\n",
+        "cpp": "#include <iostream>\n#include <vector>\n\nvoid solve(std::vector<long long>& values) {\n    // TODO: Sắp xếp mảng tăng không giảm bằng thuật toán Merge Sort.\n    (void)values;\n}\n\nint main() {\n    std::ios::sync_with_stdio(false);\n    std::cin.tie(nullptr);\n    int n = 0;\n    if (!(std::cin >> n)) return 0;\n    std::vector<long long> values(n);\n    for (auto& value : values) std::cin >> value;\n    solve(values);\n    for (int i = 0; i < n; ++i) {\n        if (i > 0) std::cout << ' ';\n        std::cout << values[i];\n    }\n    std::cout << '\\n';\n}\n"
+      },
+      "examples": [
+        {
+          "stdin": "6\n5 2 3 1 4 2\n",
+          "expected_stdout": "1 2 2 3 4 5\r\n",
+          "explanation_md": "Sắp xếp tăng không giảm thu được `1 2 2 3 4 5`."
+        },
+        {
+          "stdin": "4\n-3 10 -8 0\n",
+          "expected_stdout": "-8 -3 0 10\r\n",
+          "explanation_md": "Sắp xếp có số âm thu được `-8 -3 0 10`."
+        },
+        {
+          "stdin": "0\n",
+          "expected_stdout": "\r\n",
+          "explanation_md": "Mảng rỗng cho dòng trống."
+        }
+      ]
+    },
+    {
+      "slug": "kth-largest-element",
+      "version": 1,
+      "title": "Kth Largest Element",
+      "difficulty": "medium",
+      "topics": [
+        "heap",
+        "array"
+      ],
+      "description_md": "Cho mảng số nguyên `a` gồm `n` phần tử và số nguyên dương `k` (`1 <= k <= n`).\n\nHãy tìm **phần tử lớn thứ `k`** trong mảng khi sắp xếp theo thứ tự giảm dần (**có tính các phần tử trùng lặp**, không phải phần tử phân biệt lớn thứ `k`).\n\n*Yêu cầu thực hành:* Sử dụng **Min-Heap** kích thước `k` (`O(n log k)`) hoặc Quickselect.",
+      "input_md": "- Dòng 1: hai số nguyên `n` và `k`.\n- Dòng 2: `n` số nguyên `a[0], a[1], ..., a[n - 1]` cách nhau bởi khoảng trắng.",
+      "output_md": "In ra một số nguyên duy nhất là phần tử lớn thứ `k`.",
+      "constraints_md": "- `1 <= k <= n <= 100 000`\n- `-10^9 <= a[i] <= 10^9`\n- Các giá trị có thể âm hoặc lặp lại nhiều lần.",
+      "checker": "tokens",
+      "cpu_limit_ms": 2000,
+      "memory_limit_kib": 262144,
+      "starters": {
+        "python3": "import sys\n\n\ndef solve(values, k):\n    # TODO: Tìm phần tử lớn thứ k (1-based, có tính trùng lặp) trong mảng values.\n    return 0\n\n\ndef main():\n    data = list(map(int, sys.stdin.buffer.read().split()))\n    n, k = data[:2]\n    values = data[2:2 + n]\n    print(solve(values, k))\n\n\nif __name__ == \"__main__\":\n    main()\n",
+        "cpp": "#include <iostream>\n#include <vector>\n\nlong long solve(const std::vector<long long>& values, int k) {\n    // TODO: Tìm phần tử lớn thứ k (1-based, có tính trùng lặp) trong mảng values.\n    (void)values;\n    (void)k;\n    return 0;\n}\n\nint main() {\n    std::ios::sync_with_stdio(false);\n    std::cin.tie(nullptr);\n    int n, k;\n    std::cin >> n >> k;\n    std::vector<long long> values(n);\n    for (auto& value : values) std::cin >> value;\n    std::cout << solve(values, k) << '\\n';\n}\n"
+      },
+      "examples": [
+        {
+          "stdin": "6 2\n3 2 1 5 6 4\n",
+          "expected_stdout": "5\r\n",
+          "explanation_md": "Sắp giảm dần: `[6, 5, 4, 3, 2, 1]`. Phần tử lớn thứ `2` là `5`."
+        },
+        {
+          "stdin": "9 4\n3 2 3 1 2 4 5 5 6\n",
+          "expected_stdout": "4\r\n",
+          "explanation_md": "Sắp giảm dần: `[6, 5, 5, 4, 3, 3, 2, 2, 1]`. Phần tử lớn thứ `4` là `4`."
+        },
+        {
+          "stdin": "3 3\n-5 -1 -9\n",
+          "expected_stdout": "-9\r\n",
+          "explanation_md": "Sắp giảm dần: `[-1, -5, -9]`. Phần tử lớn thứ `3` là `-9`."
+        }
+      ]
+    },
+    {
+      "slug": "longest-substring-without-repeating-characters",
+      "version": 1,
+      "title": "Longest Substring Without Repeating Characters",
+      "difficulty": "medium",
+      "topics": [
+        "sliding-window",
+        "string",
+        "hash-table"
+      ],
+      "description_md": "Cho chuỗi ký tự `s`. Hãy tìm **độ dài lớn nhất** của một **chuỗi con liên tiếp (substring)** trong `s` sao cho không có ký tự nào xuất hiện nhiều hơn một lần.\n\n*Lưu ý:* Chuỗi con (substring) phải gồm các ký tự nằm liên tiếp nhau, khác với dãy con (subsequence).",
+      "input_md": "Một dòng duy nhất chứa chuỗi `s` gồm các ký tự ASCII in được (có thể gồm chữ cái, chữ số, ký hiệu, khoảng trắng hoặc là chuỗi rỗng).",
+      "output_md": "In ra một số nguyên duy nhất là độ dài chuỗi con dài nhất không chứa ký tự lặp lại (`0` nếu `s` rỗng).",
+      "constraints_md": "- `0 <= |s| <= 200 000`\n- Phân biệt chữ hoa và chữ thường (`'a'` khác `'A'`).\n- Mục tiêu độ phức tạp: `O(|s|)` bằng kỹ thuật **Sliding Window** kết hợp Hash Table / mảng chỉ số.",
+      "checker": "tokens",
+      "cpu_limit_ms": 2000,
+      "memory_limit_kib": 262144,
+      "starters": {
+        "python3": "import sys\n\n\ndef solve(s):\n    # TODO: Tìm độ dài chuỗi con liên tiếp dài nhất không có ký tự lặp lại.\n    return 0\n\n\ndef main():\n    s = sys.stdin.readline().rstrip(\"\\r\\n\")\n    print(solve(s))\n\n\nif __name__ == \"__main__\":\n    main()\n",
+        "cpp": "#include <iostream>\n#include <string>\n\nint solve(const std::string& s) {\n    // TODO: Tìm độ dài chuỗi con liên tiếp dài nhất không có ký tự lặp lại.\n    (void)s;\n    return 0;\n}\n\nint main() {\n    std::ios::sync_with_stdio(false);\n    std::cin.tie(nullptr);\n    std::string s;\n    std::getline(std::cin, s);\n    if (!s.empty() && s.back() == '\\r') s.pop_back();\n    std::cout << solve(s) << '\\n';\n}\n"
+      },
+      "examples": [
+        {
+          "stdin": "abcabcbb\n",
+          "expected_stdout": "3\r\n",
+          "explanation_md": "Chuỗi con dài nhất không lặp là `\"abc\"`, độ dài `3`."
+        },
+        {
+          "stdin": "pwwkew\n",
+          "expected_stdout": "3\r\n",
+          "explanation_md": "Chuỗi con dài nhất không lặp là `\"wke\"` (hoặc `\"kew\"`), độ dài `3`. `\"pwke\"` không liên tiếp."
+        },
+        {
+          "stdin": "\n",
+          "expected_stdout": "0\r\n",
+          "explanation_md": "Chuỗi rỗng có độ dài `0`."
+        }
+      ]
+    },
+    {
+      "slug": "lowest-common-ancestor",
+      "version": 1,
+      "title": "Lowest Common Ancestor",
+      "difficulty": "medium",
+      "topics": [
+        "tree",
+        "dfs"
+      ],
+      "description_md": "Cho một **cây nhị phân (Binary Tree)** gồm `n` nút được đánh số từ `0` đến `n - 1` với **gốc tại nút `0`**, và hai nút `u`, `v` thuộc cây.\n\nHãy tìm **tổ tiên chung thấp nhất (Lowest Common Ancestor — LCA)** của `u` và `v`, tức là nút sâu nhất (xa gốc `0` nhất) nhận cả `u` và `v` làm hậu duệ. Một nút được xem là tổ tiên của chính nó.\n\n**Biểu diễn stdin/stdout:** Dòng đầu chứa `n u v`; `n` dòng sau mô tả con trái và con phải của từng nút `0..n-1` (`-1` nếu không có con).",
+      "input_md": "- Dòng 1: ba số nguyên `n`, `u`, `v`.\n- `n` dòng tiếp theo: dòng thứ `i` (`0 <= i < n`) gồm hai số nguyên `left right` là chỉ số con trái và con phải của nút `i` (`-1` nếu không có).",
+      "output_md": "In ra một số nguyên duy nhất là chỉ số nút LCA của `u` và `v`.",
+      "constraints_md": "- `1 <= n <= 100 000`\n- `0 <= u, v < n` (`u` có thể bằng `v`, hoặc một nút là tổ tiên của nút kia).\n- Mọi nút đều đi tới được từ gốc `0`, không chu trình.\n- Cây có thể suy biến thành xích dài `100 000` nút; nên dùng DFS/BFS lặp để tránh tràn stack đệ quy.",
+      "checker": "tokens",
+      "cpu_limit_ms": 2000,
+      "memory_limit_kib": 262144,
+      "starters": {
+        "python3": "import sys\n\n\ndef solve(children, u, v):\n    # TODO: Tìm chỉ số tổ tiên chung thấp nhất (LCA) của hai nút u và v trong cây nhị phân gốc 0.\n    return 0\n\n\ndef main():\n    data = list(map(int, sys.stdin.buffer.read().split()))\n    n, u, v = data[:3]\n    children = [(data[3 + 2 * i], data[4 + 2 * i]) for i in range(n)]\n    print(solve(children, u, v))\n\n\nif __name__ == \"__main__\":\n    main()\n",
+        "cpp": "#include <iostream>\n#include <utility>\n#include <vector>\n\nint solve(const std::vector<std::pair<int, int>>& children, int u, int v) {\n    // TODO: Tìm chỉ số tổ tiên chung thấp nhất (LCA) của hai nút u và v trong cây nhị phân gốc 0.\n    (void)children;\n    (void)u;\n    (void)v;\n    return 0;\n}\n\nint main() {\n    std::ios::sync_with_stdio(false);\n    std::cin.tie(nullptr);\n    int n, u, v;\n    std::cin >> n >> u >> v;\n    std::vector<std::pair<int, int>> children(n);\n    for (auto& [left, right] : children) std::cin >> left >> right;\n    std::cout << solve(children, u, v) << '\\n';\n}\n"
+      },
+      "examples": [
+        {
+          "stdin": "5 3 4\n1 2\n3 4\n-1 -1\n-1 -1\n-1 -1\n",
+          "expected_stdout": "1\r\n",
+          "explanation_md": "Nút `3` và `4` đều là con trực tiếp của nút `1`, nên `LCA(3, 4) = 1`."
+        },
+        {
+          "stdin": "4 1 3\n1 2\n3 -1\n-1 -1\n-1 -1\n",
+          "expected_stdout": "1\r\n",
+          "explanation_md": "Nút `1` là cha của nút `3`, và một nút là tổ tiên của chính nó, nên `LCA(1, 3) = 1`."
+        },
+        {
+          "stdin": "3 1 2\n1 2\n-1 -1\n-1 -1\n",
+          "expected_stdout": "0\r\n",
+          "explanation_md": "Nút `1` nằm ở cây con trái và nút `2` nằm ở cây con phải của gốc `0`, nên `LCA(1, 2) = 0`."
+        }
+      ]
+    },
+    {
+      "slug": "shortest-path-dijkstra",
+      "version": 1,
+      "title": "Shortest Path — Dijkstra",
+      "difficulty": "medium",
+      "topics": [
+        "graph",
+        "heap"
+      ],
+      "description_md": "Cho đồ thị **có hướng có trọng số không âm** gồm `n` đỉnh (đánh số từ `0` đến `n - 1`), `m` cạnh và một đỉnh nguồn `s`.\n\nHãy dùng thuật toán **Dijkstra** (với Priority Queue / Min-Heap) để tính **độ dài đường đi ngắn nhất** từ đỉnh `s` tới mọi đỉnh `i` (`0 <= i < n`). Nếu không có đường đi từ `s` đến `i`, in `-1`.\n\n**Biểu diễn stdin/stdout:** Danh sách cạnh gồm `m` bộ `(u, v, w)` biểu diễn cạnh có hướng từ `u` đến `v` với trọng số `w >= 0`.",
+      "input_md": "- Dòng 1: ba số nguyên `n`, `m`, `s`.\n- `m` dòng tiếp theo: mỗi dòng gồm ba số nguyên `u v w` biểu diễn cạnh có hướng `u -> v` trọng số `w`.",
+      "output_md": "In ra `n` số nguyên `dist[0] dist[1] ... dist[n - 1]` trên một dòng, cách nhau bởi khoảng trắng (`-1` nếu không đi tới được).",
+      "constraints_md": "- `1 <= n <= 50 000`, `0 <= m <= 150 000`, `0 <= s < n`\n- `0 <= u, v < n`, `0 <= w <= 10^9`\n- Đồ thị có thể không liên thông, có chu trình, có cạnh song song (parallel edges), khuyên (self-loop) hoặc cạnh trọng số `0`.\n- Khoảng cách có thể vượt 32-bit integer; trong C++ bắt buộc dùng kiểu `long long`.",
+      "checker": "tokens",
+      "cpu_limit_ms": 3000,
+      "memory_limit_kib": 262144,
+      "starters": {
+        "python3": "import sys\n\n\ndef solve(n, edges, start):\n    # TODO: Tính khoảng cách ngắn nhất từ đỉnh start đến mọi đỉnh 0..n-1 (-1 nếu không đến được).\n    return [-1] * n\n\n\ndef main():\n    data = list(map(int, sys.stdin.buffer.read().split()))\n    n, m, start = data[:3]\n    edges = [(data[3 + 3 * i], data[4 + 3 * i], data[5 + 3 * i]) for i in range(m)]\n    print(*solve(n, edges, start))\n\n\nif __name__ == \"__main__\":\n    main()\n",
+        "cpp": "#include <iostream>\n#include <tuple>\n#include <vector>\n\nstd::vector<long long> solve(int n, const std::vector<std::tuple<int, int, long long>>& edges, int start) {\n    // TODO: Tính khoảng cách ngắn nhất từ đỉnh start đến mọi đỉnh 0..n-1 (-1 nếu không đến được).\n    (void)edges;\n    (void)start;\n    return std::vector<long long>(n, -1);\n}\n\nint main() {\n    std::ios::sync_with_stdio(false);\n    std::cin.tie(nullptr);\n    int n, m, start;\n    std::cin >> n >> m >> start;\n    std::vector<std::tuple<int, int, long long>> edges(m);\n    for (auto& [u, v, w] : edges) std::cin >> u >> v >> w;\n    const auto dist = solve(n, edges, start);\n    for (int i = 0; i < n; ++i) {\n        if (i > 0) std::cout << ' ';\n        std::cout << dist[i];\n    }\n    std::cout << '\\n';\n}\n"
+      },
+      "examples": [
+        {
+          "stdin": "4 5 0\n0 1 4\n0 2 1\n2 1 2\n1 3 1\n2 3 5\n",
+          "expected_stdout": "0 3 1 4\r\n",
+          "explanation_md": "Đường ngắn nhất từ `0`: đến `0` là `0`, đến `2` là `1`, đến `1` qua `0→2→1` là `3`, đến `3` qua `0→2→1→3` là `4`."
+        },
+        {
+          "stdin": "4 2 0\n0 1 5\n2 3 2\n",
+          "expected_stdout": "0 5 -1 -1\r\n",
+          "explanation_md": "Đỉnh `2` và `3` nằm ở thành phần không đi tới được từ `0`, nên khoảng cách là `-1`."
+        },
+        {
+          "stdin": "3 3 1\n1 2 0\n2 0 7\n1 0 10\n",
+          "expected_stdout": "7 0 0\r\n",
+          "explanation_md": "Từ `1`: đến `2` là `0`, đến `0` qua `1→2→0` là `7` (tốt hơn cạnh trực tiếp `10`)."
+        }
+      ]
+    },
+    {
+      "slug": "course-schedule",
+      "version": 1,
+      "title": "Course Schedule",
+      "difficulty": "medium",
+      "topics": [
+        "graph",
+        "topological-sort",
+        "bfs"
+      ],
+      "description_md": "Có `n` môn học được đánh số từ `0` đến `n - 1` và `m` điều kiện tiên quyết có dạng `(a, b)`, nghĩa là để học môn `a` bạn phải hoàn thành môn `b` trước (`b -> a`).\n\nHãy xác định xem có tồn tại một thứ tự học hợp lệ để hoàn thành **tất cả `n` môn học** hay không (tương đương kiểm tra đồ thị điều kiện tiên quyết có phải là đồ thị có hướng không chu trình — DAG — bằng **Topological Sort / Kahn BFS** hoặc DFS 3 màu).\n\n**Biểu diễn stdin/stdout:** Dòng đầu chứa `n m`; `m` dòng sau chứa các cặp `a b`.",
+      "input_md": "- Dòng 1: hai số nguyên `n` và `m`.\n- `m` dòng tiếp theo: mỗi dòng gồm hai số nguyên `a b` (môn `b` là điều kiện tiên quyết của môn `a`).",
+      "output_md": "In `YES` nếu có thể hoàn thành tất cả `n` môn học, ngược lại in `NO`.",
+      "constraints_md": "- `1 <= n <= 100 000`, `0 <= m <= 200 000`\n- `0 <= a, b < n`\n- Đồ thị có thể không liên thông, chứa điều kiện trùng lặp hoặc tự phụ thuộc (`a = b`).",
+      "checker": "tokens",
+      "cpu_limit_ms": 2000,
+      "memory_limit_kib": 262144,
+      "starters": {
+        "python3": "import sys\n\n\ndef solve(n, prerequisites):\n    # TODO: Trả về True nếu có thể hoàn thành tất cả n môn học, ngược lại False.\n    return False\n\n\ndef main():\n    data = list(map(int, sys.stdin.buffer.read().split()))\n    n, m = data[:2]\n    prerequisites = [(data[2 + 2 * i], data[3 + 2 * i]) for i in range(m)]\n    print(\"YES\" if solve(n, prerequisites) else \"NO\")\n\n\nif __name__ == \"__main__\":\n    main()\n",
+        "cpp": "#include <iostream>\n#include <utility>\n#include <vector>\n\nbool solve(int n, const std::vector<std::pair<int, int>>& prerequisites) {\n    // TODO: Trả về true nếu có thể hoàn thành tất cả n môn học, ngược lại false.\n    (void)n;\n    (void)prerequisites;\n    return false;\n}\n\nint main() {\n    std::ios::sync_with_stdio(false);\n    std::cin.tie(nullptr);\n    int n, m;\n    std::cin >> n >> m;\n    std::vector<std::pair<int, int>> prerequisites(m);\n    for (auto& [course, pre] : prerequisites) std::cin >> course >> pre;\n    std::cout << (solve(n, prerequisites) ? \"YES\" : \"NO\") << '\\n';\n}\n"
+      },
+      "examples": [
+        {
+          "stdin": "2 1\n1 0\n",
+          "expected_stdout": "YES\r\n",
+          "explanation_md": "Học môn `0` trước rồi học môn `1` là hợp lệ (`YES`)."
+        },
+        {
+          "stdin": "2 2\n1 0\n0 1\n",
+          "expected_stdout": "NO\r\n",
+          "explanation_md": "Môn `0` và môn `1` phụ thuộc lẫn nhau tạo chu trình nên không thể hoàn thành (`NO`)."
+        },
+        {
+          "stdin": "4 4\n1 0\n2 0\n3 1\n3 2\n",
+          "expected_stdout": "YES\r\n",
+          "explanation_md": "Có thể học theo thứ tự `0 → 1 → 2 → 3` (`YES`)."
         }
       ]
     }

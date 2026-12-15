@@ -140,13 +140,13 @@ def test_practice_combined_catalog_filters_and_golden_details(app_client, practi
         expected = sorted(bank.problems, key=lambda seed: (seed.public.title, seed.public.slug))
         slugs = [seed.public.slug for seed in expected]
         all_problems = browse()
-        assert (all_problems["total"], all_problems["page"], all_problems["page_size"]) == (8, 1, 20)
+        assert (all_problems["total"], all_problems["page"], all_problems["page_size"]) == (len(bank.problems), 1, 20)
         assert [item["slug"] for item in all_problems["items"]] == slugs
         assert [item["slug"] for item in browse(q=" BiNaRy ")["items"]] == [
             "binary-search", "binary-tree-inorder-traversal",
         ]
-        assert browse(difficulty="easy")["total"] == 4
-        assert browse(topic="array")["total"] == 4
+        assert browse(difficulty="easy")["total"] == sum(1 for seed in bank.problems if seed.public.difficulty == "easy")
+        assert browse(topic="array")["total"] == sum(1 for seed in bank.problems if "array" in seed.public.topics)
         assert [item["slug"] for item in browse(q="inter", difficulty="medium", topic="array")["items"]] == [
             "merge-intervals",
         ]
