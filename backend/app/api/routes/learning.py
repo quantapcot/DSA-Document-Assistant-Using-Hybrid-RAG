@@ -6,10 +6,15 @@ from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.auth.dependencies import get_current_user
 from app.auth.service import Principal
+from app.core.config import settings
+from app.generation.quiz_generator import (
+    generate_quiz as _DEFAULT_GENERATE_QUIZ,
+    generate_topic_quiz,
+)
 from app.generation.quiz_generator import generate_quiz
 from app.learning.coding_progress import (
     aggregate_coding_practice_progress,
@@ -37,6 +42,7 @@ from app.learning.quiz_grading import (
     QuizValidationError,
     create_quiz_attempt,
     get_quiz_attempt,
+    list_recent_quiz_stems,
     submit_quiz_attempt,
 )
 from app.learning.roadmaps import (
@@ -51,12 +57,19 @@ from app.learning.roadmaps import (
 from app.learning.schema import learning_schema_ready, learning_schema_status
 from app.learning.workspaces import ACCOUNT_CORPUS, account_workspace_id, ensure_account_workspace
 from app.orchestration.request_flow import (
+    get_loaded_quiz_embedder,
     resolve_quiz_concepts,
+    resolve_topic_for_quiz,
     retrieve_for_quiz,
     run_in_threadpool,
     study_request_budget,
 )
-from app.schemas.contracts import QuizRequest
+from app.schemas.contracts import (
+    MAX_QUIZ_QUESTIONS,
+    QuizGenerationMode,
+    QuizRequest,
+    validate_quiz_topic_value,
+)
 
 router = APIRouter(tags=["Learning Integration"])
 
@@ -73,10 +86,17 @@ class CreateQuizAttemptRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     topic: str = Field(min_length=1, max_length=150)
-    num_questions: int = Field(default=5, ge=1, le=20)
+    num_questions: int = Field(default=5, ge=1, le=MAX_QUIZ_QUESTIONS)
     mode: Literal["exam", "practice"] = "exam"
+    quiz_generation_mode: QuizGenerationMode | None = None
+    allow_out_of_scope: bool = False
     workspace_id: str | None = None
     corpus_id: str | None = None
+
+    @field_validator("topic")
+    @classmethod
+    def single_topic(cls, value: str) -> str:
+        return validate_quiz_topic_value(value)
 
 
 class QuizAnswerSubmission(BaseModel):
@@ -102,6 +122,9 @@ class QuizAttemptQuestionView(BaseModel):
     explanation: str | None = None
     selected_index: int | None = None
     is_correct: bool | None = None
+    question_source: str | None = None
+    question_type: str | None = None
+    cognitive_level: str | None = None
 
 
 class QuizAttemptResponse(BaseModel):
@@ -109,6 +132,10 @@ class QuizAttemptResponse(BaseModel):
     workspace_id: str
     topic: str
     mode: Literal["exam", "practice"]
+    quiz_generation_mode: QuizGenerationMode | None = None
+    resolved_topic: str | None = None
+    topic_scope_status: str | None = None
+    warnings: list[str] = Field(default_factory=list)
     status: Literal["created", "submitted", "empty"]
     generation_status: str = "answered"
     message: str | None = None
@@ -192,23 +219,53 @@ async def create_quiz_attempt_endpoint(
 
     await run_in_threadpool(ensure_account_workspace, engine, principal.user.id)
 
+    effective_gen_mode: QuizGenerationMode = (
+        body.quiz_generation_mode
+        or ("document_grounded" if generate_quiz is not _DEFAULT_GENERATE_QUIZ else settings.QUIZ_DEFAULT_GENERATION_MODE)  # type: ignore[assignment]
+    )
     scoped_req = QuizRequest(
         topic=body.topic,
         num_questions=body.num_questions,
         workspace_id=actual_ws,
         corpus_id=ACCOUNT_CORPUS,
+        quiz_generation_mode=effective_gen_mode,
+        allow_out_of_scope=body.allow_out_of_scope,
     )
     async with study_request_budget("quiz"):
-        topic, evidence, empty = await retrieve_for_quiz(scoped_req, request)
-        concept_names = await resolve_quiz_concepts(scoped_req, request) if evidence and not empty else []
-        quiz = await run_in_threadpool(
-            generate_quiz,
-            topic,
-            evidence,
-            num_questions=body.num_questions,
-            workspace_empty=empty,
-            concept_names=concept_names or None,
-        )
+        if effective_gen_mode == "document_grounded":
+            topic, evidence, empty = await retrieve_for_quiz(scoped_req, request)
+            concept_names = await resolve_quiz_concepts(scoped_req, request) if evidence and not empty else []
+            quiz = await run_in_threadpool(
+                generate_quiz,
+                topic,
+                evidence,
+                num_questions=body.num_questions,
+                workspace_empty=empty,
+                concept_names=concept_names or None,
+            )
+        else:
+            resolved = await resolve_topic_for_quiz(scoped_req, request)
+            topic = resolved.canonical_topic
+            recent_stems = await run_in_threadpool(
+                list_recent_quiz_stems,
+                engine,
+                user_id=principal.user.id,
+                workspace_id=actual_ws,
+                topic=topic,
+                limit=15,
+            )
+            embedder = get_loaded_quiz_embedder(request)
+            quiz = await run_in_threadpool(
+                generate_topic_quiz,
+                topic,
+                num_questions=body.num_questions,
+                concept_names=resolved.concept_names or None,
+                scope_status=resolved.scope_status,
+                scope_warnings=resolved.warnings,
+                available_topics=resolved.available_topics,
+                recent_stems=recent_stems or None,
+                embedder=embedder,
+            )
 
     if not quiz.questions:
         return QuizAttemptResponse(
@@ -216,6 +273,10 @@ async def create_quiz_attempt_endpoint(
             workspace_id=actual_ws,
             topic=topic,
             mode=body.mode,
+            quiz_generation_mode=effective_gen_mode,
+            resolved_topic=quiz.resolved_topic or topic,
+            topic_scope_status=quiz.topic_scope_status,
+            warnings=list(quiz.warnings or ()),
             status="empty",
             generation_status=quiz.generation_error or quiz.generation_mode or "abstained",
             message=quiz.answer or None,
@@ -234,6 +295,10 @@ async def create_quiz_attempt_endpoint(
         mode=body.mode,
     )
     payload["generation_status"] = quiz.generation_mode or "answered"
+    payload["quiz_generation_mode"] = effective_gen_mode
+    payload["resolved_topic"] = quiz.resolved_topic or topic
+    payload["topic_scope_status"] = quiz.topic_scope_status
+    payload["warnings"] = list(quiz.warnings or ())
     # C62: In exam mode, never forward free-form LLM text in message before submission.
     if body.mode == "exam":
         payload["message"] = (

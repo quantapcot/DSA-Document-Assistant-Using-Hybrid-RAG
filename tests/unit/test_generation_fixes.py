@@ -127,9 +127,16 @@ def test_quiz_api_uses_mock_llm_and_keeps_scope(monkeypatch, evidence):
     ])
     monkeypatch.setattr(rag_engine, "generate_answer", llm)
     api = TestClient(app)
-    quiz = api.post("/api/quiz", json={"topic": "Binary search", "workspace_id": "student"})
+    quiz = api.post(
+        "/api/quiz",
+        json={"topic": "Binary search", "workspace_id": "student", "quiz_generation_mode": "document_grounded"},
+    )
     assert quiz.status_code == 200
-    assert quiz.json()["questions"][0] == {**QUIZ, "evidence": quiz.json()["citations"]}
+    q0 = quiz.json()["questions"][0]
+    for k, v in QUIZ.items():
+        assert q0[k] == v
+    assert q0["evidence"] == quiz.json()["citations"]
+    assert q0["question_source"] == "document_grounded"
     assert quiz.json()["generation_mode"] == "llm"
     assert [call.kwargs["method"] for call in retrieve.call_args_list] == [
         "hybrid_rerank", "hybrid_rrf", "hybrid_rerank",

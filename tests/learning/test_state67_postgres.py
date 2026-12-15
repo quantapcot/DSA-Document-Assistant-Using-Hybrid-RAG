@@ -242,7 +242,8 @@ def test_postgres_state673_675_full_e2e_workflows_and_cross_account_isolation(po
         upgrade_learning_schema(engine)
         st = learning_schema_status(engine)
         assert st["ready"] is True
-        assert st["current_version"] == "6c02"
+        from app.learning.schema import EXPECTED_LEARNING_SCHEMA_VERSION
+        assert st["current_version"] == EXPECTED_LEARNING_SCHEMA_VERSION
 
         alice = _seed_pg_user(engine, "alice_e2e@example.com")
         bob = _seed_pg_user(engine, "bob_e2e@example.com")
@@ -521,7 +522,8 @@ def test_postgres_c67_separate_migration_and_least_privilege_runtime_roles(postg
         # Yet runtime role CAN read schema status and execute all State 6.7 runtime operations!
         st = learning_schema_status(runtime_engine)
         assert st["ready"] is True
-        assert st["current_version"] == "6c02"
+        from app.learning.schema import EXPECTED_LEARNING_SCHEMA_VERSION
+        assert st["current_version"] == EXPECTED_LEARNING_SCHEMA_VERSION
 
         ws = ensure_account_workspace(runtime_engine, alice.id)
         att = create_quiz_attempt(

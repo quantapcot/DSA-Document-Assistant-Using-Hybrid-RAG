@@ -1,6 +1,14 @@
-"""Deterministic Question Blueprint & stage-specific compact evidence digest (P03 + P04 adaptation)."""
+"""Deterministic Question Blueprint & stage-specific compact evidence digest (P03 + P04 adaptation).
+
+Supports both:
+  - Topic-based Quiz (`build_topic_blueprints`, State 8.4 default): 9 DSA question types across
+    Bloom's taxonomy (recall / understand / apply / analyze) tailored to each DSA topic family.
+  - Document-grounded Quiz (`build_question_blueprints`, preserved): evidence-aware source selection
+    and compact passage digests.
+"""
 from __future__ import annotations
 
+import random
 import re
 from typing import Any, Sequence
 
@@ -9,21 +17,73 @@ from app.schemas.contracts import QuestionBlueprint
 
 _ATTRIBUTES: tuple[str, ...] = ("definition", "complexity", "trace", "edge_case", "comparison")
 _COGNITIVE: tuple[str, ...] = ("recall", "understand", "apply", "understand", "apply")
-_OBJECTIVE_TEMPLATES = {
-    "definition": "Kiểm tra khái niệm cốt lõi và tính chất đặc trưng của {concept}.",
-    "complexity": "Kiểm tra phân tích độ phức tạp thời gian/không gian của {concept}.",
-    "trace": "Kiểm tra vận dụng hoặc mô phỏng bước thực thi của {concept}.",
-    "edge_case": "Kiểm tra điều kiện biên, ngoại lệ hoặc giả định quan trọng của {concept}.",
-    "comparison": "Kiểm tra phân biệt hoặc đánh đổi khi chọn {concept} trong bài toán thực tế.",
+
+_TOPIC_COGNITIVE_BY_ATTR: dict[str, str] = {
+    "definition": "recall",
+    "complexity": "understand",
+    "trace": "apply",
+    "edge_case": "understand",
+    "comparison": "analyze",
+    "code_trace": "apply",
+    "bug_detection": "analyze",
+    "ds_selection": "analyze",
+    "application": "apply",
 }
+
+_OBJECTIVE_TEMPLATES = {
+    "definition": "Kiểm tra hiểu bản chất khái niệm cốt lõi và bất biến đặc trưng của {concept}.",
+    "complexity": "Kiểm tra phân tích độ phức tạp thời gian và không gian (trung bình/xấu nhất) của {concept}.",
+    "trace": "Kiểm tra mô phỏng từng bước thực thi hoặc trạng thái dữ liệu của {concept}.",
+    "edge_case": "Kiểm tra điều kiện biên, trường hợp suy biến hoặc giả định tiền đề quan trọng của {concept}.",
+    "comparison": "Kiểm tra so sánh đánh đổi giữa {concept} và cấu trúc/thuật toán gần kề.",
+    "code_trace": "Kiểm tra đọc hiểu và dự đoán kết quả (output/trạng thái) của đoạn mã Python ngắn minh họa {concept}.",
+    "bug_detection": "Kiểm tra phát hiện lỗi logic hoặc lỗi điều kiện biên trong đoạn mã/cài đặt ngắn của {concept}.",
+    "ds_selection": "Kiểm tra lựa chọn cấu trúc dữ liệu/thuật toán phù hợp nhất với ràng buộc bài toán liên quan tới {concept}.",
+    "application": "Kiểm tra vận dụng {concept} để giải quyết một bài toán DSA cụ thể.",
+}
+
 _SOLVER_BY_CONCEPT = {
     "Linear Probing": "linear_probing",
     "Hash Table": "linear_probing",
     "Binary Search Tree": "bst_traversal",
     "Heap": "min_heap_insert",
+    "Priority Queue": "min_heap_insert",
     "BFS": "bfs_order",
     "DFS": "dfs_order",
+    "Stack": "stack_sequence",
+    "Queue": "queue_sequence",
+    "AVL": "avl_rotation",
+    "Dijkstra": "dijkstra_distances",
+    "Merge Sort": "merge_step",
+    "Quick Sort": "quicksort_partition",
+    "Binary Search": "binary_search_probes",
 }
+
+# Topic-appropriate question-type profiles (never forces every question type onto every topic).
+_ALGO_TOPICS = {
+    "dijkstra", "bfs", "dfs", "merge sort", "quick sort", "binary search",
+    "insertion sort", "selection sort", "bubble sort", "heap sort", "counting sort",
+    "radix sort", "topological sort", "bellman ford", "floyd warshall",
+    "kruskal", "prim", "minimum spanning tree", "shortest path", "dynamic programming",
+    "greedy", "divide and conquer", "backtracking", "kmp", "rabin-karp",
+    "two pointers", "sliding window", "sorting", "searching", "graph traversal",
+}
+_THEORY_TOPICS = {
+    "complexity", "big o", "big omega", "big theta", "master theorem",
+    "amortized analysis", "recursion", "pseudopolynomial time",
+    "comparison sorting lower bound", "algorithm design",
+}
+_DS_PROFILES: tuple[str, ...] = (
+    "definition", "complexity", "edge_case", "ds_selection", "comparison",
+    "application", "code_trace", "bug_detection", "trace",
+)
+_ALGO_PROFILES: tuple[str, ...] = (
+    "complexity", "edge_case", "code_trace", "bug_detection", "comparison",
+    "application", "definition", "ds_selection", "trace",
+)
+_THEORY_PROFILES: tuple[str, ...] = (
+    "definition", "complexity", "comparison", "edge_case", "application", "code_trace",
+)
 
 
 def _trim_at_sentence(text: str, max_chars: int) -> str:
@@ -65,7 +125,6 @@ def _select_evidence_labels(
             score += 3.0
         if attr_re and attr_re.search(raw):
             score += 2.0
-        # Mild diversity penalty so slots spread across supporting passages
         score -= 0.75 * usage_counts.get(idx, 0)
         scored.append((score, idx))
     scored.sort(key=lambda pair: (-pair[0], pair[1]))
@@ -86,7 +145,6 @@ def _choose_attribute(
 ) -> tuple[str, str]:
     """Select an evidence-supported DSA attribute, rotating away from failed attributes on refill."""
     excluded = excluded_attrs or set()
-    # Default slot-based rotation shifted by attempt so refills explore new angles.
     start_idx = (slot - 1 + attempt) % len(_ATTRIBUTES)
     ordered = [
         _ATTRIBUTES[(start_idx + offset) % len(_ATTRIBUTES)]
@@ -94,7 +152,6 @@ def _choose_attribute(
     ]
     candidates = [a for a in ordered if a not in excluded] or ordered
 
-    # On refill (or when default is trace), prefer attributes with actual cue support in evidence.
     def _cue_hits(attr: str) -> int:
         cue_re = _ATTR_CUES.get(attr)
         if not cue_re:
@@ -110,6 +167,94 @@ def _choose_attribute(
 
     attr_idx = _ATTRIBUTES.index(best_attr)
     return best_attr, _COGNITIVE[attr_idx]
+
+
+def build_topic_blueprints(
+    topic: str,
+    pending_slots: Sequence[int],
+    *,
+    concept_names: Sequence[str] | None = None,
+    attempt: int = 0,
+    failed_attributes: dict[int, set[str]] | None = None,
+    used_attributes: set[str] | None = None,
+    seed: int | None = None,
+) -> list[QuestionBlueprint]:
+    """Plan diverse, topic-appropriate DSA question blueprints for Topic-based Quiz (0 LLM calls).
+
+    Balances cognitive levels (at most 1 recall item; prioritizes understand / apply / analyze)
+    and selects question types that naturally fit the topic family instead of forcing all types.
+    """
+    if not pending_slots:
+        return []
+
+    detected = [c for c in (concept_names or []) if c and c.strip()]
+    if not detected:
+        seen: set[str] = set()
+        for t in concept_targets(topic):
+            if t.name not in seen:
+                seen.add(t.name)
+                detected.append(t.name)
+    if not detected:
+        detected = [topic]
+
+    norm_topic = match_text(topic)
+    if any(k in norm_topic for k in _THEORY_TOPICS):
+        profile = list(_THEORY_PROFILES)
+    elif any(k in norm_topic for k in _ALGO_TOPICS):
+        profile = list(_ALGO_PROFILES)
+    else:
+        profile = list(_DS_PROFILES)
+
+    # Light deterministic rotation using seed + attempt so consecutive attempts explore fresh angles
+    rng = random.Random(seed) if seed is not None else random.Random()
+    if len(profile) > 2:
+        shift = (attempt * 2 + rng.randrange(len(profile))) % len(profile)
+        profile = profile[shift:] + profile[:shift]
+
+    # Ensure at most one pure-recall ("definition") slot per quiz; avoid repeating already-used types
+    already_used = set(used_attributes or set())
+    recall_budget = 0 if "definition" in already_used else 1
+    blueprints: list[QuestionBlueprint] = []
+
+    for idx, slot in enumerate(pending_slots):
+        concept = detected[(idx + attempt) % len(detected)]
+        excluded = set((failed_attributes or {}).get(slot, set()))
+        chosen_attr = None
+        for cand in profile:
+            if cand in excluded:
+                continue
+            if cand == "definition" and recall_budget <= 0:
+                continue
+            if cand not in already_used:
+                chosen_attr = cand
+                break
+        if chosen_attr is None:
+            for cand in profile:
+                if cand not in excluded and (cand != "definition" or recall_budget > 0):
+                    chosen_attr = cand
+                    break
+        if chosen_attr is None:
+            chosen_attr = profile[idx % len(profile)]
+
+        if chosen_attr == "definition":
+            recall_budget -= 1
+        already_used.add(chosen_attr)
+
+        cog = _TOPIC_COGNITIVE_BY_ATTR.get(chosen_attr, "understand")
+        cid = re.sub(r"[^a-z0-9]+", "_", match_text(concept)).strip("_") or "topic"
+        blueprints.append(
+            QuestionBlueprint(
+                slot=slot,
+                concept_id=cid,
+                concept_name=concept,
+                dsa_attribute=chosen_attr,  # type: ignore[arg-type]
+                cognitive_level=cog,  # type: ignore[arg-type]
+                objective=_OBJECTIVE_TEMPLATES[chosen_attr].format(concept=concept),
+                source_labels=[],
+                solver_kind=_SOLVER_BY_CONCEPT.get(concept) if chosen_attr == "trace" else None,
+            )
+        )
+    return blueprints
 
 
 def build_question_blueprints(
@@ -177,7 +322,6 @@ def build_compact_evidence_digest(
     """Select blueprint-referenced passages; widen passage pool and excerpt length on refill."""
     labels = sorted({lbl for bp in blueprints for lbl in bp.source_labels if 1 <= lbl <= len(evidence)})
     if attempt > 0:
-        # On refill, include additional top passages so the drafter is not trapped in the same 1-2 snippets.
         extra_cap = min(len(evidence), max(len(labels) + 2, 6))
         for lbl in range(1, extra_cap + 1):
             if lbl not in labels:

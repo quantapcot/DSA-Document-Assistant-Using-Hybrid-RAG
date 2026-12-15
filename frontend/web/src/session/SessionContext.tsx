@@ -41,6 +41,27 @@ interface SessionContextValue {
 
 const SessionContext = createContext<SessionContextValue | null>(null);
 const SESSION_STORAGE_KEY = "dsa_active_study_session";
+const ACCOUNT_WORKSPACE_USER_KEY = "dsa_account_workspace_user";
+
+function loadPreferredAccountUserId(): string | null {
+  try {
+    return window.sessionStorage.getItem(ACCOUNT_WORKSPACE_USER_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function savePreferredAccountUserId(userId: string | null): void {
+  try {
+    if (userId) {
+      window.sessionStorage.setItem(ACCOUNT_WORKSPACE_USER_KEY, userId);
+    } else {
+      window.sessionStorage.removeItem(ACCOUNT_WORKSPACE_USER_KEY);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 interface BootstrapOutcome {
   session: SessionResponse | null;
@@ -300,6 +321,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         },
         "account",
       );
+      savePreferredAccountUserId(user.id);
       return true;
     } catch (err) {
       const msg =
@@ -315,6 +337,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [applySession, auth, authStatus, pushToast, user]);
 
   const switchToGuestWorkspace = useCallback(async (): Promise<void> => {
+    savePreferredAccountUserId(null);
     const stored = loadStoredSession();
     if (stored && !isSessionExpired(stored)) {
       applySession(
@@ -426,6 +449,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const nextUserId = user?.id ?? null;
     if (prevAuthUserIdRef.current !== null && prevAuthUserIdRef.current !== nextUserId) {
+      savePreferredAccountUserId(null);
       clearSessionCaches();
       if (workspaceModeRef.current === "account") {
         void switchToGuestWorkspace();
@@ -433,6 +457,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
     prevAuthUserIdRef.current = nextUserId;
   }, [clearSessionCaches, switchToGuestWorkspace, user?.id]);
+
+  // Restore Account Workspace automatically across page reload for the exact same authenticated user.
+  const restoredAccountRef = useRef(false);
+  useEffect(() => {
+    if (restoredAccountRef.current) return;
+    if (authStatus !== "authenticated" || !user || status !== "active" || workspaceMode !== "guest") return;
+    const preferredUserId = loadPreferredAccountUserId();
+    if (preferredUserId && preferredUserId === user.id) {
+      restoredAccountRef.current = true;
+      void switchToAccountWorkspace();
+    }
+  }, [authStatus, status, switchToAccountWorkspace, user, workspaceMode]);
 
   // Periodic expiration watch every 15 seconds (guest sessions only)
   useEffect(() => {

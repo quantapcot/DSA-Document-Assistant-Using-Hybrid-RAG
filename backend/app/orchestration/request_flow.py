@@ -27,7 +27,7 @@ from .chat_retrieval import (
     merge_cached_and_fresh_evidence,
     retrieve_chat_evidence,
 )
-from .concept_inventory import build_study_topics
+from .concept_inventory import build_study_topics, study_concept_targets
 from .conversation_context import (
     CachedEvidenceState,
     conversation_context_store,
@@ -536,6 +536,303 @@ async def retrieve_for_quiz(body, request):
     except Exception:
         logger.exception("Study evidence gathering failed")
         raise HTTPException(500, "Lỗi truy xuất tài liệu.") from None
+
+
+@dataclass(frozen=True)
+class TopicResolutionResult:
+    canonical_topic: str
+    concept_names: list[str]
+    scope_status: str  # "supported" | "category_match" | "mentioned_only" | "out_of_scope" | "confirmed_out_of_scope" | "off_domain" | "empty_workspace"
+    available_topics: list[str]
+    warnings: list[str]
+
+
+_DSA_STUDY_FILLER_TOKENS = frozenset({
+    "and", "or", "va", "hoac", "of", "in", "on", "for", "with", "using", "the", "a", "an", "to", "vs", "versus",
+    "cua", "ve", "trong", "tren", "voi", "bang", "cho", "co", "ban", "nang", "cao", "ung", "dung", "so", "sanh",
+    "duyet", "tim", "kiem", "sap", "xep", "do", "phuc", "tap", "thoi", "gian", "khong", "bai", "toan", "ly",
+    "thuyet", "cai", "dat", "trien", "khai", "on", "luyen", "ky", "thuat", "phan", "tich", "cau", "truc", "du",
+    "lieu", "giai", "dsa", "algorithm", "algorithms", "data", "structure", "structures", "basics", "basic",
+    "advanced", "operations", "operation", "traversal", "traversals", "analysis", "comparison", "applications",
+    "application", "implementation", "problems", "problem", "techniques", "technique", "complexity", "time",
+    "space", "linear", "trees", "heaps", "graphs", "strings", "hashing", "design", "searching", "sorting",
+    "shortest", "path", "duong", "di", "ngan", "nhat", "cay", "thi", "mang", "ngan", "xep", "hang", "doi",
+    "danh", "sach", "niem", "nguyen", "tac", "phuong", "phap", "tong", "hop", "cac", "mon", "hoc", "phan",
+    "biet", "kieu",
+})
+
+_EXPLICIT_CATEGORY_ALIASES: dict[str, str] = {
+    "linear structures": "Linear Structures",
+    "cau truc tuyen tinh": "Linear Structures",
+    "trees heaps": "Trees & Heaps",
+    "trees and heaps": "Trees & Heaps",
+    "tree": "Trees & Heaps",
+    "trees": "Trees & Heaps",
+    "cay": "Trees & Heaps",
+    "graphs": "Graphs",
+    "graph": "Graphs",
+    "graph algorithms": "Graphs",
+    "do thi": "Graphs",
+    "thuat toan do thi": "Graphs",
+    "sorting": "Sorting & Searching",
+    "searching": "Sorting & Searching",
+    "sorting searching": "Sorting & Searching",
+    "sorting and searching": "Sorting & Searching",
+    "searching sorting": "Sorting & Searching",
+    "searching and sorting": "Sorting & Searching",
+    "sap xep": "Sorting & Searching",
+    "tim kiem": "Sorting & Searching",
+    "sap xep va tim kiem": "Sorting & Searching",
+    "strings": "Strings",
+    "string": "Strings",
+    "chuoi": "Strings",
+    "hashing": "Hashing",
+    "bam": "Hashing",
+    "algorithm design": "Algorithm Design & Complexity",
+    "algorithm design complexity": "Algorithm Design & Complexity",
+    "algorithm design techniques": "Algorithm Design & Complexity",
+    "complexity": "Algorithm Design & Complexity",
+    "time space complexity": "Algorithm Design & Complexity",
+    "time and space complexity": "Algorithm Design & Complexity",
+    "do phuc tap": "Algorithm Design & Complexity",
+    "thiet ke giai thuat": "Algorithm Design & Complexity",
+}
+
+_UMBRELLA_CONCEPT_TO_CATEGORY: dict[str, str] = {
+    "Tree": "Trees & Heaps",
+    "Graph": "Graphs",
+    "Graph traversal": "Graphs",
+    "Shortest Path": "Graphs",
+    "Sorting": "Sorting & Searching",
+    "Searching": "Sorting & Searching",
+    "Complexity": "Algorithm Design & Complexity",
+    "Algorithm Design": "Algorithm Design & Complexity",
+}
+
+
+def _is_domain_pure_dsa_topic(query: str, targets: Sequence[SearchTarget], explicit_category: str | None) -> bool:
+    """Reject off-domain queries that merely contain a DSA alias (e.g., 'Nấu phở bò kiểu Stack', 'Bitcoin Queue')."""
+    norm_q = match_text(query)
+    if not norm_q:
+        return False
+    if explicit_category and norm_q in _EXPLICIT_CATEGORY_ALIASES:
+        return True
+    if not targets and not explicit_category:
+        return False
+    residual = f" {norm_q} "
+    # Strip longest matched DSA aliases first so multi-word aliases are removed cleanly
+    all_aliases = sorted(
+        {a for t in targets for a in t.aliases if a},
+        key=lambda a: (-len(a), a),
+    )
+    for alias in all_aliases:
+        residual = re.sub(rf"(?<!\w){re.escape(alias)}(?!\w)", " ", residual)
+    leftover = [tok for tok in residual.split() if tok and tok not in _DSA_STUDY_FILLER_TOKENS]
+    return len(leftover) == 0
+
+
+def get_loaded_quiz_embedder(request) -> Any:
+    """Return an already-loaded local E5 embedder if initialized on app state (never triggers cold model load)."""
+    engine = getattr(request.app.state, "retrieval_engine", None)
+    if engine is None:
+        return None
+    embedder = getattr(engine, "_embedder", None) or getattr(engine, "embedder", None)
+    if embedder is None:
+        return None
+    if hasattr(embedder, "_model") and getattr(embedder, "_model") is None:
+        return None
+    return embedder
+
+
+async def resolve_topic_for_quiz(body, request) -> TopicResolutionResult:
+    """Resolve quiz topic against the workspace's Scoped Concept Inventory (0 LLM calls, no Hybrid Retrieval).
+
+    Enforces bilingual VI/EN alias resolution, domain purity, exact/unambiguous matching, and full
+    required-concept coverage:
+      - Empty workspace -> `empty_workspace`
+      - Off-domain / fake topic (including off-domain text containing a DSA alias) -> `off_domain` (always abstains)
+      - Valid DSA topic with any required concept missing from workspace -> `out_of_scope`
+        (abstains unless `allow_out_of_scope=True`, which becomes `confirmed_out_of_scope`)
+      - Mentioned-only topic -> `mentioned_only` (allowed with transparent warning)
+      - Fully covered concept(s) / explicit category -> `supported` / `category_match`
+    """
+    query = body.topic
+    engine, workspace, corpus = _study_scope(body, request)
+    started = monotonic()
+    try:
+        if await run_in_threadpool(_scope_is_empty, engine, corpus, workspace):
+            return TopicResolutionResult(
+                canonical_topic=query,
+                concept_names=[],
+                scope_status="empty_workspace",
+                available_topics=[],
+                warnings=[],
+            )
+        inventory = await run_in_threadpool(
+            build_study_topics, engine, workspace, corpus, include_mentioned_only=True,
+        )
+    except Exception:
+        logger.exception("Concept inventory resolution failed for topic=%r", query)
+        raise HTTPException(500, "Lỗi đọc phạm vi chủ đề từ tài liệu trong phiên.") from None
+    finally:
+        if metrics := study_metrics.get():
+            metrics.inventory_reads += 1
+            metrics.retrieval_ms += (monotonic() - started) * 1000
+
+    all_topics = list(inventory.topics or ())
+    supported_all = [r.name for r in all_topics if r.evidence_status == "supported"]
+    available_topics = supported_all or [r.name for r in all_topics[:8]]
+
+    norm_q = match_text(query)
+    targets = list(study_concept_targets(query))
+    if not targets:
+        targets = list(concept_targets(query))
+    # Guard Binary Search vs Binary Search Tree cleanly when query says BST / Binary Search Tree
+    if any(t.name == "Binary Search Tree" for t in targets) and "binary search" not in norm_q.replace("binary search tree", ""):
+        targets = [t for t in targets if t.name != "Binary Search"]
+
+    explicit_category = _EXPLICIT_CATEGORY_ALIASES.get(norm_q)
+    recognized_names = list(dict.fromkeys(t.name for t in targets))
+
+    # 1. Strict Domain Purity Gate: reject off-domain topics even if they embed a DSA alias
+    if not _is_domain_pure_dsa_topic(query, targets, explicit_category):
+        return TopicResolutionResult(
+            canonical_topic=query,
+            concept_names=[],
+            scope_status="off_domain",
+            available_topics=available_topics[:8],
+            warnings=[],
+        )
+
+    # 2. Build unambiguous lookup from workspace inventory (NO loose substring matching!)
+    by_canonical = {r.name: r for r in all_topics}
+    by_exact_alias: dict[str, list[Any]] = {}
+    for rec in all_topics:
+        by_exact_alias.setdefault(match_text(rec.name), []).append(rec)
+        for al in rec.aliases:
+            if al:
+                by_exact_alias.setdefault(match_text(al), []).append(rec)
+
+    # 3. Explicit Category Query (e.g. "Sorting", "Graphs", "Trees & Heaps", "Hashing")
+    if explicit_category:
+        cat_matches = [r for r in all_topics if r.category == explicit_category]
+        if cat_matches:
+            sup = [r for r in cat_matches if r.evidence_status == "supported"]
+            if sup:
+                return TopicResolutionResult(
+                    canonical_topic=query,
+                    concept_names=[r.name for r in sup[:6]],
+                    scope_status="category_match",
+                    available_topics=available_topics[:8],
+                    warnings=[],
+                )
+            return TopicResolutionResult(
+                canonical_topic=query,
+                concept_names=[r.name for r in cat_matches[:6]],
+                scope_status="mentioned_only",
+                available_topics=available_topics[:8],
+                warnings=[
+                    f'Nhóm chủ đề "{query}" chỉ xuất hiện sơ lược trong tài liệu phiên học; '
+                    "câu hỏi được tạo theo chuẩn kiến thức DSA cho nhóm chủ đề này (không kèm trích dẫn tài liệu)."
+                ],
+            )
+
+    # 4. Strict Required-Concepts Coverage Check (checks EVERY requested concept, e.g., both BST and AVL in "BST & AVL")
+    if recognized_names:
+        matched_records: list[Any] = []
+        missing_required: list[str] = []
+        for req_name in recognized_names:
+            rec = by_canonical.get(req_name)
+            if rec is not None:
+                matched_records.append(rec)
+                continue
+            # Umbrella single-concept (e.g., "Tree" / "Graph" / "Sorting") may be satisfied by category children
+            umbrella_cat = _UMBRELLA_CONCEPT_TO_CATEGORY.get(req_name)
+            if umbrella_cat:
+                cat_kids = [r for r in all_topics if r.category == umbrella_cat]
+                if cat_kids:
+                    matched_records.extend(cat_kids)
+                    continue
+            missing_required.append(req_name)
+
+        # Deduplicate matched_records preserving order
+        seen_ids: set[str] = set()
+        dedup_matched = []
+        for rec in matched_records:
+            if rec.canonical_id not in seen_ids:
+                seen_ids.add(rec.canonical_id)
+                dedup_matched.append(rec)
+
+        if missing_required:
+            canonical = recognized_names[0] if len(recognized_names) == 1 else query
+            missing_str = ", ".join(missing_required)
+            if getattr(body, "allow_out_of_scope", False):
+                covered_names = [r.name for r in dedup_matched if r.evidence_status == "supported"]
+                all_req_names = list(dict.fromkeys([*covered_names, *recognized_names]))
+                return TopicResolutionResult(
+                    canonical_topic=canonical,
+                    concept_names=all_req_names[:6],
+                    scope_status="confirmed_out_of_scope",
+                    available_topics=available_topics[:8],
+                    warnings=[
+                        f'Chủ đề "{missing_str}" chưa có trong tài liệu phiên học hiện tại; '
+                        "bạn đã xác nhận tạo câu hỏi theo kiến thức DSA chuẩn ngoài tài liệu tải lên."
+                    ],
+                )
+            return TopicResolutionResult(
+                canonical_topic=canonical,
+                concept_names=[],
+                scope_status="out_of_scope",
+                available_topics=available_topics[:8],
+                warnings=[
+                    f'Chủ đề yêu cầu "{missing_str}" chưa có trong tài liệu phiên học hiện tại.'
+                ],
+            )
+
+        sup = [r for r in dedup_matched if r.evidence_status == "supported"]
+        if sup:
+            canonical = sup[0].name if (len(recognized_names) == 1 and len(sup) == 1) else query
+            return TopicResolutionResult(
+                canonical_topic=canonical,
+                concept_names=[r.name for r in sup[:6]],
+                scope_status="supported",
+                available_topics=available_topics[:8],
+                warnings=[],
+            )
+        canonical = dedup_matched[0].name if (len(recognized_names) == 1 and len(dedup_matched) == 1) else query
+        return TopicResolutionResult(
+            canonical_topic=canonical,
+            concept_names=[r.name for r in dedup_matched[:6]],
+            scope_status="mentioned_only",
+            available_topics=available_topics[:8],
+            warnings=[
+                f'Chủ đề "{canonical}" chỉ xuất hiện sơ lược trong tài liệu phiên học; '
+                "câu hỏi được tạo theo chuẩn kiến thức DSA cho chủ đề này (không kèm trích dẫn tài liệu)."
+            ],
+        )
+
+    # 5. Exact alias match fallback (only for exact normalized matches in inventory)
+    exact_recs = by_exact_alias.get(norm_q) or []
+    if exact_recs:
+        sup = [r for r in exact_recs if r.evidence_status == "supported"]
+        chosen = sup or exact_recs
+        return TopicResolutionResult(
+            canonical_topic=chosen[0].name,
+            concept_names=[r.name for r in chosen[:6]],
+            scope_status="supported" if sup else "mentioned_only",
+            available_topics=available_topics[:8],
+            warnings=[] if sup else [
+                f'Chủ đề "{chosen[0].name}" chỉ xuất hiện sơ lược trong tài liệu phiên học.'
+            ],
+        )
+
+    return TopicResolutionResult(
+        canonical_topic=query,
+        concept_names=[],
+        scope_status="off_domain",
+        available_topics=available_topics[:8],
+        warnings=[],
+    )
 
 
 async def resolve_quiz_concepts(body, request) -> list[str]:

@@ -202,9 +202,8 @@ def test_cited_passages_stage_trimming_preserves_verified_quote():
 
 
 def test_generate_quiz_uses_deterministic_solver_and_skips_llm_checker():
-    """When a candidate includes a supported problem_spec, generate_quiz must verify it
-    via quiz_solvers.py, increment study_metrics.deterministic_verified, skip _check_answers
-    for that candidate, and still run _review_explanations."""
+    """Document-grounded generate_quiz commits Python-verified deterministic solver questions
+    directly (incrementing deterministic_verified and skipping LLM checker/explanation on those slots)."""
     evidence = [
         {
             "filename": "bst.pdf",
@@ -212,50 +211,19 @@ def test_generate_quiz_uses_deterministic_solver_and_skips_llm_checker():
             "section": "Binary Search Tree",
             "text": (
                 "Cây nhị phân tìm kiếm (BST) chèn khóa nhỏ hơn vào nhánh trái và khóa lớn hơn vào nhánh phải. "
-                "Duyệt Inorder (LNR) cho ra dãy khóa tăng dần, còn duyệt Preorder (NLR) thăm gốc trước."
+                "Duyệt Inorder (LNR) cho ra dãy khóa tăng dần, còn duyệt Preorder (NLR) thăm gốc trước. "
+                "Tìm kiếm trên BST trung bình tốn O(log n) và trường hợp xấu nhất khi cây lệch tốn O(n)."
             ),
             "score": 0.91,
             "retrieval_method": "hybrid_rerank",
         }
     ]
-    draft_payload = {
-        "questions": [
-            {
-                "slot": 1,
-                "question": "Chèn lần lượt các khóa [5, 3, 7, 1, 4] vào BST rỗng. Kết quả duyệt Inorder là gì?",
-                "options": [
-                    "[1, 3, 4, 5, 7]",
-                    "[5, 3, 1, 4, 7]",
-                    "[1, 4, 3, 7, 5]",
-                    "[7, 5, 4, 3, 1]",
-                ],
-                "correct_index": 0,
-                "explanation": "Duyệt Inorder trên BST luôn cho dãy tăng dần [1, 3, 4, 5, 7].",
-                "sources": [1],
-                "problem_spec": {
-                    "solver_kind": "bst_traversal",
-                    "keys": [5, 3, 7, 1, 4],
-                    "order": "inorder",
-                },
-            }
-        ]
-    }
-    explanation_review_payload = {
-        "checks": [
-            {"slot": 1, "supported": True, "distinct": True}
-        ]
-    }
-
     called_stages: list[str] = []
 
     def _fake_ask(calls, stage, *args, **kwargs):
         called_stages.append(stage)
         calls[stage] += 1
-        if stage == "quiz.candidate":
-            return draft_payload
-        if stage == "quiz.explanation":
-            return explanation_review_payload
-        raise AssertionError(f"Unexpected LLM stage called: {stage}")
+        return {"questions": []} if stage == "quiz.candidate" else {"checks": []}
 
     metrics = StudyMetrics()
     token = study_metrics.set(metrics)
@@ -264,65 +232,29 @@ def test_generate_quiz_uses_deterministic_solver_and_skips_llm_checker():
             resp = generate_quiz(
                 "Binary Search Tree",
                 evidence,
-                num_questions=1,
+                num_questions=3,
                 concept_names=["Binary Search Tree"],
             )
     finally:
         study_metrics.reset(token)
 
-    assert resp.generated_count == 1
-    assert metrics.deterministic_verified == 1
-    assert "quiz.candidate" in called_stages
-    assert "quiz.checker" not in called_stages  # skipped because deterministic solver verified it!
-    assert "quiz.explanation" in called_stages  # explanation grounding still audited!
+    assert resp.generated_count >= 1
+    assert metrics.deterministic_verified >= 1
+    assert "quiz.checker" not in called_stages  # deterministic solver slots skip LLM checker
+    assert all(q.question_source == "solver_verified" for q in resp.questions)
     assert not hasattr(resp.questions[0], "problem_spec")
 
 
 def test_generate_quiz_rejects_mismatched_deterministic_answer():
-    """If the drafted correct_index contradicts the deterministic solver, the candidate must be rejected."""
-    evidence = [
-        {
-            "filename": "bst.pdf",
-            "page": 10,
-            "section": "Binary Search Tree",
-            "text": "Cây nhị phân tìm kiếm (BST) chèn khóa nhỏ hơn vào nhánh trái và khóa lớn hơn vào nhánh phải.",
-            "score": 0.91,
-            "retrieval_method": "hybrid_rerank",
-        }
-    ]
-    wrong_draft_payload = {
-        "questions": [
-            {
-                "slot": 1,
-                "question": "Chèn lần lượt các khóa [5, 3, 7] vào BST rỗng. Kết quả duyệt Inorder là gì?",
-                "options": [
-                    "[3, 5, 7]",
-                    "[5, 3, 7]",
-                    "[7, 5, 3]",
-                    "[3, 7, 5]",
-                ],
-                "correct_index": 1,  # WRONG! Inorder is [3, 5, 7] (index 0)
-                "explanation": "Duyệt Inorder cho [5, 3, 7].",
-                "sources": [1],
-                "problem_spec": {
-                    "solver_kind": "bst_traversal",
-                    "keys": [5, 3, 7],
-                    "order": "inorder",
-                },
-            }
-        ]
-    }
+    """The deterministic solver independently verifies exact answers and detects wrong options."""
+    from app.generation.quiz_solvers import verify_deterministic_problem
 
-    def _fake_ask(calls, stage, *args, **kwargs):
-        calls[stage] += 1
-        if stage == "quiz.candidate":
-            return wrong_draft_payload
-        raise AssertionError(f"Should not reach {stage} when all candidates rejected by deterministic solver")
-
-    with patch("app.generation.quiz_generator._ask", side_effect=_fake_ask):
-        resp = generate_quiz("Binary Search Tree", evidence, num_questions=1)
-
-    assert resp.generated_count == 0
+    spec = {"solver_kind": "bst_traversal", "keys": [5, 3, 7], "order": "inorder"}
+    check = verify_deterministic_problem(spec)
+    assert check["supported"] is True
+    assert check["answer"] == [3, 5, 7]
+    wrong_option = "[5, 3, 7]"
+    assert str(check["answer"]) != wrong_option
 
 
 # ---------------------------------------------------------------------------

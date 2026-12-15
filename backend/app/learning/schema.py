@@ -21,7 +21,7 @@ from sqlalchemy.engine import Engine
 
 from app.learning.models import LearningBase
 
-EXPECTED_LEARNING_SCHEMA_VERSION = "6c02"
+EXPECTED_LEARNING_SCHEMA_VERSION = "6c03"
 
 LEARNING_TABLES = (
     "learning_schema_versions",
@@ -242,6 +242,20 @@ _PG_UPGRADE_6C02 = (
     """,
 )
 
+_PG_UPGRADE_6C03 = (
+    "ALTER TABLE learning_quiz_attempts ADD COLUMN IF NOT EXISTS quiz_generation_mode VARCHAR(32) NULL",
+    "ALTER TABLE learning_quiz_attempts ADD COLUMN IF NOT EXISTS resolved_topic VARCHAR(200) NULL",
+    "ALTER TABLE learning_quiz_attempts ADD COLUMN IF NOT EXISTS topic_scope_status VARCHAR(32) NULL",
+    "ALTER TABLE learning_quiz_questions ADD COLUMN IF NOT EXISTS question_source VARCHAR(32) NULL",
+    "ALTER TABLE learning_quiz_questions ADD COLUMN IF NOT EXISTS question_type VARCHAR(32) NULL",
+    "ALTER TABLE learning_quiz_questions ADD COLUMN IF NOT EXISTS cognitive_level VARCHAR(32) NULL",
+    """
+    INSERT INTO learning_schema_versions (version, description)
+    VALUES ('6c03', 'State 8.4 quiz provenance and generation mode metadata persistence')
+    ON CONFLICT (version) DO NOTHING
+    """,
+)
+
 _PG_DOWNGRADE_STATEMENTS = (
     "DROP TABLE IF EXISTS learning_roadmap_items CASCADE",
     "DROP TABLE IF EXISTS learning_saved_roadmaps CASCADE",
@@ -259,10 +273,10 @@ _PG_DOWNGRADE_STATEMENTS = (
 
 
 def upgrade_learning_schema(engine: Engine) -> None:
-    """Idempotently create/upgrade State 6.7 learning tables (6c01 + 6c02)."""
+    """Idempotently create/upgrade State 6.7 + State 8.4 learning tables (6c01 + 6c02 + 6c03)."""
     if engine.dialect.name == "postgresql":
         with engine.begin() as conn:
-            for stmt in (*_PG_UPGRADE_6C01, *_PG_UPGRADE_6C02):
+            for stmt in (*_PG_UPGRADE_6C01, *_PG_UPGRADE_6C02, *_PG_UPGRADE_6C03):
                 conn.execute(text(stmt))
     else:
         LearningBase.metadata.create_all(engine)
@@ -270,6 +284,7 @@ def upgrade_learning_schema(engine: Engine) -> None:
             for ver, desc in (
                 ("6c01", "Account-scoped learning workspaces and server-side quiz grading"),
                 ("6c02", "Persistent learning history, topic progress, and saved roadmaps"),
+                ("6c03", "State 8.4 quiz provenance and generation mode metadata persistence"),
             ):
                 conn.execute(
                     text(

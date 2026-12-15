@@ -1,0 +1,480 @@
+{
+  "generated_at": "2026-12-15T19:30:42.260057+00:00",
+  "model": "openai/gpt-oss-120b",
+  "live": true,
+  "human_verified": false,
+  "splits": [
+    "live_representative"
+  ],
+  "summaries": {
+    "topic_based": {
+      "mode": "topic_based",
+      "supported_scenarios": 3,
+      "abstain_scenarios": 0,
+      "abstain_zero_llm_pass": "0/0",
+      "requested_questions": 15,
+      "generated_questions": 15,
+      "yield_rate": 1.0,
+      "clean_full_set_rate": 1.0,
+      "avg_logical_llm_calls": 2.0,
+      "avg_provider_calls": 2.0,
+      "total_provider_retries": 0,
+      "total_prompt_tokens": 5696,
+      "total_completion_tokens": 3136,
+      "total_tokens": 8832,
+      "tokens_per_valid_question": 588.8,
+      "avg_latency_ms": 22614.3,
+      "failure_rate": 0.0,
+      "correct_index_distribution": {
+        "0": 3,
+        "1": 5,
+        "2": 2,
+        "3": 5
+      },
+      "question_types": {
+        "trace": 3,
+        "bug_detection": 3,
+        "comparison": 2,
+        "ds_selection": 1,
+        "complexity": 3,
+        "definition": 1,
+        "edge_case": 2
+      },
+      "question_sources": {
+        "solver_verified": 6,
+        "ai_generated": 9
+      }
+    }
+  },
+  "cross_attempt_duplication": {
+    "topic_based": {
+      "DEV-01": 0.4
+    }
+  },
+  "runs": {
+    "topic_based": [
+      {
+        "scenario_id": "DEV-01",
+        "topic": "Binary Search Tree",
+        "mode": "topic_based",
+        "live": true,
+        "expected_scope": "supported",
+        "requested_count": 5,
+        "generated_count": 5,
+        "clean_full_set": true,
+        "generation_mode": "llm",
+        "generation_error": null,
+        "elapsed_ms": 5172.0,
+        "logical_llm_calls": 2,
+        "provider_calls": 2,
+        "provider_retries": 0,
+        "deterministic_verified": 2,
+        "prompt_tokens": 2006,
+        "completion_tokens": 1111,
+        "total_tokens": 3117,
+        "tokens_per_valid_question": 623.4,
+        "metrics": {
+          "generated_count": 5,
+          "structural_valid_rate": 1.0,
+          "explanation_consistent_rate": 1.0,
+          "distractor_valid_rate": 1.0,
+          "code_syntax_valid_rate": 1.0,
+          "topic_aligned_rate": 1.0,
+          "question_types": {
+            "trace": 1,
+            "bug_detection": 1,
+            "comparison": 1,
+            "ds_selection": 1,
+            "complexity": 1
+          },
+          "question_sources": {
+            "solver_verified": 2,
+            "ai_generated": 3
+          },
+          "correct_index_distribution": {
+            "1": 2,
+            "2": 1,
+            "3": 2
+          },
+          "citation_present_rate": 0.0,
+          "intra_quiz_duplicate_pairs": 0
+        },
+        "stems": [
+          "Chèn lần lượt các khóa [32, 27, 80, 65, 28, 18] vào một cây nhị phân tìm kiếm (BST) ban đầu rỗng. Kết quả duyệt cây theo thứ tự Inorder (Trái - Nút - Phải) là dãy nào?",
+          "Đoạn mã Python sau cài đặt hàm xóa nút trong Binary Search Tree (BST), nhưng chứa đúng một lỗi logic. Khi cây có các khóa [20, 10, 30, 23] và gọi `delete(root, 20)`, lỗi nào xảy ra?\n```python\ndef delete(root, key):\n    if not root:\n        return None\n    if key < root.key:\n        root.left = delete(root.left, key)\n    elif key > root.key:\n        root.right = delete(root.right, key)\n    else:\n        if not root.left:\n            return root.right\n        if not root.right:\n            return root.left\n        succ = root.right\n        while succ.left:\n            succ = succ.left\n        root.key = succ.key\n    return root\n```",
+          "Giả sử bạn cần một cấu trúc dữ liệu để lưu trữ n khóa nguyên và thực hiện các thao tác tìm kiếm, chèn, xóa. So sánh Binary Search Tree (BST) cân bằng (như AVL) với Hash Table trong trường hợp dữ liệu được truy cập ngẫu nhiên và không có yêu cầu duyệt theo thứ tự. Điều nào sau đây là đúng nhất?",
+          "Bạn cần một cấu trúc dữ liệu để lưu trữ một tập hợp các khóa nguyên, hỗ trợ các thao tác: tìm kiếm, chèn, xóa trong thời gian O(log n) trong trường hợp tệ nhất, và đồng thời cho phép duyệt các phần tử theo thứ tự tăng dần mà không tốn thêm bộ nhớ phụ. Trong các lựa chọn sau, cấu trúc nào đáp ứng đầy đủ các yêu cầu?",
+          "Xét một Binary Search Tree (BST) được xây dựng bằng cách chèn ngẫu nhiên n khóa độc nhất. Độ phức tạp thời gian trung bình và trong trường hợp xấu nhất của thao tác tìm kiếm một khóa là bao nhiêu?"
+        ],
+        "sample_questions": [
+          {
+            "question": "Chèn lần lượt các khóa [32, 27, 80, 65, 28, 18] vào một cây nhị phân tìm kiếm (BST) ban đầu rỗng. Kết quả duyệt cây theo thứ tự Inorder (Trái - Nút - Phải) là dãy nào?",
+            "options": [
+              "[32, 27, 18, 28, 80, 65]",
+              "[18, 28, 27, 65, 80, 32]",
+              "[32, 27, 80, 65, 28, 18]",
+              "[18, 27, 28, 32, 65, 80]"
+            ],
+            "correct_index": 3,
+            "explanation": "Với gốc 32, sau khi chèn tuần tự [32, 27, 80, 65, 28, 18] theo bất biến BST (nhánh trái < nút < nhánh phải), phép duyệt Inorder (Trái - Nút - Phải) thu được [18, 27, 28, 32, 65, 80].",
+            "sources": [],
+            "topic": "Binary Search Tree",
+            "evidence": [],
+            "question_source": "solver_verified",
+            "question_type": "trace",
+            "cognitive_level": "apply"
+          },
+          {
+            "question": "Đoạn mã Python sau cài đặt hàm xóa nút trong Binary Search Tree (BST), nhưng chứa đúng một lỗi logic. Khi cây có các khóa [20, 10, 30, 23] và gọi `delete(root, 20)`, lỗi nào xảy ra?\n```python\ndef delete(root, key):\n    if not root:\n        return None\n    if key < root.key:\n        root.left = delete(root.left, key)\n    elif key > root.key:\n        root.right = delete(root.right, key)\n    else:\n        if not root.left:\n            return root.right\n        if not root.right:\n            return root.left\n        succ = root.right\n        while succ.left:\n            succ = succ.left\n        root.key = succ.key\n    return root\n```",
+            "options": [
+              "Hàm không xử lý trường hợp nút bị xóa là nút lá (không có con nào).",
+              "Sau khi gán `root.key = succ.key`, hàm quên xóa nút kế tiếp `23` ở cây con phải (`root.right = delete(root.right, succ.key)`), khiến khóa bị trùng lặp trong BST.",
+              "Vòng lặp `while succ.left:` luôn chạy vô hạn vì BST có chu trình.",
+              "Hàm trả về `None` ngay cả khi khóa cần xóa tồn tại ở cây con trái."
+            ],
+            "correct_index": 1,
+            "explanation": "Khi xóa nút có đủ 2 con (20), hàm chép khóa của inorder successor (23) lên gốc nhưng thiếu dòng `root.right = delete(root.right, succ.key)` nên khóa 23 xuất hiện hai lần và vi phạm bất biến BST.",
+            "sources": [],
+            "topic": "Binary Search Tree",
+            "evidence": [],
+            "question_source": "solver_verified",
+            "question_type": "bug_detection",
+            "cognitive_level": "analyze"
+          },
+          {
+            "question": "Giả sử bạn cần một cấu trúc dữ liệu để lưu trữ n khóa nguyên và thực hiện các thao tác tìm kiếm, chèn, xóa. So sánh Binary Search Tree (BST) cân bằng (như AVL) với Hash Table trong trường hợp dữ liệu được truy cập ngẫu nhiên và không có yêu cầu duyệt theo thứ tự. Điều nào sau đây là đúng nhất?",
+            "options": [
+              "BST cân bằng cho phép duyệt các khóa theo thứ tự tăng dần trong O(n), trong khi Hash Table không hỗ trợ bất kỳ phép duyệt có thứ tự nào.",
+              "Hash Table luôn tốt hơn BST cân bằng vì nó luôn có thời gian O(1) cho tìm kiếm, chèn và xóa, bất kể số lượng phần tử.",
+              "Hash Table tiêu tốn ít bộ nhớ hơn BST cân bằng vì không cần lưu trữ các con trỏ trái/phải cho mỗi nút.",
+              "BST cân bằng cung cấp thời gian O(log n) cho mọi thao tác, trong khi Hash Table có thời gian O(1) trung bình nhưng có thể lên tới O(n) trong trường hợp xung đột nghiêm trọng."
+            ],
+            "correct_index": 3,
+            "explanation": "BST cân bằng (AVL, Red‑Black) đảm bảo O(log n) cho mọi thao tác, còn Hash Table có O(1) trung bình nhưng có thể xấu nhất O(n) khi xung đột; các đáp án còn lại sai hoặc không đầy đủ.",
+            "sources": [],
+            "topic": "Binary Search Tree",
+            "evidence": [],
+            "question_source": "ai_generated",
+            "question_type": "comparison",
+            "cognitive_level": "analyze"
+          },
+          {
+            "question": "Bạn cần một cấu trúc dữ liệu để lưu trữ một tập hợp các khóa nguyên, hỗ trợ các thao tác: tìm kiếm, chèn, xóa trong thời gian O(log n) trong trường hợp tệ nhất, và đồng thời cho phép duyệt các phần tử theo thứ tự tăng dần mà không tốn thêm bộ nhớ phụ. Trong các lựa chọn sau, cấu trúc nào đáp ứng đầy đủ các yêu cầu?",
+            "options": [
+              "Hash Table với chuỗi mở rộng (separate chaining).",
+              "Heap tối đa (Max-Heap).",
+              "AVL Tree.",
+              "Binary Search Tree (BST) không cân bằng."
+            ],
+            "correct_index": 2,
+            "explanation": "AVL Tree duy trì cân bằng nhị phân, nên mọi thao tác tìm, chèn, xóa đều O(log n) trong trường hợp xấu nhất và cho phép duyệt inorder (theo thứ tự tăng) mà không cần bộ nhớ phụ.",
+            "sources": [],
+            "topic": "Binary Search Tree",
+            "evidence": [],
+            "question_source": "ai_generated",
+            "question_type": "ds_selection",
+            "cognitive_level": "analyze"
+          },
+          {
+            "question": "Xét một Binary Search Tree (BST) được xây dựng bằng cách chèn ngẫu nhiên n khóa độc nhất. Độ phức tạp thời gian trung bình và trong trường hợp xấu nhất của thao tác tìm kiếm một khóa là bao nhiêu?",
+            "options": [
+              "Trung bình O(n), xấu nhất O(n).",
+              "Trung bình O(log n), xấu nhất O(n).",
+              "Trung bình O(n), xấu nhất O(log n).",
+              "Trung bình O(log n), xấu nhất O(log n)."
+            ],
+            "correct_index": 1,
+            "explanation": "Với chèn ngẫu nhiên, BST trung bình có chiều cao Θ(log n) nên tìm kiếm trung bình O(log n); trong trường hợp xấu nhất (cây thành danh sách liên kết) chiều cao Θ(n) nên O(n).",
+            "sources": [],
+            "topic": "Binary Search Tree",
+            "evidence": [],
+            "question_source": "ai_generated",
+            "question_type": "complexity",
+            "cognitive_level": "understand"
+          }
+        ]
+      },
+      {
+        "scenario_id": "HO-01",
+        "topic": "AVL",
+        "mode": "topic_based",
+        "live": true,
+        "expected_scope": "supported",
+        "requested_count": 5,
+        "generated_count": 5,
+        "clean_full_set": true,
+        "generation_mode": "llm",
+        "generation_error": null,
+        "elapsed_ms": 58109.0,
+        "logical_llm_calls": 2,
+        "provider_calls": 2,
+        "provider_retries": 0,
+        "deterministic_verified": 2,
+        "prompt_tokens": 1679,
+        "completion_tokens": 827,
+        "total_tokens": 2506,
+        "tokens_per_valid_question": 501.2,
+        "metrics": {
+          "generated_count": 5,
+          "structural_valid_rate": 1.0,
+          "explanation_consistent_rate": 1.0,
+          "distractor_valid_rate": 1.0,
+          "code_syntax_valid_rate": 1.0,
+          "topic_aligned_rate": 1.0,
+          "question_types": {
+            "trace": 1,
+            "bug_detection": 1,
+            "definition": 1,
+            "complexity": 1,
+            "edge_case": 1
+          },
+          "question_sources": {
+            "solver_verified": 2,
+            "ai_generated": 3
+          },
+          "correct_index_distribution": {
+            "1": 3,
+            "3": 2
+          },
+          "citation_present_rate": 0.0,
+          "intra_quiz_duplicate_pairs": 0
+        },
+        "stems": [
+          "Xét nút X trong cây AVL có chiều cao cây con trái bằng 1, chiều cao cây con phải bằng 3. Nút con phải của X có chiều cao nhánh trái bằng 1 và nhánh phải bằng 2. Phép xoay nào cần thực hiện để tái cân bằng tại X?",
+          "Đoạn mã Python sau cài đặt chèn nút vào cây AVL (quy ước `bf = height(left) - height(right)`). Khi chèn tuần tự `[15, 25, 35]`, cây thu được bị mất cân bằng. Nguyên nhân chính xác là gì?\n```python\ndef insert_avl(node, key):\n    if not node:\n        return Node(key)\n    if key < node.key:\n        node.left = insert_avl(node.left, key)\n    else:\n        node.right = insert_avl(node.right, key)\n    node.height = max(height(node.left), height(node.right)) + 1\n    bf = height(node.left) - height(node.right)\n    if bf > 1 and key < node.left.key:\n        return rotate_right(node)\n    return node\n```",
+          "Trong cây AVL, bất biến (invariant) nào sau đây luôn đúng sau mỗi phép chèn hoặc xóa?",
+          "Độ phức tạp thời gian trung bình và trong trường hợp xấu nhất của các phép tìm kiếm, chèn và xóa trong cây AVL là gì?",
+          "Giả sử một nút X trong cây AVL có balance factor = +2 và con trái của X có balance factor = -1. Phép cân bằng nào phải được thực hiện để khôi phục bất biến AVL?"
+        ],
+        "sample_questions": [
+          {
+            "question": "Xét nút X trong cây AVL có chiều cao cây con trái bằng 1, chiều cao cây con phải bằng 3. Nút con phải của X có chiều cao nhánh trái bằng 1 và nhánh phải bằng 2. Phép xoay nào cần thực hiện để tái cân bằng tại X?",
+            "options": [
+              "Xoay kép Trái-Phải (LR)",
+              "Xoay kép Phải-Trái (RL)",
+              "Xoay đơn Phải (LL)",
+              "Xoay đơn Trái (RR)"
+            ],
+            "correct_index": 3,
+            "explanation": "Hệ số cân bằng tại X là 1 - 3 = -2, tại con phải là 1 - 2 = -1 (lệch phải tại gốc (-2) và con phải lệch phải (-1)), thuộc trường hợp RR nên cần Xoay đơn Trái (RR).",
+            "sources": [],
+            "topic": "AVL",
+            "evidence": [],
+            "question_source": "solver_verified",
+            "question_type": "trace",
+            "cognitive_level": "apply"
+          },
+          {
+            "question": "Đoạn mã Python sau cài đặt chèn nút vào cây AVL (quy ước `bf = height(left) - height(right)`). Khi chèn tuần tự `[15, 25, 35]`, cây thu được bị mất cân bằng. Nguyên nhân chính xác là gì?\n```python\ndef insert_avl(node, key):\n    if not node:\n        return Node(key)\n    if key < node.key:\n        node.left = insert_avl(node.left, key)\n    else:\n        node.right = insert_avl(node.right, key)\n    node.height = max(height(node.left), height(node.right)) + 1\n    bf = height(node.left) - height(node.right)\n    if bf > 1 and key < node.left.key:\n        return rotate_right(node)\n    return node\n```",
+            "options": [
+              "Công thức `bf = height(node.left) - height(node.right)` sai dấu nên không thể nhận diện cây lệch.",
+              "Hàm dùng `key < node.key` thay vì `key <= node.key` nên không chèn được các khóa tăng dần.",
+              "Đoạn mã cập nhật `node.height` trước khi gọi đệ quy chèn vào cây con.",
+              "Hàm chỉ xử lý nhánh lệch trái (`bf > 1`), bỏ sót hoàn toàn nhánh lệch phải (`bf < -1`, cụ thể là trường hợp RR cần `rotate_left(node)`)."
+            ],
+            "correct_index": 3,
+            "explanation": "Chèn tăng dần [15, 25, 35] tạo nhánh lệch phải tại gốc 15 với bf = -2 (trường hợp RR). Hàm chỉ kiểm tra `bf > 1` và thiếu `if bf < -1 and key > node.right.key: return rotate_left(node)`.",
+            "sources": [],
+            "topic": "AVL",
+            "evidence": [],
+            "question_source": "solver_verified",
+            "question_type": "bug_detection",
+            "cognitive_level": "analyze"
+          },
+          {
+            "question": "Trong cây AVL, bất biến (invariant) nào sau đây luôn đúng sau mỗi phép chèn hoặc xóa?",
+            "options": [
+              "Cây luôn là cây đầy đủ (complete binary tree)",
+              "Mỗi nút có độ cân bằng (balance factor) bằng 0 hoặc ±1",
+              "Chiều cao của cây luôn bằng log₂(n) + 1",
+              "Mỗi nút con trái luôn có giá trị nhỏ hơn nút cha"
+            ],
+            "correct_index": 1,
+            "explanation": "Bất biến cốt lõi của AVL là balance factor của mọi nút nằm trong tập {‑1, 0, +1} sau mọi thao tác chèn/xóa.",
+            "sources": [],
+            "topic": "AVL",
+            "evidence": [],
+            "question_source": "ai_generated",
+            "question_type": "definition",
+            "cognitive_level": "recall"
+          },
+          {
+            "question": "Độ phức tạp thời gian trung bình và trong trường hợp xấu nhất của các phép tìm kiếm, chèn và xóa trong cây AVL là gì?",
+            "options": [
+              "Trung bình O(1), xấu nhất O(log n) cho cả ba phép",
+              "Trung bình O(log n), xấu nhất O(log n) cho cả ba phép",
+              "Trung bình O(log n), xấu nhất O(n) cho chèn và xóa, O(log n) cho tìm kiếm",
+              "Trung bình O(n), xấu nhất O(n) cho cả ba phép"
+            ],
+            "correct_index": 1,
+            "explanation": "Vì AVL duy trì chiều cao O(log n), các thao tác tìm, chèn, xóa đều có thời gian O(log n) trong cả trường hợp trung bình và xấu nhất.",
+            "sources": [],
+            "topic": "AVL",
+            "evidence": [],
+            "question_source": "ai_generated",
+            "question_type": "complexity",
+            "cognitive_level": "understand"
+          },
+          {
+            "question": "Giả sử một nút X trong cây AVL có balance factor = +2 và con trái của X có balance factor = -1. Phép cân bằng nào phải được thực hiện để khôi phục bất biến AVL?",
+            "options": [
+              "Không cần xoay, chỉ cập nhật chiều cao",
+              "Xoay trái‑phải (Left‑Right rotation) tại X",
+              "Xoay phải (Right rotation) tại X",
+              "Xoay trái (Left rotation) tại X"
+            ],
+            "correct_index": 1,
+            "explanation": "Khi bf(X)=+2 và bf(left)=‑1, trường hợp Left‑Right xảy ra, cần thực hiện xoay trái‑phải để cân bằng lại cây.",
+            "sources": [],
+            "topic": "AVL",
+            "evidence": [],
+            "question_source": "ai_generated",
+            "question_type": "edge_case",
+            "cognitive_level": "understand"
+          }
+        ]
+      },
+      {
+        "scenario_id": "HO-02",
+        "topic": "Merge Sort",
+        "mode": "topic_based",
+        "live": true,
+        "expected_scope": "supported",
+        "requested_count": 5,
+        "generated_count": 5,
+        "clean_full_set": true,
+        "generation_mode": "llm",
+        "generation_error": null,
+        "elapsed_ms": 4562.0,
+        "logical_llm_calls": 2,
+        "provider_calls": 2,
+        "provider_retries": 0,
+        "deterministic_verified": 2,
+        "prompt_tokens": 2011,
+        "completion_tokens": 1198,
+        "total_tokens": 3209,
+        "tokens_per_valid_question": 641.8,
+        "metrics": {
+          "generated_count": 5,
+          "structural_valid_rate": 1.0,
+          "explanation_consistent_rate": 1.0,
+          "distractor_valid_rate": 1.0,
+          "code_syntax_valid_rate": 1.0,
+          "topic_aligned_rate": 1.0,
+          "question_types": {
+            "trace": 1,
+            "bug_detection": 1,
+            "edge_case": 1,
+            "complexity": 1,
+            "comparison": 1
+          },
+          "question_sources": {
+            "solver_verified": 2,
+            "ai_generated": 3
+          },
+          "correct_index_distribution": {
+            "0": 3,
+            "2": 1,
+            "3": 1
+          },
+          "citation_present_rate": 0.0,
+          "intra_quiz_duplicate_pairs": 0
+        },
+        "stems": [
+          "Trong bước trộn (Merge) của thuật toán Merge Sort, khi hợp nhất hai mảng con đã sắp xếp tăng dần L = [15, 19, 29] và R = [2, 25, 38], mảng kết quả tăng dần thu được là gì?",
+          "Đoạn mã hàm `merge(L, R)` của Merge Sort dưới đây chứa đúng một lỗi logic. Với `L = [7, 8, 13]` và `R = [43, 49, 58]`, hàm trả về kết quả sai vì lý do nào?\n```python\ndef merge(L, R):\n    res = []\n    i = j = 0\n    while i < len(L) and j < len(R):\n        if L[i] <= R[j]:\n            res.append(L[i])\n            i += 1\n        else:\n            res.append(R[j])\n            j += 1\n    return res\n```",
+          "Trong trường hợp mảng đầu vào có độ dài 1 (n = 1), Merge Sort sẽ thực hiện bao nhiêu lần gọi đệ quy và bao nhiêu lần thực hiện hàm merge? Giả sử thuật toán được triển khai chuẩn với điều kiện dừng khi độ dài ≤ 1.",
+          "Thuật toán Merge Sort được áp dụng trên một mảng có n phần tử. Khi xét độ phức tạp thời gian và không gian, câu nào sau đây mô tả đúng nhất về trường hợp trung bình và trường hợp xấu nhất của Merge Sort?",
+          "So sánh Merge Sort và Quick Sort về tính ổn định và không gian phụ trợ. Điều nào sau đây là đúng khi xét cả hai thuật toán trong trường hợp trung bình O(n log n)?"
+        ],
+        "sample_questions": [
+          {
+            "question": "Trong bước trộn (Merge) của thuật toán Merge Sort, khi hợp nhất hai mảng con đã sắp xếp tăng dần L = [15, 19, 29] và R = [2, 25, 38], mảng kết quả tăng dần thu được là gì?",
+            "options": [
+              "[2, 15, 19, 25, 29, 38]",
+              "[2, 25, 38, 15, 19, 29]",
+              "[15, 19, 29, 2, 25, 38]",
+              "[2, 19, 15, 25, 29, 38]"
+            ],
+            "correct_index": 0,
+            "explanation": "So sánh lần lượt phần tử đầu chưa xét của L = [15, 19, 29] và R = [2, 25, 38] và đưa giá trị nhỏ hơn vào kết quả thu được [2, 15, 19, 25, 29, 38].",
+            "sources": [],
+            "topic": "Merge Sort",
+            "evidence": [],
+            "question_source": "solver_verified",
+            "question_type": "trace",
+            "cognitive_level": "apply"
+          },
+          {
+            "question": "Đoạn mã hàm `merge(L, R)` của Merge Sort dưới đây chứa đúng một lỗi logic. Với `L = [7, 8, 13]` và `R = [43, 49, 58]`, hàm trả về kết quả sai vì lý do nào?\n```python\ndef merge(L, R):\n    res = []\n    i = j = 0\n    while i < len(L) and j < len(R):\n        if L[i] <= R[j]:\n            res.append(L[i])\n            i += 1\n        else:\n            res.append(R[j])\n            j += 1\n    return res\n```",
+            "options": [
+              "Vòng lặp `while` bị lỗi `IndexError` ngay ở bước lặp đầu tiên khi `i = 0, j = 0`.",
+              "Điều kiện `L[i] <= R[j]` làm mất tính ổn định (stability) của Merge Sort.",
+              "Hàm cần sắp xếp lại `res` bằng `res.sort()` trước khi trả về.",
+              "Sau vòng lặp `while`, hàm quên nối các phần tử còn dư ở `L[i:]` và `R[j:]` vào `res`, nên toàn bộ phần tử còn lại của `R` ([43, 49, 58]) bị mất."
+            ],
+            "correct_index": 3,
+            "explanation": "Vì mọi phần tử của L đều nhỏ hơn R, vòng lặp dừng khi `i == len(L)` và `j == 0`; thiếu `res.extend(L[i:]); res.extend(R[j:])` làm mất sạch các phần tử còn lại của R.",
+            "sources": [],
+            "topic": "Merge Sort",
+            "evidence": [],
+            "question_source": "solver_verified",
+            "question_type": "bug_detection",
+            "cognitive_level": "analyze"
+          },
+          {
+            "question": "Trong trường hợp mảng đầu vào có độ dài 1 (n = 1), Merge Sort sẽ thực hiện bao nhiêu lần gọi đệ quy và bao nhiêu lần thực hiện hàm merge? Giả sử thuật toán được triển khai chuẩn với điều kiện dừng khi độ dài ≤ 1.",
+            "options": [
+              "1 lần gọi đệ quy và 0 lần merge",
+              "1 lần gọi đệ quy và 1 lần merge",
+              "0 lần gọi đệ quy và 0 lần merge",
+              "0 lần gọi đệ quy và 1 lần merge"
+            ],
+            "correct_index": 2,
+            "explanation": "Khi n = 1, hàm Merge Sort ngay lập tức trả về mà không gọi đệ quy nữa và không thực hiện merge, vì mảng đã được coi là đã sắp xếp.",
+            "sources": [],
+            "topic": "Merge Sort",
+            "evidence": [],
+            "question_source": "ai_generated",
+            "question_type": "edge_case",
+            "cognitive_level": "understand"
+          },
+          {
+            "question": "Thuật toán Merge Sort được áp dụng trên một mảng có n phần tử. Khi xét độ phức tạp thời gian và không gian, câu nào sau đây mô tả đúng nhất về trường hợp trung bình và trường hợp xấu nhất của Merge Sort?",
+            "options": [
+              "Thời gian trung bình O(n log n), thời gian xấu nhất O(n log n), không gian phụ trợ O(n)",
+              "Thời gian trung bình O(n log n), thời gian xấu nhất O(n log n), không gian phụ trợ O(log n)",
+              "Thời gian trung bình O(n), thời gian xấu nhất O(n log n), không gian phụ trợ O(log n)",
+              "Thời gian trung bình O(n log n), thời gian xấu nhất O(n²), không gian phụ trợ O(1)"
+            ],
+            "correct_index": 0,
+            "explanation": "Merge Sort luôn chia mảng thành nửa và trộn lại, nên thời gian luôn O(n log n) cho cả trung bình và xấu nhất, và cần một mảng phụ trợ kích thước O(n) để thực hiện merge.",
+            "sources": [],
+            "topic": "Merge Sort",
+            "evidence": [],
+            "question_source": "ai_generated",
+            "question_type": "complexity",
+            "cognitive_level": "understand"
+          },
+          {
+            "question": "So sánh Merge Sort và Quick Sort về tính ổn định và không gian phụ trợ. Điều nào sau đây là đúng khi xét cả hai thuật toán trong trường hợp trung bình O(n log n)?",
+            "options": [
+              "Merge Sort ổn định và cần O(n) không gian phụ, Quick Sort không ổn định và chỉ cần O(log n) không gian ngăn xếp.",
+              "Cả hai đều ổn định và đều cần O(n) không gian phụ.",
+              "Merge Sort không ổn định và cần O(log n) không gian, Quick Sort ổn định và cần O(n) không gian phụ.",
+              "Cả hai đều không ổn định và đều chỉ cần O(log n) không gian ngăn xếp."
+            ],
+            "correct_index": 0,
+            "explanation": "Merge Sort giữ thứ tự tương đương và yêu cầu một mảng tạm O(n); Quick Sort không ổn định nhưng chỉ dùng không gian ngăn xếp O(log n) trong trường hợp cân bằng.",
+            "sources": [],
+            "topic": "Merge Sort",
+            "evidence": [],
+            "question_source": "ai_generated",
+            "question_type": "comparison",
+            "cognitive_level": "analyze"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -39,6 +39,10 @@ def _serialize_question(
         "options": list(q.options_json or []),
         # C62: In exam mode before submission, hide evidence snippets too so answers cannot leak.
         "evidence": list(q.evidence_json or []) if reveal_answers else [],
+        # Non-leaking provenance metadata persisted in DB (None for pre-6c03 historical rows; never fabricated).
+        "question_source": q.question_source,
+        "question_type": q.question_type,
+        "cognitive_level": q.cognitive_level,
     }
     if reveal_answers:
         item["correct_index"] = q.correct_index
@@ -68,6 +72,9 @@ def _build_attempt_payload(
         "workspace_id": attempt.workspace_id,
         "topic": attempt.topic,
         "mode": attempt.mode,
+        "quiz_generation_mode": attempt.quiz_generation_mode,
+        "resolved_topic": attempt.resolved_topic,
+        "topic_scope_status": attempt.topic_scope_status,
         "status": attempt.status,
         "requested_count": attempt.requested_count,
         "generated_count": attempt.generated_count,
@@ -114,6 +121,9 @@ def create_quiz_attempt(
             workspace_id=workspace_id,
             topic=topic[:200],
             mode=mode,
+            quiz_generation_mode=getattr(quiz, "quiz_generation_mode", None),
+            resolved_topic=(getattr(quiz, "resolved_topic", None) or topic)[:200],
+            topic_scope_status=getattr(quiz, "topic_scope_status", None),
             status="created",
             requested_count=requested,
             generated_count=generated,
@@ -136,6 +146,9 @@ def create_quiz_attempt(
                 correct_index=int(q.correct_index),
                 explanation=q.explanation,
                 evidence_json=[c.model_dump() for c in q.evidence],
+                question_source=getattr(q, "question_source", None),
+                question_type=getattr(q, "question_type", None),
+                cognitive_level=getattr(q, "cognitive_level", None),
             )
             db.add(q_row)
             q_rows.append(q_row)
@@ -143,6 +156,49 @@ def create_quiz_attempt(
         db.commit()
         db.refresh(attempt)
         return _build_attempt_payload(attempt, q_rows, {})
+
+
+def list_recent_quiz_stems(
+    engine: Engine,
+    *,
+    user_id: UUID,
+    workspace_id: str,
+    topic: str,
+    limit: int = 15,
+) -> list[str]:
+    """Return recent question stems from THIS user's own attempts in THIS workspace for anti-repeat diversity.
+
+    Strictly isolated by (user_id, workspace_id): never leaks or shares history across accounts.
+    """
+    safe_limit = max(1, min(int(limit), 30))
+    norm_topic = " ".join((topic or "").strip().casefold().split())
+    if not norm_topic:
+        return []
+    with Session(engine) as db:
+        rows = db.execute(
+            select(QuizAttemptQuestion.question_text, QuizAttempt.topic)
+            .join(QuizAttempt, QuizAttemptQuestion.attempt_id == QuizAttempt.id)
+            .where(
+                QuizAttempt.user_id == user_id,
+                QuizAttempt.workspace_id == workspace_id,
+            )
+            .order_by(QuizAttempt.created_at.desc(), QuizAttemptQuestion.question_index.asc())
+            .limit(safe_limit * 4)
+        ).all()
+    stems: list[str] = []
+    seen: set[str] = set()
+    for q_text, attempt_topic in rows:
+        a_norm = " ".join((attempt_topic or "").strip().casefold().split())
+        if a_norm != norm_topic and norm_topic not in a_norm and a_norm not in norm_topic:
+            continue
+        clean = " ".join(str(q_text or "").split())
+        if not clean or clean in seen:
+            continue
+        seen.add(clean)
+        stems.append(clean[:240])
+        if len(stems) >= safe_limit:
+            break
+    return stems
 
 
 def get_quiz_attempt(
