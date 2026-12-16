@@ -13,9 +13,8 @@ from app.document_processing.ocr_engine import (
     OCRResult,
     extract_image_ocr,
     extract_text_from_image,
-    is_ocr_available,
 )
-from app.document_processing.text_cleaner import clean_text, is_valid_chunk_text
+from app.document_processing.text_cleaner import is_valid_chunk_text
 
 __all__ = [
     "IMAGE_EXTENSIONS",
@@ -24,10 +23,8 @@ __all__ = [
     "PageText",
     "build_chunk",
     "chunk_text",
-    "clean_text",
     "extract_image_ocr",
     "extract_text_from_image",
-    "is_ocr_available",
     "is_valid_chunk_text",
     "parse_document",
     "parse_document_with_stats",

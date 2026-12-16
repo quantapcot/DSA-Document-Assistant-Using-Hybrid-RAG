@@ -212,14 +212,6 @@ def _ocr_bytes_cached(
     return result
 
 
-def _inspect_image_dimensions(image_bytes: bytes) -> tuple[int, int] | None:
-    try:
-        with Image.open(io.BytesIO(image_bytes)) as img:
-            return img.size
-    except Exception:
-        return None
-
-
 def _passes_embedded_image_size(width: int, height: int) -> bool:
     if width < settings.OCR_MIN_IMAGE_WIDTH or height < settings.OCR_MIN_IMAGE_HEIGHT:
         return False

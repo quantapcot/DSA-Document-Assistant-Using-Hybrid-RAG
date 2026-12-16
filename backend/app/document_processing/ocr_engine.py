@@ -353,22 +353,6 @@ def _ocr_with_tesseract(pil_img: Image.Image, languages: tuple[str, ...]) -> OCR
     )
 
 
-def is_ocr_available() -> bool:
-    """Kiểm tra có ít nhất một OCR backend khả dụng hay không."""
-    try:
-        import easyocr  # noqa: F401
-        return True
-    except ImportError:
-        pass
-    try:
-        import pytesseract
-
-        pytesseract.get_tesseract_version()
-        return True
-    except Exception:
-        return False
-
-
 def extract_image_ocr(
     image_input: bytes | bytearray | Path | Image.Image | np.ndarray,
     *,

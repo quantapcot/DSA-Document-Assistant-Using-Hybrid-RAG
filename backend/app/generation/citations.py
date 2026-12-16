@@ -51,10 +51,6 @@ def has_invalid_citations(answer: str, evidence_count: int) -> bool:
     return False
 
 
-def filter_actual_citations(answer: str, evidences: list[dict]) -> list[Citation]:
-    return citations_for_labels(evidences, cited_labels(answer, len(evidences)))
-
-
 def citations_for_labels(evidences: list[dict], labels: list[int]) -> list[Citation]:
     citations = evidences_to_citations(evidences)
     return [

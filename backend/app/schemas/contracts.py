@@ -234,11 +234,3 @@ class QuestionBlueprint(BaseModel):
     objective: str = Field(min_length=1, max_length=240)
     source_labels: list[SourceLabel] = Field(default_factory=list, max_length=3)
     solver_kind: Optional[str] = None
-
-# ==========================================
-# 3. CONTRACT D -> A/C (Team D gán nhãn Guardrail & Safety)
-# ==========================================
-class GuardrailResult(BaseModel):
-    is_safe: bool = Field(..., description="Trạng thái an toàn của câu hỏi")
-    risk_category: Optional[str] = Field(None, description="Loại rủi ro: 'prompt_injection', 'unsafe_content'")
-    refusal_message: Optional[str] = Field(None, description="Thông điệp từ chối nếu không an toàn")

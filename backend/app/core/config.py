@@ -14,8 +14,8 @@ class Settings(BaseSettings):
     HOST: str = "0.0.0.0"
     PORT: int = 8000
 
-    # ── Vector DB ────────────────────────────────────────────────────────────
-    QDRANT_URL: str = "http://localhost:6333"
+    # ── Vector DB & Practice Execution ───────────────────────────────────────
+    # Note: QDRANT_MODE / QDRANT_URL are read directly from os.environ by retrieval/config.py.
     PRACTICE_API_DATABASE_URL: SecretStr | None = None
     PRACTICE_EXECUTION_ENABLED: bool = False
     PRACTICE_EXECUTION_API_DATABASE_URL: SecretStr | None = None

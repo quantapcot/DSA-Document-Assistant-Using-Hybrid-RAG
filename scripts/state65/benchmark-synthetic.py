@@ -1,4 +1,8 @@
-"""Measure the eight Golden capacity profiles with generated inputs and source only."""
+"""Measure the legacy eight-problem Golden capacity profiles with generated inputs and source only.
+
+Historical State 6.5.7 benchmark: kept unchanged for reproducibility on the 8-problem catalog
+snapshot (do not use for Final 18-problem operational verification).
+"""
 
 from concurrent.futures import ThreadPoolExecutor
 import json
