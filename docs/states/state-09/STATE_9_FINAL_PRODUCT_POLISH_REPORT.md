@@ -111,14 +111,14 @@ Tất cả ảnh chụp được tạo bằng Google Chrome thực tế trên �
 | Hạng mục kiểm thử | Lệnh / Phạm vi | Kết quả |
 |---|---|---|
 | Backend OCR Unit & Integration Tests | `pytest tests/unit/test_document_parser_ocr.py` (gồm 3 test mới: 2-pass scan priority, flat/banner filter vs diagram, partial-OCR replace 0 duplicate chunks) | **20/20 PASS** |
-| Backend Full Unit Suite | `pytest tests/unit -q` | **646 passed, 1 skipped, 0 failed** (96,98s) |
-| Backend Full Integration Suite | `pytest tests/integration -q` (+ chạy riêng `test_study_sessions.py` với host PG16 DSN khi `.env` trỏ `postgres:5432`) | **107/107 PASS** (tổng Backend: **753 passed, 1 skipped, 0 failed**) |
+| Backend Full Unit Suite | `pytest tests/unit -q` (+ 3 regression tests mới cho Judge0 lifecycle cleanup trong `test_local_launcher_regression.py`: **6/6 PASS**) | **649 passed, 1 skipped, 0 failed** |
+| Backend Full Integration Suite | `pytest tests/integration -q` (+ chạy riêng `test_study_sessions.py` với host PG16 DSN khi `.env` trỏ `postgres:5432`) | **107/107 PASS** (tổng Backend: **756 passed, 1 skipped, 0 failed**) |
 | Frontend Vitest Suite | `npm test -- --run` (12 test files) | **86/86 PASS** (16,81s) |
 | Frontend TypeScript Check | `npm run lint` (`tsc --noEmit`) | **PASS (0 errors)** |
 | Frontend Production Build | `npm run build` (`tsc -b && vite build`) | **PASS (13,29s)** |
 | Live `/health` & `/ready` Verification | `GET /health` & `GET /ready` trên FastAPI thật | **PASS** (`upload_timeout_seconds: 390`, `learning_schema_version: 6c03`, `retrieval/qdrant/auth: ready`) |
 | Live Chrome E2E (Auth + Practice + Dashboard + Upload/Replace OCR + Dark Mode) | Đăng ký & xác thực email qua Mailpit → đăng nhập `/login` → `/practice` (18 bài + Topic Popover) → `/practice/two-sum` + Tutor → `/dashboard` → upload & thay thế PDF thật (`DSA_01_Introduction.pdf`) → xóa tài liệu → Dark Mode | **PASS** (`ocr_partial: false`, `ocr_images_skipped_filter: 15`, `Tài liệu đã tải lên (1)` sau replace, 0 LLM calls bảo toàn quota Groq) |
-| Judge0 Live Code Execution (VM) | Không nằm trong phạm vi thay đổi của State 9; khi restart VM trong phiên kiểm thử này, `dsa-judge0-local.service` trên guest VM báo exit code 1 ở cold boot nên phần live Run/Submit trên Judge0 **NOT RUN** trong State 9 (giữ nguyên kết quả nghiệm thu 36/36 Accepted của State 8.3). | **NOT RUN (không thay đổi code Judge0)** |
+| Judge0 VM Lifecycle & Live Execution | Khắc phục tận gốc lỗi `dsa-judge0-local.service` không dọn sạch 4 container `dsa-judge0-qualification` khi tắt VM ([dsa-judge0-local.service](../../../scripts/state65/guest/dsa-judge0-local.service): `KillMode=process`, `Before=shutdown.target reboot.target halt.target`, `Conflicts=shutdown.target`; [run-judge0.sh](../../../scripts/state65/guest/run-judge0.sh): tự dọn riêng container/network thuộc `dsa-judge0-qualification` nếu shutdown bất thường, giữ nguyên volumes và container ngoài project). Xác minh **3 chu kỳ `stop-local` / `start-local` liên tiếp** và thực thi Python thật trên Judge0 v1.13.1 với `max_file_size=2048` (2 MiB). | **PASS** (`status=3:Accepted`, `time=0.121s`, `memory=7916KB`, `max_max_file_size=2048`, `execution_enabled=True`) |
 
 ---
 

@@ -4,6 +4,8 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+import shutil
+import stat
 import subprocess
 import sys
 
@@ -128,3 +130,172 @@ Write-Output 'RETRY_OK'
     )
     assert "RETRY_OK" in proc.stdout
     assert int(counter.read_text(encoding="utf-8")) == 2
+
+
+def test_judge0_systemd_unit_enforces_clean_shutdown_lifecycle():
+    unit_path = REPO_ROOT / "scripts" / "state65" / "guest" / "dsa-judge0-local.service"
+    text = unit_path.read_text(encoding="utf-8")
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+
+    # Shutdown ordering: After=docker.service ensures systemd stops Judge0 BEFORE docker.service.
+    assert "Requires=docker.service" in lines
+    assert "After=docker.service" in lines
+    assert "Before=shutdown.target reboot.target halt.target" in lines
+    assert "Conflicts=shutdown.target" in lines
+    # KillMode=process signals only run-judge0.sh so its EXIT trap can finish `compose down`.
+    assert "KillMode=process" in lines
+    assert "KillMode=mixed" not in lines
+    assert "TimeoutStopSec=45s" in lines
+
+
+def test_judge0_runner_stale_cleanup_is_project_scoped_and_preserves_volumes():
+    runner_path = REPO_ROOT / "scripts" / "state65" / "guest" / "run-judge0.sh"
+    text = runner_path.read_text(encoding="utf-8")
+
+    project_filter = "docker ps -aq --filter label=com.docker.compose.project=dsa-judge0-qualification"
+    precheck = 'test -z "$(docker ps -aq)"'
+    assert project_filter in text
+    assert precheck in text
+    # Stale project cleanup must happen strictly BEFORE the global empty-container invariant check.
+    assert text.index(project_filter) < text.index(precheck)
+    assert "docker network rm dsa-judge0-qualification_default" in text
+    assert "compose down --timeout 10 --remove-orphans" in text
+    assert 'systemctl is-system-running' in text
+    assert '"stopping"' in text
+
+    # Never prune or delete Docker volumes or foreign containers.
+    for forbidden in (
+        "docker volume rm",
+        "docker volume prune",
+        "docker system prune",
+        "docker rm -v",
+        "compose down -v",
+        "--volumes",
+    ):
+        assert forbidden not in text
+
+
+def _find_native_bash() -> str | None:
+    if os.name == "nt":
+        for candidate in (
+            r"C:\Program Files\Git\bin\bash.exe",
+            r"C:\Program Files\Git\usr\bin\bash.exe",
+        ):
+            if Path(candidate).is_file():
+                return candidate
+        return None
+    return shutil.which("bash")
+
+
+def test_judge0_stale_cleanup_behavior_with_mock_docker(tmp_path):
+    """Execute the exact stale-cleanup block from run-judge0.sh against a fake docker CLI."""
+    bash = _find_native_bash()
+    if not bash:
+        pytest.skip("native bash not available on this host")
+
+    runner_text = (REPO_ROOT / "scripts" / "state65" / "guest" / "run-judge0.sh").read_text(encoding="utf-8")
+    runner_text = runner_text.replace("\r\n", "\n")
+    start_marker = "stale_judge0="
+    end_marker = 'test -z "$(docker ps -aq)"'
+    start_idx = runner_text.index(start_marker)
+    end_idx = runner_text.index(end_marker) + len(end_marker)
+    cleanup_snippet = runner_text[start_idx:end_idx]
+
+    def _run_case(initial_containers: list[str], case_name: str):
+        case_dir = tmp_path / case_name
+        bin_dir = case_dir / "bin"
+        bin_dir.mkdir(parents=True)
+        state_file = case_dir / "state"
+        log_file = case_dir / "log"
+        state_file.write_text("\n".join(initial_containers) + "\n", encoding="utf-8", newline="\n")
+        log_file.write_text("", encoding="utf-8", newline="\n")
+
+        fake_docker = bin_dir / "docker"
+        fake_docker.write_text(
+            """#!/bin/bash
+set -euo pipefail
+dir="$(cd "$(dirname "$0")/.." && pwd)"
+state="$dir/state"
+log="$dir/log"
+echo "$*" >> "$log"
+cmd="$1"; shift
+if [[ "$cmd" == "ps" ]]; then
+    filter=""
+    for arg in "$@"; do
+        if [[ "$arg" == label=com.docker.compose.project=* ]]; then
+            filter="${arg#label=com.docker.compose.project=}"
+        fi
+    done
+    while IFS=: read -r cid proj; do
+        [[ -z "$cid" ]] && continue
+        if [[ -z "$filter" || "$proj" == "$filter" ]]; then
+            echo "$cid"
+        fi
+    done < "$state"
+elif [[ "$cmd" == "rm" ]]; then
+    shift # -f
+    tmp="${state}.tmp"
+    cp "$state" "$tmp"
+    for target in "$@"; do
+        grep -v "^${target}:" "$tmp" > "${tmp}.next" || true
+        mv "${tmp}.next" "$tmp"
+    done
+    mv "$tmp" "$state"
+elif [[ "$cmd" == "network" && "$1" == "rm" ]]; then
+    exit 0
+else
+    echo "unexpected docker command: $cmd $*" >&2
+    exit 99
+fi
+""",
+            encoding="utf-8",
+            newline="\n",
+        )
+        fake_docker.chmod(fake_docker.stat().st_mode | stat.S_IXUSR)
+
+        harness = case_dir / "run_case.sh"
+        harness.write_text(
+            f'#!/bin/bash\nset -euo pipefail\ndir="$(cd "$(dirname "$0")" && pwd)"\nexport PATH="$dir/bin:$PATH"\n{cleanup_snippet}\n',
+            encoding="utf-8",
+            newline="\n",
+        )
+        harness.chmod(harness.stat().st_mode | stat.S_IXUSR)
+
+        proc = subprocess.run(
+            [bash, harness.as_posix()],
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+        remaining = [line for line in state_file.read_text(encoding="utf-8").splitlines() if line.strip()]
+        calls = log_file.read_text(encoding="utf-8")
+        return proc, remaining, calls
+
+    # Case 1: Dirty shutdown left 4 stale Judge0 containers -> all 4 removed, precheck passes.
+    proc1, rem1, calls1 = _run_case(
+        [
+            "c_srv:dsa-judge0-qualification",
+            "c_wrk:dsa-judge0-qualification",
+            "c_db:dsa-judge0-qualification",
+            "c_red:dsa-judge0-qualification",
+        ],
+        "dirty_judge0_only",
+    )
+    assert proc1.returncode == 0, proc1.stderr
+    assert rem1 == []
+    assert "network rm dsa-judge0-qualification_default" in calls1
+    assert "volume" not in calls1
+
+    # Case 2: Foreign container exists alongside stale Judge0 container -> only Judge0 removed,
+    # foreign container preserved, and global `test -z "$(docker ps -aq)"` still fails cleanly.
+    proc2, rem2, calls2 = _run_case(
+        [
+            "c_srv:dsa-judge0-qualification",
+            "c_other:unrelated-project",
+        ],
+        "foreign_container_preserved",
+    )
+    assert proc2.returncode != 0
+    assert rem2 == ["c_other:unrelated-project"]
+    assert "c_other" not in calls2
+    assert "volume" not in calls2

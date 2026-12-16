@@ -2,11 +2,13 @@
 Description=DSA local Judge0 runner
 Requires=docker.service
 After=docker.service
+Before=shutdown.target reboot.target halt.target
+Conflicts=shutdown.target
 
 [Service]
 Type=simple
 ExecStart=/etc/dsa-judge0-local/run-judge0.sh
-KillMode=mixed
+KillMode=process
 TimeoutStopSec=45s
 
 [Install]
