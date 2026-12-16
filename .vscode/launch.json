@@ -18,24 +18,29 @@
             "jinja": true
         },
         {
-            "name": "Frontend (Streamlit)",
-            "type": "debugpy",
+            "name": "Frontend (React + Vite)",
+            "type": "node",
             "request": "launch",
-            "module": "streamlit",
-            "args": [
+            "runtimeExecutable": "npm",
+            "runtimeArgs": [
                 "run",
-                "app.py"
+                "dev",
+                "--",
+                "--host",
+                "127.0.0.1",
+                "--port",
+                "5173"
             ],
-            "cwd": "${workspaceFolder}/frontend",
-            "jinja": true
+            "cwd": "${workspaceFolder}/frontend/web",
+            "console": "integratedTerminal"
         }
     ],
     "compounds": [
         {
-            "name": "Run Both (Backend + Frontend)",
+            "name": "Run Both (FastAPI + React/Vite)",
             "configurations": [
                 "Backend (FastAPI)",
-                "Frontend (Streamlit)"
+                "Frontend (React + Vite)"
             ]
         }
     ]

@@ -14,7 +14,11 @@
 - [FINAL_RELEASE_READINESS_CHECKLIST.md](final/FINAL_RELEASE_READINESS_CHECKLIST.md) — 20 cổng phát hành `RG-01 – RG-20`.
 - [FINAL_LOCAL_RUNBOOK.md](final/FINAL_LOCAL_RUNBOOK.md) — Hướng dẫn cài đặt, chạy local & kịch bản Demo 14 bước.
 - [FINAL_SYSTEM_AUDIT_REPORT.md](final/FINAL_SYSTEM_AUDIT_REPORT.md) — Kiểm toán Git, PR, Workspace & Kiến trúc.
-- [CLEANUP_MANIFEST.md](final/CLEANUP_MANIFEST.md) — Phân loại kho mã nguồn & kiểm toán `.gitignore`.
+- [CLEANUP_MANIFEST.md](final/CLEANUP_MANIFEST.md) — Phân loại kho mã nguồn & kiểm toán `.gitignore` (Phase C4).
+- [FINAL_ARCHITECTURE_AUDIT.md](final/FINAL_ARCHITECTURE_AUDIT.md) — Kiểm toán kiến trúc runtime 11 phân hệ & thành phần nghiên cứu bảo toàn (Final).
+- [FINAL_REPOSITORY_CLEANUP_PLAN.md](final/FINAL_REPOSITORY_CLEANUP_PLAN.md) — Kế hoạch phân loại A–I & dọn dẹp repository (Phase 1).
+- [FINAL_REPOSITORY_CLEANUP_REPORT.md](final/FINAL_REPOSITORY_CLEANUP_REPORT.md) — Báo cáo nghiệm thu cleanup Phase 2, kiểm chứng nghiên cứu & đóng Git.
+- [FINAL_README_FACTSHEET.md](final/FINAL_README_FACTSHEET.md) — Nguồn sự thật đã xác minh từ mã nguồn cho Final `README.md`.
 - [V12_PHASE_1_2_EXECUTION_AND_ACCEPTANCE_REPORT.md](states/state-07/V12_PHASE_1_2_EXECUTION_AND_ACCEPTANCE_REPORT.md) — Cấu hình 4 dedicated Groq API keys & kiểm chứng Phase 1–2.
 - [V13_OFFICIAL_ACADEMIC_FINAL_ACCEPTANCE_REPORT.md](states/state-07/V13_OFFICIAL_ACADEMIC_FINAL_ACCEPTANCE_REPORT.md) — Nghiệm thu Academic Final v13 (`academic-final-v1`).
 - [FINAL_REMAINING_WORK_COMPLETION_REPORT.md](states/state-07/FINAL_REMAINING_WORK_COMPLETION_REPORT.md) — Tổng kết Phase 1 (`DEFERRED`) & Phase 2 (`citations.py`, `quiz_generator.py`, `Q40` `23/40`, `Tutor` `5/12`).
@@ -39,6 +43,10 @@
   - [State 8.1 — Bilingual OCR Integration (`COMPLETED / PASS`)](states/state-08/state-8.1/STATE_8_1_OCR_INTEGRATION_REPORT.md)
   - [State 8.2 — Conversational RAG (`COMPLETED / PASS`)](states/state-08/state-8.2/STATE_8_2_EVALUATION_REPORT.md)
   - [State 8.3 — Coding Workspace Content Expansion & 2 MiB Sandbox Output Limit (`COMPLETED / PASS`)](states/state-08/state-8.3/STATE_8_3_PRACTICE_CONTENT_REPORT.md)
+  - [State 8.4 — Topic-Based Quiz Optimization (`COMPLETED / PASS`)](states/state-08/state-8.4/STATE_8_4_EVALUATION_REPORT.md) · [Implementation Report](states/state-08/state-8.4/STATE_8_4_IMPLEMENTATION_REPORT.md)
+- **State 09 — Final Product Polish & Judge0 Lifecycle (`docs/states/state-09/`):**
+  - [State 9 — Real-World OCR Optimization, Global UI/UX Refinement & Judge0 Lifecycle Fix (`COMPLETED / PASS`)](states/state-09/STATE_9_FINAL_PRODUCT_POLISH_REPORT.md)
+- **Historical Reports (`docs/reports/`):** Lưu trữ toàn bộ báo cáo kỹ thuật State 2–6 và [BAO_CAO_CONG_VIEC_DA_THUC_HIEN.md](reports/BAO_CAO_CONG_VIEC_DA_THUC_HIEN.md) *(chuyển từ thư mục gốc ở Phase 2)*.
 
 ---
 
