@@ -1,0 +1,231 @@
+{
+  "generated_utc": "2026-12-16T15:54:45.519322+00:00",
+  "policy": "All 34 original Stage 04/05/AC-04 figures and 10 legacy Stage 01-05 consolidated figures are preserved untouched in evaluation/figures/ to protect frozen SHA-256 manifests and existing regression tests (test_consolidation.py, test_stage05_visualizations.py, test_ac04_completion.py). None of them are included in the new official deliverables directory evaluation/final/figures/.",
+  "original_stage04_05_ac04_count": 34,
+  "legacy_consolidated_count": 10,
+  "total_preserved_historical_figures": 44,
+  "original_figures": [
+    {
+      "path": "evaluation/figures/original/png/fig01_chunk_count_and_storage.png",
+      "bytes": 279552,
+      "sha256": "2f4e9c4faf0cbc41368c5cf179a9f8b6022a862c9d78ea5a9ee3e9760f3fe787"
+    },
+    {
+      "path": "evaluation/figures/original/png/fig02_chunk_length_distribution.png",
+      "bytes": 265763,
+      "sha256": "21a0d11545e4bad460a6d7ba962c0cc8fc4b499de4f85e22cc7dcefa82d2c02b"
+    },
+    {
+      "path": "evaluation/figures/original/png/fig03_token_distribution_and_context_volume.png",
+      "bytes": 331767,
+      "sha256": "7a0f6187883a0e64153b70072ead889d3049a85da855cf0000d78e8e2e6ca82d"
+    },
+    {
+      "path": "evaluation/figures/original/png/fig04_truncation_rate_and_discarded_tokens.png",
+      "bytes": 256120,
+      "sha256": "0d0e426c698e0673e8c69f505eefc195b202270bb22c32eff8816302c7a4b058"
+    },
+    {
+      "path": "evaluation/figures/original/png/fig05_source_coverage_ku_and_redundancy.png",
+      "bytes": 274490,
+      "sha256": "851d501a387427fa9bcb99e7703ad74ff6f48f925c712de9c49a10b3e55df3e9"
+    },
+    {
+      "path": "evaluation/figures/original/png/fig06_precision_at_k.png",
+      "bytes": 481748,
+      "sha256": "dca4bef1e51f3d195aeb7d00882bed371d6ddf7c6995d1102b664de4601ce3b8"
+    },
+    {
+      "path": "evaluation/figures/original/png/fig07_pooled_recall_at_k.png",
+      "bytes": 499742,
+      "sha256": "186d7f88bb574f7f53587b5b5b6c19ff46021e5efaf4489de1b35e9d32d2b36b"
+    },
+    {
+      "path": "evaluation/figures/original/png/fig08_mrr_at_k.png",
+      "bytes": 379849,
+      "sha256": "9b64b1952c00f267cbd2901060ab9ba125c9a2a7587b0b1e7a552fe289e5f0f9"
+    },
+    {
+      "path": "evaluation/figures/original/png/fig09_ndcg_at_k.png",
+      "bytes": 455667,
+      "sha256": "15ee41f8eca1d1f96c384a97dab60e76666d36e006bcbb98beb48b0b896c4394"
+    },
+    {
+      "path": "evaluation/figures/original/png/fig10_map_at_k.png",
+      "bytes": 441860,
+      "sha256": "129f084d3483dd00b0f8d0d31d242f50a7ea94f65619a58fcf68e89eac008453"
+    },
+    {
+      "path": "evaluation/figures/original/png/fig11_f1_at_k.png",
+      "bytes": 457069,
+      "sha256": "9e23bb7c5aee618461d99f74cdb7f0ecbb45473869863424128098863ec6bf46"
+    },
+    {
+      "path": "evaluation/figures/original/png/fig12_hit_rate_and_judged_at_k.png",
+      "bytes": 352612,
+      "sha256": "803c04dc9e0b6cb26d5dfc1117c6c2780c378808e113f675e6cabfdf57a9d062"
+    },
+    {
+      "path": "evaluation/figures/original/png/fig13_evidence_recall_and_semantic_ku_at_k.png",
+      "bytes": 470341,
+      "sha256": "ee4f590947a6c8c17e6dece4590eaa3dc45171c23e6b157db400ef5cf679cffd"
+    },
+    {
+      "path": "evaluation/figures/original/png/fig14_evidence_precision_and_redundancy_at_k.png",
+      "bytes": 404298,
+      "sha256": "1801b307e08f51673e38033cab14e863a5730a53d7c0dbcac349bad44cfc2cdd"
+    },
+    {
+      "path": "evaluation/figures/original/png/fig15_complete_vs_partial_evidence_coverage.png",
+      "bytes": 407508,
+      "sha256": "d3e3dfd35a4df69bd6d69adde131bb38e58a266024ef668366a2da06f8aa72e2"
+    },
+    {
+      "path": "evaluation/figures/original/png/fig16_mean_latency_at_k.png",
+      "bytes": 409936,
+      "sha256": "ae3c06471b45a7d3c684c0b60766eaa4b9c84fac2c7d217b1a2f5f32d8d8c904"
+    },
+    {
+      "path": "evaluation/figures/original/png/fig17_p95_latency_at_k.png",
+      "bytes": 328866,
+      "sha256": "86655d1345ec17c60eb24cb60fac66d1e33bd5a834b11b0475ce9d9db9adcd79"
+    },
+    {
+      "path": "evaluation/figures/original/png/fig18_retrieval_latency_breakdown.png",
+      "bytes": 307445,
+      "sha256": "8eba2b14637855a2c41dc06708c24b1dcce5c29427b5c0af4a059062a9dd859b"
+    },
+    {
+      "path": "evaluation/figures/original/png/fig19_cold_vs_warm_and_prod_profile_latency.png",
+      "bytes": 286238,
+      "sha256": "1a6c74628a38ef576d131d4074837591e6de14170f80adb1d129fe66a2421564"
+    },
+    {
+      "path": "evaluation/figures/original/png/fig20_resource_usage.png",
+      "bytes": 266258,
+      "sha256": "13c3759bed74045640040f4220d147e462673afc7094a5dd484f87164509e89f"
+    },
+    {
+      "path": "evaluation/figures/original/png/fig21_answer_quality_comparison.png",
+      "bytes": 399218,
+      "sha256": "6373cc18c4b692017a0033e767cc665941dfeea1d612cd2f90e9720462797ef1"
+    },
+    {
+      "path": "evaluation/figures/original/png/fig22_rag_vs_norag_and_ablation_study.png",
+      "bytes": 407170,
+      "sha256": "2fd940b4a1c59735356b5014ef9e713f14e6099e580a5bb3d924b56d8d428ff6"
+    },
+    {
+      "path": "evaluation/figures/original/png/fig23_candidate_pool_and_topk_sensitivity.png",
+      "bytes": 437626,
+      "sha256": "e8d9474aaaa0925becd9d424c408bbf8942eb616801a920aecc6703a9153694e"
+    },
+    {
+      "path": "evaluation/figures/original/png/fig24_context_budget_sensitivity.png",
+      "bytes": 371945,
+      "sha256": "d6ae6bcf9dc6270f4d18f1bbf53ee43657ff4ea9f7bd4095463a0b7edb9f3b77"
+    },
+    {
+      "path": "evaluation/figures/original/png/fig25_quality_latency_pareto_tradeoff.png",
+      "bytes": 414150,
+      "sha256": "612005ded63d38b48fd111108fa6709908ee2ade9ade5a168e9e932c2a0563b7"
+    },
+    {
+      "path": "evaluation/figures/original/png/fig26_statistical_ci_subgroups_and_audit.png",
+      "bytes": 489555,
+      "sha256": "159a4cee66022b4c689d2adfeba53e1092f639c8a631f9ec10af29da9b28ce9f"
+    },
+    {
+      "path": "evaluation/figures/original/png/fig27_robustness_and_study_features.png",
+      "bytes": 380825,
+      "sha256": "9fa11c9c76f31cf2e6a734bc05b3b0fab8a4679d6cb22caf6a5caf94536f8848"
+    },
+    {
+      "path": "evaluation/figures/original/png/fig28_error_distribution_and_taxonomy.png",
+      "bytes": 382105,
+      "sha256": "856922f5e9a20e4989ecfdfc505cf9697cf6998ca3fef9442c34458055ae642b"
+    },
+    {
+      "path": "evaluation/figures/original/png/sup_fig01_live_groq_answer_quality.png",
+      "bytes": 405372,
+      "sha256": "699b441aa9a3d25f3be43072b04d07bb3e458ca141ba0a6dd506d4b11432ebc0"
+    },
+    {
+      "path": "evaluation/figures/original/png/sup_fig02_controlled_agent_vs_live_groq.png",
+      "bytes": 327628,
+      "sha256": "b87c66c7ebac4118013661effd5c46735310b3e4c7d16e99c8a94e8a16e2eea0"
+    },
+    {
+      "path": "evaluation/figures/original/png/sup_fig03_http_e2e_latency.png",
+      "bytes": 277555,
+      "sha256": "57a41d3b539c5d864756664a5eb2c7c2c7c47e04be72bc84666a1a5f9d6fd2ca"
+    },
+    {
+      "path": "evaluation/figures/original/png/sup_fig04_retrieval_vs_generation_vs_total_time.png",
+      "bytes": 268973,
+      "sha256": "3c065e00b3a3d8e6b988fa8b2bb826c6fa7646fb3487b964158f8627e30b4d38"
+    },
+    {
+      "path": "evaluation/figures/original/png/sup_fig05_live_quiz_and_roadmap.png",
+      "bytes": 339108,
+      "sha256": "d4129d16f41265463a4fa07e8c555cf7b8980d48ca93334ac5de973c29be0174"
+    },
+    {
+      "path": "evaluation/figures/original/png/sup_fig06_live_api_robustness_and_reliability.png",
+      "bytes": 297106,
+      "sha256": "911ede0b62fb6a521857357cb6f47576b205a0300302d6ae63c9ff71c6b320e5"
+    }
+  ],
+  "legacy_consolidated_figures": [
+    {
+      "path": "evaluation/figures/consolidated/png/fig01_danh_gia_chunking.png",
+      "bytes": 1116237,
+      "sha256": "30433bc44adf71481dc0294af61d377493b711418f0194f5cce276a66dacd67b"
+    },
+    {
+      "path": "evaluation/figures/consolidated/png/fig02_chat_luong_retrieval.png",
+      "bytes": 1919989,
+      "sha256": "c16445eaa099ffaddc0f7de8dcf6c2f42fbacc363295028ac18bd4690954d111"
+    },
+    {
+      "path": "evaluation/figures/consolidated/png/fig03_chat_luong_evidence.png",
+      "bytes": 1560486,
+      "sha256": "e6f221ea5507e0ac90ba3f99c105db175cab115f8259c1ce5a89c5767f60b5a2"
+    },
+    {
+      "path": "evaluation/figures/consolidated/png/fig04_hieu_nang_va_tai_nguyen.png",
+      "bytes": 1165011,
+      "sha256": "4db17cafd6630e5c79f8a13c4f39a3d54b35d5d39f460c42318916f4b4389990"
+    },
+    {
+      "path": "evaluation/figures/consolidated/png/fig05_chat_luong_cau_tra_loi.png",
+      "bytes": 1022215,
+      "sha256": "f009bcac6b4aa3087cf82e3f32c0f2aefc88ce54d5fa0fd4a2543fe3b4ea1c82"
+    },
+    {
+      "path": "evaluation/figures/consolidated/png/fig06_ablation_va_do_nhay.png",
+      "bytes": 1373363,
+      "sha256": "697b479a14540e7f77ac10104fdd912bceaf9471a480ad0841302f03d31f3408"
+    },
+    {
+      "path": "evaluation/figures/consolidated/png/fig07_thong_ke_va_tradeoff.png",
+      "bytes": 1078763,
+      "sha256": "a1978b205d91057fdb6c93c44645323ebf9c9e1dc25b9875d59ede1cbc8cece7"
+    },
+    {
+      "path": "evaluation/figures/consolidated/png/fig08_do_tin_cay_va_phan_tich_loi.png",
+      "bytes": 1138937,
+      "sha256": "1df49011ec40adef340b6f6f9136dbb6017dfd5d1096fa03bbe9a016afc08bc6"
+    },
+    {
+      "path": "evaluation/figures/consolidated/png/fig09_live_groq_va_http_e2e.png",
+      "bytes": 1053847,
+      "sha256": "386a8ca59eeeaa4312bd17b273feb430be0ec2dbdd6ec5c6387162229219af99"
+    },
+    {
+      "path": "evaluation/figures/consolidated/png/fig10_chuc_nang_va_do_on_dinh_api.png",
+      "bytes": 1192134,
+      "sha256": "e8e5e208b824dab17bf5c62873d1f4b27bcff0f1917aa08f24f2473352cfe4db"
+    }
+  ]
+}
