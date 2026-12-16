@@ -3,6 +3,12 @@ set -euo pipefail
 umask 077
 test "$(hostname)" = dsa-judge0-ubuntu22
 test "$(docker info --format '{{.CgroupVersion}}')" = 1
+stale_judge0=$(docker ps -aq --filter label=com.docker.compose.project=dsa-judge0-qualification)
+if [[ -n $stale_judge0 ]]; then
+    echo 'Removing stale dsa-judge0-qualification containers from previous run'
+    docker rm -f $stale_judge0 >/dev/null
+fi
+docker network rm dsa-judge0-qualification_default >/dev/null 2>&1 || true
 test -z "$(docker ps -aq)"
 docker image ls --digests --format "{{.Repository}} {{.Digest}}"
 cd /etc/dsa-judge0-local
@@ -37,7 +43,7 @@ cleanup() {
     for proc in "${ssh_pid:-}" "${tcp_pid:-}" "${unix_pid:-}"; do
         if [[ -n $proc ]]; then kill "$proc" 2>/dev/null || true; fi
     done
-    if [[ ${started:-0} = 1 ]]; then compose down --timeout 10 || status=1; fi
+    if [[ ${started:-0} = 1 ]]; then compose down --timeout 10 --remove-orphans || status=1; fi
     if [[ ${net_changed:-0} = 1 ]]; then
         iptables -D INPUT -i "$iface" -j DSA651_IN || true
         iptables -D OUTPUT -o "$iface" -j DSA651_OUT || true
@@ -46,7 +52,9 @@ cleanup() {
         ip6tables -D INPUT -i "$iface" -j DROP || true
         ip6tables -D OUTPUT -o "$iface" -j DROP || true
         ip -4 addr del "$guest/24" dev "$iface" || true
-        systemctl start systemd-networkd.socket systemd-networkd.service || status=1
+        if [[ "$(systemctl is-system-running 2>/dev/null || true)" != "stopping" ]]; then
+            systemctl start systemd-networkd.socket systemd-networkd.service || status=1
+        fi
     fi
     rm -f -- "$stage/authorized_keys" "$stage/judge.sock" "$stage/sshd.conf" "$stage/tunnel-proxy.py" "$stage/qualification.compose.yaml"
     rmdir "$stage" || true

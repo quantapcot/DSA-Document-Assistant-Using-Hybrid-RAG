@@ -1,8 +1,4 @@
-# Chỉ số đánh giá
+# Chỉ số đánh giá (`evaluation/metrics/`)
 
-`retrieval_metrics.py`: D1, Recall@K và MRR.
-`answer_metrics.py`: D1, correctness và faithfulness.
-`safety_metrics.py`: D2, mức chặn đúng/chặn nhầm/bỏ sót theo bộ testcase.
-
-Chưa triển khai phép tính. Mỗi chỉ số cần định nghĩa mẫu số, ground truth và
-cách xử lý trường hợp không có đáp án phù hợp.
+- `retrieval_metrics.py`: tính Recall@K, Precision@K, MRR, nDCG@K và tổng hợp bảng đối chứng retrieval (`bm25`, `dense`, `hybrid_rrf`, `hybrid_rerank`).
+- Các bộ kiểm định định tính/ngữ nghĩa cho Chat, Quiz, Roadmap và Tutor nằm tại `evaluation/state4/`, `evaluation/state7_semantic/`, `evaluation/conversational/` và `evaluation/state8_quiz/`.

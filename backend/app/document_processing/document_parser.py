@@ -21,7 +21,7 @@ import re
 import time
 from typing import Any
 
-from PIL import Image
+from PIL import Image, ImageStat
 
 from app.core.config import settings
 from app.document_processing import ocr_engine
@@ -33,6 +33,8 @@ logger = logging.getLogger("app.document_processing.document_parser")
 IMAGE_EXTENSIONS: frozenset[str] = frozenset({".png", ".jpg", ".jpeg"})
 _ALLOWED_PIL_FORMATS: frozenset[str] = frozenset({"PNG", "JPEG"})
 _MIN_EMBEDDED_IMAGE_AREA = 8_000
+_MAX_EMBEDDED_IMAGE_ASPECT_RATIO = 12.0
+_MIN_EMBEDDED_IMAGE_STDDEV = 6.0
 _OCR_WORD_RE = re.compile(r"[A-Za-zÀ-ỹ0-9]{2,}")
 
 # Export alias để tương thích với các test monkeypatch `document_parser.extract_text_from_image`
@@ -182,6 +184,8 @@ def _ocr_bytes_cached(
     cache: dict[str, OCRResult],
     stats: OCRParseStats,
     budget: _OCRBudget,
+    *,
+    skipped_limit_digests: set[str] | None = None,
 ) -> OCRResult | None:
     digest = hashlib.sha1(image_bytes).hexdigest()
     if digest in cache:
@@ -190,9 +194,14 @@ def _ocr_bytes_cached(
     if budget.timed_out():
         if not stats.ocr_timed_out:
             stats.ocr_timed_out = True
-            stats.warnings.append("OCR đã dừng sớm do đạt giới hạn thời gian xử lý tài liệu.")
+            _append_unique_warning(stats, "OCR đã dừng sớm do đạt giới hạn thời gian xử lý tài liệu.")
         return None
     if stats.ocr_images_processed >= budget.max_images:
+        if skipped_limit_digests is not None:
+            if digest in skipped_limit_digests:
+                stats.ocr_images_skipped_duplicate += 1
+                return None
+            skipped_limit_digests.add(digest)
         stats.ocr_images_skipped_limit += 1
         return None
 
@@ -203,20 +212,34 @@ def _ocr_bytes_cached(
     return result
 
 
-def _inspect_image_dimensions(image_bytes: bytes) -> tuple[int, int] | None:
+def _passes_embedded_image_size(width: int, height: int) -> bool:
+    if width < settings.OCR_MIN_IMAGE_WIDTH or height < settings.OCR_MIN_IMAGE_HEIGHT:
+        return False
+    if (width * height) < _MIN_EMBEDDED_IMAGE_AREA:
+        return False
+    aspect = max(width / float(max(height, 1)), height / float(max(width, 1)))
+    return aspect <= _MAX_EMBEDDED_IMAGE_ASPECT_RATIO
+
+
+def _is_informative_embedded_image_bytes(image_bytes: bytes) -> bool:
+    """Reject flat/solid decorative shapes, blank slide masks, and extreme banners (<0.5ms).
+
+    Preserves diagrams, charts, tables, and code screenshots that contain readable text.
+    """
     try:
         with Image.open(io.BytesIO(image_bytes)) as img:
-            return img.size
+            w, h = img.size
+            if not _passes_embedded_image_size(w, h):
+                return False
+            if w * h > settings.OCR_MAX_IMAGE_PIXELS:
+                return False
+            gray = img.convert("L")
+            if max(w, h) > 256:
+                gray.thumbnail((256, 256), Image.Resampling.BILINEAR)
+            stddev = float(ImageStat.Stat(gray).stddev[0])
+            return stddev >= _MIN_EMBEDDED_IMAGE_STDDEV
     except Exception:
-        return None
-
-
-def _passes_embedded_image_size(width: int, height: int) -> bool:
-    return (
-        width >= settings.OCR_MIN_IMAGE_WIDTH
-        and height >= settings.OCR_MIN_IMAGE_HEIGHT
-        and (width * height) >= _MIN_EMBEDDED_IMAGE_AREA
-    )
+        return False
 
 
 # ---------------------------------------------------------------------------
@@ -240,10 +263,13 @@ def _extract_pdf_embedded_images_ocr(
     image_ocr_cache: dict[str, OCRResult],
     stats: OCRParseStats,
     budget: _OCRBudget,
+    *,
+    filtered_xrefs: set[int] | None = None,
+    skipped_limit_digests: set[str] | None = None,
 ) -> tuple[list[str], list[float], bool]:
     """Trích xuất và OCR các ảnh có ý nghĩa nằm trong một trang PDF."""
     num_pages = len(doc)
-    repeat_threshold = max(3, int(num_pages * 0.4)) if num_pages >= 5 else num_pages + 1
+    repeat_threshold = max(3, min(8, int(num_pages * 0.25))) if num_pages >= 5 else num_pages + 1
 
     seen_xrefs: set[int] = set()
     extracted_texts: list[str] = []
@@ -259,10 +285,17 @@ def _extract_pdf_embedded_images_ocr(
             continue
         seen_xrefs.add(xref)
 
+        if filtered_xrefs is not None and xref in filtered_xrefs:
+            stats.ocr_images_skipped_filter += 1
+            continue
         if not _passes_embedded_image_size(width, height):
+            if filtered_xrefs is not None:
+                filtered_xrefs.add(xref)
             stats.ocr_images_skipped_filter += 1
             continue
         if xref_page_counts.get(xref, 0) >= repeat_threshold:
+            if filtered_xrefs is not None:
+                filtered_xrefs.add(xref)
             stats.ocr_images_skipped_filter += 1
             continue
 
@@ -276,7 +309,19 @@ def _extract_pdf_embedded_images_ocr(
         if not img_bytes:
             continue
 
-        result = _ocr_bytes_cached(img_bytes, image_ocr_cache, stats, budget)
+        if not _is_informative_embedded_image_bytes(img_bytes):
+            if filtered_xrefs is not None:
+                filtered_xrefs.add(xref)
+            stats.ocr_images_skipped_filter += 1
+            continue
+
+        result = _ocr_bytes_cached(
+            img_bytes,
+            image_ocr_cache,
+            stats,
+            budget,
+            skipped_limit_digests=skipped_limit_digests,
+        )
         if result is None:
             continue
         if result.status == "ok" and _is_meaningful_ocr(result.text):
@@ -299,19 +344,29 @@ def _parse_pdf(
     stats: OCRParseStats,
     budget: _OCRBudget,
 ) -> list[PageText]:
+    """Two-pass priority PDF parser:
+    Pass 1: Extract ALL native text and OCR scanned/low-text pages across the entire PDF first.
+    Pass 2: Spend remaining image/time budget on filtered, deduplicated embedded images.
+    """
     try:
         import pymupdf
     except ImportError as exc:
         raise ImportError("Cài đặt PyMuPDF: pip install pymupdf") from exc
 
-    pages: list[PageText] = []
     image_ocr_cache: dict[str, OCRResult] = {}
+    filtered_xrefs: set[int] = set()
+    skipped_limit_digests: set[str] = set()
 
     with pymupdf.open(str(file_path)) as doc:
         xref_page_counts = _count_xref_pages(doc) if (use_ocr and extract_embedded_images) else {}
         zoom = ocr_dpi / 72.0
         matrix = pymupdf.Matrix(zoom, zoom)
 
+        # Intermediate per-page state preserving exact 1..N page ordering
+        page_states: list[dict[str, Any]] = []
+        embedded_candidate_indices: list[int] = []
+
+        # --- PASS 1: Native text + Scanned full-page OCR across ALL pages ---
         for i, page in enumerate(doc):
             native_text = page.get_text("text").strip()
             page_images = page.get_images(full=True) if use_ocr else []
@@ -325,7 +380,7 @@ def _parse_pdf(
             page_notes: list[str] = []
 
             if use_ocr and len(native_text) < min_page_text_chars and has_visual_content:
-                # Trang scan hoặc trang ảnh không có lớp text chọn được
+                # Trang scan hoặc trang ảnh ít text chọn được — ưu tiên OCR trước ảnh nhúng
                 rect = page.rect
                 projected_w = max(1, int(math.ceil(float(rect.width) * zoom)))
                 projected_h = max(1, int(math.ceil(float(rect.height) * zoom)))
@@ -373,35 +428,63 @@ def _parse_pdf(
                         if page_low_conf:
                             stats.ocr_low_confidence_pages += 1
                             page_notes.append("ocr_low_confidence")
-
             elif use_ocr and extract_embedded_images and page_images:
-                # Trang có native text bình thường, chỉ OCR bổ sung các ảnh nhúng đạt chuẩn
-                embedded_ocr, confs, any_low = _extract_pdf_embedded_images_ocr(
-                    doc, page, xref_page_counts, image_ocr_cache, stats, budget
-                )
-                if embedded_ocr:
-                    joined = "\n\n".join(embedded_ocr)
-                    final_text = f"{native_text}\n\n[OCR Image]\n{joined}" if native_text else joined
-                    extraction_source = "hybrid_ocr" if native_text else "ocr"
-                    page_ocr_used = True
-                    page_conf = round(sum(confs) / len(confs), 4) if confs else None
-                    page_low_conf = any_low
-                    if page_low_conf:
-                        stats.ocr_low_confidence_pages += 1
-                        page_notes.append("ocr_low_confidence")
+                # Hàng đợi Pass 2 cho ảnh nhúng trên trang đã có native text
+                embedded_candidate_indices.append(i)
 
-            if final_text.strip():
+            page_states.append(
+                {
+                    "page": i + 1,
+                    "native_text": native_text,
+                    "final_text": final_text,
+                    "extraction_source": extraction_source,
+                    "ocr_used": page_ocr_used,
+                    "ocr_avg_confidence": page_conf,
+                    "ocr_low_confidence": page_low_conf,
+                    "ocr_notes": page_notes,
+                }
+            )
+
+        # --- PASS 2: Embedded image OCR using remaining image & wall-clock budget ---
+        for idx in embedded_candidate_indices:
+            page = doc[idx]
+            st = page_states[idx]
+            embedded_ocr, confs, any_low = _extract_pdf_embedded_images_ocr(
+                doc,
+                page,
+                xref_page_counts,
+                image_ocr_cache,
+                stats,
+                budget,
+                filtered_xrefs=filtered_xrefs,
+                skipped_limit_digests=skipped_limit_digests,
+            )
+            if embedded_ocr:
+                joined = "\n\n".join(embedded_ocr)
+                native_text = st["native_text"]
+                st["final_text"] = f"{native_text}\n\n[OCR Image]\n{joined}" if native_text else joined
+                st["extraction_source"] = "hybrid_ocr" if native_text else "ocr"
+                st["ocr_used"] = True
+                st["ocr_avg_confidence"] = round(sum(confs) / len(confs), 4) if confs else None
+                st["ocr_low_confidence"] = any_low
+                if any_low:
+                    stats.ocr_low_confidence_pages += 1
+                    st["ocr_notes"].append("ocr_low_confidence")
+
+        pages: list[PageText] = []
+        for st in page_states:
+            if st["final_text"].strip():
                 pages.append(
                     PageText(
-                        page=i + 1,
-                        raw_text=final_text,
+                        page=st["page"],
+                        raw_text=st["final_text"],
                         file_type="pdf",
-                        extraction_source=extraction_source,
-                        ocr_used=page_ocr_used,
-                        ocr_avg_confidence=page_conf,
-                        ocr_low_confidence=page_low_conf,
-                        ocr_backend=stats.ocr_backend if page_ocr_used else None,
-                        ocr_notes=tuple(page_notes),
+                        extraction_source=st["extraction_source"],
+                        ocr_used=st["ocr_used"],
+                        ocr_avg_confidence=st["ocr_avg_confidence"],
+                        ocr_low_confidence=st["ocr_low_confidence"],
+                        ocr_backend=stats.ocr_backend if st["ocr_used"] else None,
+                        ocr_notes=tuple(st["ocr_notes"]),
                     )
                 )
 
@@ -489,8 +572,7 @@ def _extract_docx_element_images_ocr(
         if digest_counts.get(digest, 0) >= repeat_threshold:
             stats.ocr_images_skipped_filter += 1
             continue
-        dims = _inspect_image_dimensions(blob)
-        if dims is None or not _passes_embedded_image_size(dims[0], dims[1]):
+        if not _is_informative_embedded_image_bytes(blob):
             stats.ocr_images_skipped_filter += 1
             continue
 
@@ -653,8 +735,7 @@ def _parse_docx(
             if digest_counts.get(digest, 0) >= repeat_threshold:
                 stats.ocr_images_skipped_filter += 1
                 continue
-            dims = _inspect_image_dimensions(blob)
-            if dims is None or not _passes_embedded_image_size(dims[0], dims[1]):
+            if not _is_informative_embedded_image_bytes(blob):
                 stats.ocr_images_skipped_filter += 1
                 continue
             result = _ocr_bytes_cached(blob, image_ocr_cache, stats, budget)

@@ -411,12 +411,6 @@ def build_chat_response(
                        generation_error=error_code, **conv_meta)
 
 
-def build_answer(query, evidences, intent="qa", *, method_used="hybrid_rerank"):
-    """Keep the original tuple interface for existing callers."""
-    result = build_chat_response(query, evidences, intent, method_used=method_used)
-    return result.answer, result.citations, result.confidence_score
-
-
 @lru_cache(maxsize=32)
 def _structured_rows_cached(model, array_key):
     """Build and cache the simple JSON Schema subset for Groq; Pydantic checks value constraints."""

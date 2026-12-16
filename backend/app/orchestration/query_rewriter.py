@@ -328,28 +328,6 @@ def _record_rewrite_metrics(
         metrics.retrieval_action = retrieval_action
 
 
-def _needs_resolution(query: str) -> bool:
-    """Backward-compatible helper indicating whether query needs conversational context."""
-    norm = match_text(query)
-    targets = tuple(t for t in concept_targets(query) if t.name != "Complexity")
-    if _has_explicit_pronoun(query):
-        return True
-    if targets:
-        return False
-    if (
-        _FOLLOWUP_ANAPHORA.search(norm)
-        or _REFINEMENT_RE.search(norm)
-        or _EXAMPLE_REQ_RE.search(norm)
-        or _COMPARISON_REF_RE.search(norm)
-        or _ORDINAL_FIRST_VI.search(query)
-        or _ORDINAL_SECOND_VI.search(query)
-        or _ORDINAL_FIRST_EN.search(query)
-        or _ORDINAL_SECOND_EN.search(query)
-    ):
-        return True
-    return len(norm.split()) <= 5
-
-
 def _llm_contextual_rewrite(
     clean_query: str,
     history: Sequence[object],

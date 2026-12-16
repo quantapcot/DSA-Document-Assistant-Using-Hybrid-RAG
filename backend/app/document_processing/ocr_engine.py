@@ -297,6 +297,12 @@ def _ocr_with_easyocr(
     except RuntimeError as exc:
         if gpu:
             logger.warning("EasyOCR GPU failed (%s); falling back to CPU with explicit warning.", exc)
+            try:
+                import torch
+                if torch.cuda.is_available():
+                    torch.cuda.empty_cache()
+            except Exception:
+                pass
             actual_device = "cpu"
             reader = _get_easyocr_reader(languages, False, model_dir, download_enabled)
             detections = reader.readtext(arr, detail=1, paragraph=False)
@@ -345,22 +351,6 @@ def _ocr_with_tesseract(pil_img: Image.Image, languages: tuple[str, ...]) -> OCR
         device="cpu",
         box_count=len(text.splitlines()) if text else 0,
     )
-
-
-def is_ocr_available() -> bool:
-    """Kiểm tra có ít nhất một OCR backend khả dụng hay không."""
-    try:
-        import easyocr  # noqa: F401
-        return True
-    except ImportError:
-        pass
-    try:
-        import pytesseract
-
-        pytesseract.get_tesseract_version()
-        return True
-    except Exception:
-        return False
 
 
 def extract_image_ocr(

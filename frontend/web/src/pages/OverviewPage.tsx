@@ -40,12 +40,7 @@ export function OverviewPage() {
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Tổng quan phiên học</h1>
-          <p className="mt-1 text-sm text-[var(--text-muted)]">
-            Tóm tắt tài liệu, khái niệm trích xuất và hoạt động học tập trong phiên ẩn danh hiện tại.
-          </p>
-        </div>
+        <h1 className="text-2xl font-bold tracking-tight">Tổng quan phiên học</h1>
         <div className="flex flex-wrap gap-2">
           <Button asChild variant="outline" size="sm">
             <Link to="/documents">
@@ -116,7 +111,7 @@ export function OverviewPage() {
             <CardTitle className="text-2xl">{userTurns}</CardTitle>
           </CardHeader>
           <CardContent className="text-xs text-[var(--text-muted)]">
-            {userTurns === 0 ? "Chưa có câu hỏi nào trong phiên này" : `${chatMessages.length} tin nhắn trong lịch sử cục bộ`}
+            {userTurns === 0 ? "Chưa có câu hỏi" : `${chatMessages.length} tin nhắn`}
           </CardContent>
         </Card>
 
@@ -126,7 +121,7 @@ export function OverviewPage() {
             <CardTitle className="text-base font-semibold">{quizSummary}</CardTitle>
           </CardHeader>
           <CardContent className="text-xs text-[var(--text-muted)]">
-            Mỗi bài tối đa 5 câu dựa trên tài liệu phiên
+            1–5 câu theo chủ đề
           </CardContent>
         </Card>
       </div>
@@ -146,13 +141,13 @@ export function OverviewPage() {
       ) : documents.length === 0 ? (
         <EmptyState
           icon={<UploadCloud className="h-5 w-5" aria-hidden="true" />}
-          title="Kho tài liệu của phiên đang trống"
-          description="Hãy tải lên slide bài giảng hoặc giáo trình môn Cấu trúc Dữ liệu & Giải thuật (PDF hoặc DOCX, tối đa 15 MB/tệp) để bắt đầu hỏi đáp, xem chủ đề học tập và luyện tập trắc nghiệm."
+          title="Chưa có tài liệu trong phiên"
+          description="Tải lên PDF, DOCX hoặc ảnh bài giảng DSA (tối đa 15 MB/tệp) để bắt đầu."
           action={
             <Button asChild>
               <Link to="/documents">
                 <UploadCloud className="h-4 w-4" aria-hidden="true" />
-                <span>Tải lên tài liệu đầu tiên</span>
+                <span>Tải tài liệu</span>
               </Link>
             </Button>
           }
@@ -189,79 +184,34 @@ export function OverviewPage() {
         </Card>
       )}
 
-      {/* Quick navigation cards */}
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        <Card className="flex flex-col justify-between">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-sm">
-              <FileText className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
-              <span>1. Tài liệu</span>
-            </CardTitle>
-            <CardDescription>Tải lên và quản lý tệp PDF, DOCX cho phiên học.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Button asChild variant="outline" size="sm" className="w-full justify-between">
-              <Link to="/documents">
-                <span>Mở quản lý tài liệu</span>
-                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-              </Link>
-            </Button>
-          </CardContent>
-        </Card>
-
-        <Card className="flex flex-col justify-between">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-sm">
-              <BookOpen className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
-              <span>2. Chủ đề học tập</span>
-            </CardTitle>
-            <CardDescription>Xem các khái niệm trọng tâm được rút ra từ tài liệu.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Button asChild variant="outline" size="sm" className="w-full justify-between">
-              <Link to="/study-topics">
-                <span>Xem chủ đề học tập</span>
-                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-              </Link>
-            </Button>
-          </CardContent>
-        </Card>
-
-        <Card className="flex flex-col justify-between">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-sm">
-              <MessageSquare className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
-              <span>3. Hỏi đáp AI</span>
-            </CardTitle>
-            <CardDescription>Đặt câu hỏi và nhận giải đáp kèm trích dẫn nguồn.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Button asChild variant="outline" size="sm" className="w-full justify-between">
-              <Link to="/chat">
-                <span>Bắt đầu hỏi đáp</span>
-                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-              </Link>
-            </Button>
-          </CardContent>
-        </Card>
-
-        <Card className="flex flex-col justify-between">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-sm">
-              <GraduationCap className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
-              <span>4. Trắc nghiệm</span>
-            </CardTitle>
-            <CardDescription>Tạo 1–5 câu hỏi theo 1 chủ đề DSA, làm bài và xem giải thích.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Button asChild variant="outline" size="sm" className="w-full justify-between">
-              <Link to="/quiz">
-                <span>Luyện tập Quiz</span>
-                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-              </Link>
-            </Button>
-          </CardContent>
-        </Card>
+      {/* Clickable quick navigation cards — minimal, no redundant numbering or buttons */}
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {[
+          { to: "/documents", title: "Tài liệu", hint: "PDF, DOCX, ảnh OCR", icon: FileText },
+          { to: "/study-topics", title: "Chủ đề học tập", hint: "Khái niệm & lộ trình", icon: BookOpen },
+          { to: "/chat", title: "Hỏi đáp AI", hint: "Trả lời kèm trích dẫn", icon: MessageSquare },
+          { to: "/quiz", title: "Trắc nghiệm", hint: "Kiểm tra & luyện tập", icon: GraduationCap },
+        ].map(({ to, title, hint, icon: Icon }) => (
+          <Link
+            key={to}
+            to={to}
+            className="group flex items-center justify-between gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 transition-colors hover:border-[var(--primary)] hover:bg-[var(--accent-soft)]/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
+          >
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--accent-soft)] text-[var(--primary)]">
+                <Icon className="h-4 w-4" aria-hidden="true" />
+              </div>
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold text-[var(--text)]">{title}</p>
+                <p className="truncate text-xs text-[var(--text-muted)]">{hint}</p>
+              </div>
+            </div>
+            <ArrowRight
+              className="h-4 w-4 shrink-0 text-[var(--text-muted)] transition-transform group-hover:translate-x-0.5 group-hover:text-[var(--primary)]"
+              aria-hidden="true"
+            />
+          </Link>
+        ))}
       </div>
     </div>
   );

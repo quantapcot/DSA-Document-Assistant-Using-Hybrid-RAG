@@ -2,9 +2,9 @@ name: Offline Regression CI
 
 on:
   pull_request:
-    branches: [main, integration/state-6-final]
+    branches: [main]
   push:
-    branches: [main, integration/state-6-final, "feat/**", "chore/**"]
+    branches: [main, "feat/**", "chore/**"]
 
 jobs:
   backend-offline:

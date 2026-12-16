@@ -40,7 +40,7 @@ export const DEFAULT_TIMEOUTS_SECONDS = {
   chat: 90,
   quiz: 240,
   revision: 240,
-  upload: 300,
+  upload: 390,
 } as const;
 
 const HTTP_TIMEOUT_MARGIN_SECONDS = 10;
@@ -65,6 +65,7 @@ export class DsaApiClient {
     quiz: DEFAULT_TIMEOUTS_SECONDS.quiz,
     revision: DEFAULT_TIMEOUTS_SECONDS.revision,
   };
+  private uploadTimeoutSeconds: number = DEFAULT_TIMEOUTS_SECONDS.upload;
   private onUnauthorized?: () => void;
   private workspaceScope: "guest" | "account" = "guest";
 
@@ -221,6 +222,10 @@ export class DsaApiClient {
         }
       }
     }
+    const uploadTimeout = data?.upload_timeout_seconds;
+    if (typeof uploadTimeout === "number" && uploadTimeout >= 60 && uploadTimeout <= 900) {
+      this.uploadTimeoutSeconds = uploadTimeout;
+    }
     return data;
   }
 
@@ -306,7 +311,7 @@ export class DsaApiClient {
       if (this.workspaceScope === "account") {
         xhr.setRequestHeader("X-Workspace-Scope", "account");
       }
-      xhr.timeout = (DEFAULT_TIMEOUTS_SECONDS.upload + HTTP_TIMEOUT_MARGIN_SECONDS) * 1000;
+      xhr.timeout = (this.uploadTimeoutSeconds + HTTP_TIMEOUT_MARGIN_SECONDS) * 1000;
 
       const onAbort = () => xhr.abort();
       if (signal) {

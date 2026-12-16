@@ -240,11 +240,10 @@ export function TutorPanel({
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-sm font-semibold text-[var(--text)]">AI Code Tutor</h2>
-              <Badge variant="info">Phân tích tĩnh</Badge>
-              {ragActive && <Badge variant="success">Hybrid RAG</Badge>}
+              {ragActive && <Badge variant="success">Tài liệu DSA</Badge>}
             </div>
             <p className="text-xs text-[var(--text-muted)]">
-              Hỗ trợ giải thích, gỡ lỗi tĩnh, gợi ý từng bước và kiến thức DSA từ ngữ cảnh trình soạn thảo hiện tại.
+              Giải thích, gợi ý từng bước và phân tích mã nguồn hiện tại.
             </p>
           </div>
         </div>
@@ -272,28 +271,24 @@ export function TutorPanel({
           {/* Judge status banner */}
           {!judgeActive ? (
             <div
-              className="flex items-start gap-2.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2.5 text-xs text-[var(--text)]"
+              className="flex items-start gap-2.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-[var(--text)]"
               role="note"
               data-testid="tutor-judge-unavailable-notice"
             >
-              <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+              <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
               <p className="leading-relaxed">
-                <strong>Chưa tích hợp hệ thống chấm bài Judge (chế độ phân tích tĩnh):</strong> AI Code Tutor phân tích
-                trực tiếp từ đề bài công khai, mã nguồn trong trình soạn thảo hiện tại và kho tri thức DSA (không giả
-                lập kết quả chạy hay verdict).
+                <strong>Chế độ phân tích tĩnh:</strong> Phân tích từ đề bài và mã nguồn hiện tại (chưa kết nối máy chấm).
               </p>
             </div>
           ) : (
             <div
-              className="flex items-start gap-2.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2.5 text-xs text-[var(--text)]"
+              className="flex items-start gap-2.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-[var(--text)]"
               role="note"
               data-testid="tutor-judge-active-notice"
             >
-              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+              <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
               <p className="leading-relaxed">
-                <strong>Đã tích hợp Judge (State 6.5 / 6.6.2B):</strong> Khi mã nguồn hiện tại khớp với lần Chạy thử
-                hoặc Nộp bài gần nhất đã hoàn tất, AI Code Tutor tự động đính kèm <code>submission_id</code> đã xác
-                thực phía máy chủ (chỉ dữ liệu công khai, tuyệt đối không lộ hidden testcases).
+                <strong>Kết nối kết quả chấm:</strong> Tự động đối chiếu lần Chạy thử hoặc Nộp bài gần nhất khớp với mã nguồn hiện tại (không lộ hidden testcases).
               </p>
             </div>
           )}

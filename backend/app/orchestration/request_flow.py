@@ -19,7 +19,6 @@ from app.generation.abstention import SCORE_THRESHOLDS, evidence_score
 from app.generation.llm_client import ERROR_MESSAGES, request_deadline
 from app.retrieval.hybrid_search import RetrievalEngine
 from app.retrieval.vector_store import scope_filter
-from app.schemas.contracts import Citation
 from .chat_retrieval import (
     ChatEvidence,
     _anchors,
@@ -918,9 +917,3 @@ async def execute_retrieval(
             raise
 
     return evidences, method_used
-
-
-def build_citations(evidences: list[dict[str, Any]]) -> list[Citation]:
-    """Chuyển đổi danh sách evidence chunks thành đối tượng Citation."""
-    from app.generation.citations import evidences_to_citations
-    return evidences_to_citations(evidences)

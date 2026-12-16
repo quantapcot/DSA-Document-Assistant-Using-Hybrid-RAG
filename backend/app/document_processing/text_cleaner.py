@@ -241,12 +241,6 @@ def clean_text_with_audit(
     return cleaned, stats
 
 
-def clean_text(raw_text: str, language: str = "unknown") -> str:
-    """Làm sạch văn bản thô từ PDF/DOCX (giữ nguyên chữ ký tương thích ngược)."""
-    cleaned, _ = clean_text_with_audit(raw_text, language=language)
-    return cleaned
-
-
 def clean_pages_with_audit(pages: Sequence["PageText"]) -> tuple[list["PageText"], CleaningAuditStats]:
     """Làm sạch toàn bộ các trang có nhận diện header/footer lặp lại giữa các trang."""
     from .document_parser import PageText as _PageText

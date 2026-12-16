@@ -16,11 +16,11 @@
             "problemMatcher": []
         },
         {
-            "label": "2. Start Frontend (Streamlit)",
+            "label": "2. Start Frontend (React + Vite)",
             "type": "shell",
-            "command": "python -m streamlit run app.py",
+            "command": "npm run dev -- --host 127.0.0.1 --port 5173",
             "options": {
-                "cwd": "${workspaceFolder}/frontend"
+                "cwd": "${workspaceFolder}/frontend/web"
             },
             "presentation": {
                 "reveal": "always",
@@ -30,10 +30,10 @@
             "problemMatcher": []
         },
         {
-            "label": "Run Both (Backend + Frontend)",
+            "label": "Run Both (FastAPI + React/Vite)",
             "dependsOn": [
                 "1. Start Backend (FastAPI)",
-                "2. Start Frontend (Streamlit)"
+                "2. Start Frontend (React + Vite)"
             ],
             "dependsOrder": "parallel",
             "problemMatcher": []

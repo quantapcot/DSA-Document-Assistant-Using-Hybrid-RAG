@@ -1,1 +1,1 @@
-"""Package scaffold; implementation is pending."""
+"""RAG answer, dual-mode Quiz, and Study Roadmap generation package."""

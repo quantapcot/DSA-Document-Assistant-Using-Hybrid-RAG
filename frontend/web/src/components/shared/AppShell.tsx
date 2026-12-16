@@ -61,7 +61,6 @@ export function AppShell({ children }: { children: ReactNode }) {
             </div>
             <div>
               <p className="text-sm font-bold leading-tight">DSA Study Assistant</p>
-              <p className="text-xs text-[var(--text-muted)]">Hybrid RAG Workspace</p>
             </div>
           </div>
           <Button

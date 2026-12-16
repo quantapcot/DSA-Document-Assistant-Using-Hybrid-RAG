@@ -14,8 +14,8 @@ class Settings(BaseSettings):
     HOST: str = "0.0.0.0"
     PORT: int = 8000
 
-    # ── Vector DB ────────────────────────────────────────────────────────────
-    QDRANT_URL: str = "http://localhost:6333"
+    # ── Vector DB & Practice Execution ───────────────────────────────────────
+    # Note: QDRANT_MODE / QDRANT_URL are read directly from os.environ by retrieval/config.py.
     PRACTICE_API_DATABASE_URL: SecretStr | None = None
     PRACTICE_EXECUTION_ENABLED: bool = False
     PRACTICE_EXECUTION_API_DATABASE_URL: SecretStr | None = None
@@ -74,11 +74,11 @@ class Settings(BaseSettings):
     OCR_MAX_IMAGE_PIXELS: int = Field(25_000_000, ge=1_000_000, le=100_000_000)
     OCR_MIN_CONFIDENCE: float = Field(0.25, ge=0.0, le=1.0)
     OCR_LOW_CONFIDENCE_THRESHOLD: float = Field(0.50, ge=0.0, le=1.0)
-    OCR_MAX_PAGES: int = Field(20, ge=1, le=200)
-    OCR_MAX_IMAGES: int = Field(30, ge=1, le=200)
+    OCR_MAX_PAGES: int = Field(100, ge=1, le=200)
+    OCR_MAX_IMAGES: int = Field(200, ge=1, le=500)
     # Soft per-document wall-clock deadline checked between OCR page/image calls
     # (does not forcibly preempt an in-flight EasyOCR call).
-    OCR_TIMEOUT_SECONDS: float = Field(90.0, gt=0.0, le=600.0)
+    OCR_TIMEOUT_SECONDS: float = Field(300.0, gt=0.0, le=600.0)
     OCR_MODEL_DIR: Path | None = None
 
     @property

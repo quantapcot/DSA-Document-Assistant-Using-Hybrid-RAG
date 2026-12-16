@@ -146,7 +146,7 @@ describe("Study Topics & Legacy Roadmap", () => {
     const quizBtns = within(treesSection).getAllByRole("button", { name: /Tạo Quiz/i });
     await user.click(quizBtns[0]);
     await waitFor(() => {
-      expect(screen.getByRole("heading", { name: /Luyện tập Trắc nghiệm DSA/i })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: /Trắc nghiệm DSA/i })).toBeInTheDocument();
     });
     expect((screen.getByLabelText(/Chủ đề DSA/i) as HTMLInputElement).value).toBeTruthy();
 

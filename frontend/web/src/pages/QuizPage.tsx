@@ -512,12 +512,7 @@ export function QuizPage() {
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Luyện tập Trắc nghiệm DSA</h1>
-          <p className="mt-1 text-sm text-[var(--text-muted)]">
-            Tạo từ 1 đến 5 câu hỏi trắc nghiệm theo chủ đề trong phạm vi tài liệu phiên học.
-          </p>
-        </div>
+        <h1 className="text-2xl font-bold tracking-tight">Trắc nghiệm DSA</h1>
         {quiz && (
           <Button
             type="button"
@@ -547,17 +542,14 @@ export function QuizPage() {
       {/* Quiz Setup Card */}
       {!quiz && (
         <Card>
-          <CardHeader>
-            <CardTitle>Thiết lập bài kiểm tra</CardTitle>
-            <CardDescription>
-              Nhập một chủ đề hoặc nhóm kiến thức liên quan (ví dụ: AVL, Tree &amp; BST, Dijkstra). Không gộp nhiều chủ đề rời rạc trong cùng một bài.
-            </CardDescription>
+          <CardHeader className="pb-3">
+            <CardTitle>Tạo bài trắc nghiệm</CardTitle>
           </CardHeader>
-          <CardContent className="space-y-5">
+          <CardContent className="space-y-4">
             {supportedConcepts.length > 0 && (
               <div className="space-y-2">
-                <p className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-                  Chọn nhanh chủ đề đủ bằng chứng từ Study Topics
+                <p className="text-xs font-medium text-[var(--text-muted)]">
+                  Chủ đề gợi ý từ tài liệu
                 </p>
                 <div className="flex flex-wrap gap-2">
                   {supportedConcepts.map((concept) => {
@@ -634,12 +626,15 @@ export function QuizPage() {
               </div>
 
               {/* Orthogonal Generation Mode selector: Topic-based (default) vs Document-grounded */}
-              <div className="flex flex-wrap items-center gap-3 rounded-lg border border-[var(--border)] bg-[var(--surface-muted)]/40 px-3.5 py-2.5 text-xs">
-                <span className="inline-flex items-center gap-1 font-semibold">
+              <div className="flex flex-wrap items-center gap-4 rounded-lg border border-[var(--border)] bg-[var(--surface-muted)]/40 px-3.5 py-2.5 text-xs">
+                <span className="inline-flex items-center gap-1 font-semibold text-[var(--text-muted)]">
                   <Sparkles className="h-3.5 w-3.5 text-[var(--primary)]" aria-hidden="true" />
-                  <span>Nguồn sinh câu hỏi:</span>
+                  <span>Nguồn câu hỏi:</span>
                 </span>
-                <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                <label
+                  className="inline-flex items-center gap-1.5 cursor-pointer"
+                  title="Sinh nhanh, đa dạng dạng câu hỏi DSA dựa trên chủ đề có trong tài liệu"
+                >
                   <input
                     type="radio"
                     name="quiz-generation-mode"
@@ -652,9 +647,12 @@ export function QuizPage() {
                       }))
                     }
                   />
-                  <span>Theo chủ đề (Mặc định · Nhanh &amp; đa dạng)</span>
+                  <span>Theo chủ đề</span>
                 </label>
-                <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                <label
+                  className="inline-flex items-center gap-1.5 cursor-pointer"
+                  title="Truy xuất tài liệu và gắn trích dẫn nguồn cho từng câu hỏi"
+                >
                   <input
                     type="radio"
                     name="quiz-generation-mode"
@@ -667,14 +665,17 @@ export function QuizPage() {
                       }))
                     }
                   />
-                  <span>Bám sát tài liệu (Có trích dẫn đoạn nguồn)</span>
+                  <span>Bám sát tài liệu</span>
                 </label>
               </div>
 
               {isAccountQuizMode && (
-                <div className="flex flex-wrap items-center gap-3 rounded-lg border border-[var(--border)] bg-[var(--surface-muted)]/50 px-3.5 py-2.5 text-xs">
-                  <span className="font-semibold">Chế độ làm bài (Tài khoản):</span>
-                  <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                <div className="flex flex-wrap items-center gap-4 rounded-lg border border-[var(--border)] bg-[var(--surface-muted)]/50 px-3.5 py-2.5 text-xs">
+                  <span className="font-semibold text-[var(--text-muted)]">Chế độ:</span>
+                  <label
+                    className="inline-flex items-center gap-1.5 cursor-pointer"
+                    title="Ẩn đáp án cho đến khi nộp bài, máy chủ chấm điểm và cập nhật tiến độ"
+                  >
                     <input
                       type="radio"
                       name="quiz-mode"
@@ -684,9 +685,12 @@ export function QuizPage() {
                         setQuizState((prev) => ({ ...prev, quizMode: "exam" as QuizMode }))
                       }
                     />
-                    <span>Kiểm tra (Ẩn đáp án, máy chủ chấm điểm)</span>
+                    <span>Kiểm tra (ẩn đáp án)</span>
                   </label>
-                  <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                  <label
+                    className="inline-flex items-center gap-1.5 cursor-pointer"
+                    title="Xem đáp án và giải thích ngay sau khi xác nhận từng câu"
+                  >
                     <input
                       type="radio"
                       name="quiz-mode"
@@ -696,7 +700,7 @@ export function QuizPage() {
                         setQuizState((prev) => ({ ...prev, quizMode: "practice" as QuizMode }))
                       }
                     />
-                    <span>Luyện tập (Xem đáp án ngay sau khi xác nhận từng câu)</span>
+                    <span>Luyện tập (xem ngay)</span>
                   </label>
                 </div>
               )}

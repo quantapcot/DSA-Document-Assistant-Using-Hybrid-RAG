@@ -366,8 +366,9 @@ describe("Problem Bank Page (/practice)", () => {
     expect(main().getByText("Merge Intervals")).toBeVisible();
     expect(main().getByTestId("practice-results-summary")).toHaveTextContent("1–8 trong tổng số 8 bài tập");
 
-    // Dynamic topics with counts from GET /api/practice/topics
-    const topicGroup = main().getByRole("group", { name: "Lọc theo chủ đề" });
+    // Dynamic topics with counts from GET /api/practice/topics inside collapsible popover
+    await user.click(main().getByTestId("practice-topic-dropdown-trigger"));
+    let topicGroup = main().getByRole("group", { name: "Lọc theo chủ đề" });
     expect(within(topicGroup).getByRole("button", { name: /Array\s*4/i })).toBeVisible();
     expect(within(topicGroup).getByRole("button", { name: /Dynamic Programming\s*2/i })).toBeVisible();
 
@@ -380,6 +381,8 @@ describe("Problem Bank Page (/practice)", () => {
     expect(main().getByText("Maximum Subarray")).toBeVisible();
 
     // Combine with topic filter: Array (medium + array -> Maximum Subarray, Merge Intervals)
+    await user.click(main().getByTestId("practice-topic-dropdown-trigger"));
+    topicGroup = main().getByRole("group", { name: "Lọc theo chủ đề" });
     await user.click(within(topicGroup).getByRole("button", { name: /Array\s*4/i }));
     await waitFor(() => {
       expect(main().getByTestId("practice-results-summary")).toHaveTextContent("1–2 trong tổng số 2 bài tập");
