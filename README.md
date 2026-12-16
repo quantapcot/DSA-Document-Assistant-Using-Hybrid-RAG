@@ -55,14 +55,14 @@ Dự án được thực hiện bởi nhóm **8 thành viên** theo cơ cấu ph
 
 | # | Họ và tên | MSSV | Vai trò chính | Đóng góp chính (xác minh từ Git & tài liệu) | GitHub |
 | :-: | :--- | :---: | :--- | :--- | :--- |
-| 1 | **Minh Quân** *(cần bổ sung họ đầy đủ)* | `[Cần bổ sung]` | Tech Lead · Retrieval & Full-Stack Integration | Triển khai & tối ưu Hybrid Retrieval/BGE Reranker, OCR State 8.1/9.1, Conversational RAG, Dual-mode Quiz, 18 bài DSA + Judge0 2 MiB & lifecycle fix, UI/UX Polish State 9. | [@quantapcot](https://github.com/quantapcot) |
-| 2 | **Nguyễn Minh Cường** | `[Cần bổ sung]` | Project Owner · Platform Architecture & Evaluation | Thiết kế & triển khai Auth/PostgreSQL 16, Practice Catalog & Execution Queue, AI Code Tutor, Learning Dashboard, State 4/7 Ground Truth Sign-off & Academic Closure. | [@NguyenMinhCuong](https://github.com/NguyenMinhCuong) |
-| 3 | **DanhHocCode** *(cần bổ sung họ tên)* | `[Cần bổ sung]` | Document Processing & OCR Foundation (B1) | Xây dựng bộ dữ liệu DSA song ngữ Việt–Anh, pipeline tiền xử lý tài liệu B1 và nền tảng tích hợp EasyOCR song ngữ (PR #14). | [@DanhHocCode](https://github.com/DanhHocCode) |
-| 4 | **Bao Dang** *(cần bổ sung họ tên đầy đủ)* | `[Cần bổ sung]` | Frontend Engineering | Xây dựng giao diện Problem Bank luyện code và tinh gọn UI/từ ngữ Frontend (PR #24). | [@baodang11](https://github.com/baodang11) |
-| 5 | **phutrong666777-oss** *(cần bổ sung họ tên)* | `[Cần bổ sung]` | Backend Generation & Infrastructure (A2/A3/C2) | Khởi tạo hạ tầng dự án, tích hợp Generation C2, Document Management API, Docker giai đoạn đầu và hướng dẫn chạy VS Code. | [@phutrong666777-oss](https://github.com/phutrong666777-oss) |
-| 6 | **Kiến Quốc** *(cần bổ sung họ đầy đủ)* | `[Cần bổ sung]` | Study Feature Quality & Guardrails | Cải thiện tỷ lệ sinh đủ 5 câu Quiz và cơ chế từ chối chủ đề không có trong tài liệu tải lên. | `[Cần bổ sung]` |
-| 7 | **Van An** *(cần bổ sung họ đầy đủ)* | `[Cần bổ sung]` | React/Vite Frontend Foundation (State 5) | Khởi tạo và bàn giao ứng dụng React + Vite + TypeScript dưới `frontend/web/` cùng nhật ký kiểm thử State 5. | `[Cần bổ sung]` |
-| 8 | **restinsofa** *(cần bổ sung họ tên)* | `[Cần bổ sung]` | Docker & Runtime Infrastructure | Cấu hình và tích hợp môi trường Docker Compose (PR #23). | [@restinsofa](https://github.com/restinsofa) |
+| 1 | **Trương Minh Quân** | `25127126` | Tech Lead · Retrieval & Full-Stack Integration | Triển khai & tối ưu Hybrid Retrieval/BGE Reranker, OCR State 8.1/9.1, Conversational RAG, Dual-mode Quiz, 18 bài DSA + Judge0 2 MiB & lifecycle fix, UI/UX Polish State 9. | [@quantapcot](https://github.com/quantapcot) |
+| 2 | **Nguyễn Minh Cường** | `25127286` | Project Owner · Platform Architecture & Evaluation | Thiết kế & triển khai Auth/PostgreSQL 16, Practice Catalog & Execution Queue, AI Code Tutor, Learning Dashboard, State 4/7 Ground Truth Sign-off & Academic Closure. | [@NguyenMinhCuong](https://github.com/NguyenMinhCuong) |
+| 3 | **Nguyễn Thanh Danh** | `25127291` | Document Processing & OCR Foundation (B1) | Xây dựng bộ dữ liệu DSA song ngữ Việt–Anh, pipeline tiền xử lý tài liệu B1 và nền tảng tích hợp EasyOCR song ngữ (PR #14). | [@DanhHocCode](https://github.com/DanhHocCode) |
+| 4 | **Đặng Phan Gia Bảo** | `25127016` | Frontend Engineering | Xây dựng giao diện Problem Bank luyện code và tinh gọn UI/từ ngữ Frontend (PR #24). | [@baodang11](https://github.com/baodang11) |
+| 5 | **phutrong666777-oss** *(cần bổ sung họ tên)* | `25127534` | Backend Generation & Infrastructure (A2/A3/C2) | Khởi tạo hạ tầng dự án, tích hợp Generation C2, Document Management API, Docker giai đoạn đầu và hướng dẫn chạy VS Code. | [@phutrong666777-oss](https://github.com/phutrong666777-oss) |
+| 6 | **Hứa Kiến Quốc** | `25127130` | Study Feature Quality & Guardrails | Cải thiện tỷ lệ sinh đủ 5 câu Quiz và cơ chế từ chối chủ đề không có trong tài liệu tải lên. | `[Cần bổ sung]` |
+| 7 | **NGuyễn Văn An** | `25127010` | React/Vite Frontend Foundation (State 5) | Khởi tạo và bàn giao ứng dụng React + Vite + TypeScript dưới `frontend/web/` cùng nhật ký kiểm thử State 5. | `[Cần bổ sung]` |
+| 8 | **Nguyễn Phú Nguyên Vũ** | `25127172` | Docker & Runtime Infrastructure | Cấu hình và tích hợp môi trường Docker Compose (PR #23). | [@restinsofa](https://github.com/restinsofa) |
 
 ---
 
