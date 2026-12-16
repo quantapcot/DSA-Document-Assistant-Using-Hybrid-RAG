@@ -1,0 +1,160 @@
+{
+  "manifest_version": "final_evaluation_v1",
+  "generated_utc": "2026-12-16T15:54:45.540271+00:00",
+  "total_consolidated_figures": 12,
+  "total_panels": 62,
+  "figures": [
+    {
+      "figure_id": "fig01_corpus_chunking_indexing",
+      "png_path": "evaluation/final/figures/png/fig01_corpus_chunking_indexing.png",
+      "svg_path": "evaluation/final/figures/svg/fig01_corpus_chunking_indexing.svg",
+      "png_bytes": 939494,
+      "svg_bytes": 90536,
+      "png_sha256": "4f0d0e82317e5e75b10675450c53552a3bfa13807f17e870946182f3f049ef09",
+      "svg_sha256": "a85bce86cd15aea63fae0a208d74d42821796f61af3347fb2429af39b7e606dd",
+      "panel_count": 6
+    },
+    {
+      "figure_id": "fig02_embedding_retrieval_quality",
+      "png_path": "evaluation/final/figures/png/fig02_embedding_retrieval_quality.png",
+      "svg_path": "evaluation/final/figures/svg/fig02_embedding_retrieval_quality.svg",
+      "png_bytes": 1267996,
+      "svg_bytes": 142916,
+      "png_sha256": "4e6ab825359ab6a04c7609231e73cbe534a765f9cc51dabee5818ea6f5d4406f",
+      "svg_sha256": "cc62aa8f83dcd48374c3859395099b3e40c2957dc41eec45aea45f7e4d9d8a9b",
+      "panel_count": 6
+    },
+    {
+      "figure_id": "fig03_evidence_coverage_context_packing",
+      "png_path": "evaluation/final/figures/png/fig03_evidence_coverage_context_packing.png",
+      "svg_path": "evaluation/final/figures/svg/fig03_evidence_coverage_context_packing.svg",
+      "png_bytes": 1067789,
+      "svg_bytes": 113921,
+      "png_sha256": "89d18114a7db7449c23071dda115e0ec5672302cd69d13bc16352498cb8981b5",
+      "svg_sha256": "5efcb5b18e7208748497c41f927df41ab1c602a9783a6f5efc3b2277d81b7c4e",
+      "panel_count": 6
+    },
+    {
+      "figure_id": "fig04_retrieval_performance_resources",
+      "png_path": "evaluation/final/figures/png/fig04_retrieval_performance_resources.png",
+      "svg_path": "evaluation/final/figures/svg/fig04_retrieval_performance_resources.svg",
+      "png_bytes": 918096,
+      "svg_bytes": 117455,
+      "png_sha256": "7db0e72c1fe15418b3ea63c0bc4db492bd6c141a07501e70012fc5477d582f90",
+      "svg_sha256": "5e621478da9adbc14517c42b71a05c734a3f0f14ba611b0047bdf47c0c5a03ac",
+      "panel_count": 6
+    },
+    {
+      "figure_id": "fig05_chat_answer_generation_quality",
+      "png_path": "evaluation/final/figures/png/fig05_chat_answer_generation_quality.png",
+      "svg_path": "evaluation/final/figures/svg/fig05_chat_answer_generation_quality.svg",
+      "png_bytes": 911344,
+      "svg_bytes": 87143,
+      "png_sha256": "6e667c1cac8a539609d7e6f54da6467e5f5c0648154364807923414f6bcc789e",
+      "svg_sha256": "24f8c17bcd088545c4b3c622790fdbc69b0ded9f5a62c29e8d6624c5ab79c98e",
+      "panel_count": 6
+    },
+    {
+      "figure_id": "fig06_quiz_generation_verification",
+      "png_path": "evaluation/final/figures/png/fig06_quiz_generation_verification.png",
+      "svg_path": "evaluation/final/figures/svg/fig06_quiz_generation_verification.svg",
+      "png_bytes": 941453,
+      "svg_bytes": 99519,
+      "png_sha256": "7acd87e6aa4f4dad22a0d7cc5a590c7a2d290a3c8d07b3138644442aa961c151",
+      "svg_sha256": "2ee788818c0e773d3fd1a72ac184e9c047e50f67cab627add6c877a4fe565dea",
+      "panel_count": 6
+    },
+    {
+      "figure_id": "fig07_study_topics_learning_roadmap",
+      "png_path": "evaluation/final/figures/png/fig07_study_topics_learning_roadmap.png",
+      "svg_path": "evaluation/final/figures/svg/fig07_study_topics_learning_roadmap.svg",
+      "png_bytes": 776274,
+      "svg_bytes": 62880,
+      "png_sha256": "9b70ee7907d077333270d272f8b68b34388a47ede6eca08ddddba441b81ac134",
+      "svg_sha256": "198e87c1f82ba3e421a5953d332f816bc70479b2a1806a8ca0273da3820c6704",
+      "panel_count": 4
+    },
+    {
+      "figure_id": "fig08_conversational_rag_context_awareness",
+      "png_path": "evaluation/final/figures/png/fig08_conversational_rag_context_awareness.png",
+      "svg_path": "evaluation/final/figures/svg/fig08_conversational_rag_context_awareness.svg",
+      "png_bytes": 803157,
+      "svg_bytes": 77724,
+      "png_sha256": "5ce7be52f70815808f6fc7e49790918013e94449408d41e1153c06499a6fdd29",
+      "svg_sha256": "ea250bfe9558e7d90dcd24459e3f91030fc69cdfa1c85f1a9bd1f0cde5d6e2a2",
+      "panel_count": 4
+    },
+    {
+      "figure_id": "fig09_robustness_safety_reliability",
+      "png_path": "evaluation/final/figures/png/fig09_robustness_safety_reliability.png",
+      "svg_path": "evaluation/final/figures/svg/fig09_robustness_safety_reliability.svg",
+      "png_bytes": 708096,
+      "svg_bytes": 62613,
+      "png_sha256": "db2913d6a851f5c3006edd3d79f2889e9322624c3bd5349322f471fdc4c41777",
+      "svg_sha256": "e7e11ac20c6371f563965fa6d968bf774a4f429c626cfcae78cbff7b8f70b9fc",
+      "panel_count": 4
+    },
+    {
+      "figure_id": "fig10_e2e_performance_token_efficiency",
+      "png_path": "evaluation/final/figures/png/fig10_e2e_performance_token_efficiency.png",
+      "svg_path": "evaluation/final/figures/svg/fig10_e2e_performance_token_efficiency.svg",
+      "png_bytes": 886905,
+      "svg_bytes": 97477,
+      "png_sha256": "ad0b5503ff828e62ea6a5c76cc875d65b750a40fe445e09588120d804b3d1191",
+      "svg_sha256": "c33d95eb84f262123c25d7887db1e89f3fe1e5d4d9a0dd13808cee149deb88af",
+      "panel_count": 6
+    },
+    {
+      "figure_id": "fig11_ablation_statistics_research",
+      "png_path": "evaluation/final/figures/png/fig11_ablation_statistics_research.png",
+      "svg_path": "evaluation/final/figures/svg/fig11_ablation_statistics_research.svg",
+      "png_bytes": 855299,
+      "svg_bytes": 80132,
+      "png_sha256": "5c3ac60c66219be2e26c06ce141d4969a784a8a1cea8d1764d5ef1dd9e7d1ba9",
+      "svg_sha256": "f62cef6959e91a495b805c5284d6bfd384dc7a7f7c334931aa1c03f69e48e285",
+      "panel_count": 4
+    },
+    {
+      "figure_id": "fig12_functional_testing_final_acceptance",
+      "png_path": "evaluation/final/figures/png/fig12_functional_testing_final_acceptance.png",
+      "svg_path": "evaluation/final/figures/svg/fig12_functional_testing_final_acceptance.svg",
+      "png_bytes": 921121,
+      "svg_bytes": 71711,
+      "png_sha256": "55e72e78090ba2b2a0f591415fd9a09dfc8b44879c1bf2a30969349681a04e53",
+      "svg_sha256": "55cff4057c9d352977bc5ac4a8f72c3c21c4cfb77e1c781d6faaab834ed6352b",
+      "panel_count": 4
+    }
+  ],
+  "data_tables": [
+    {
+      "path": "evaluation/final/data/acceptance_matrix.csv",
+      "bytes": 6209,
+      "sha256": "68d69dc6cc8804e074c21b6c022019575b1ae55e27abe307aa03b8161c95b366"
+    },
+    {
+      "path": "evaluation/final/data/consolidated_metrics.csv",
+      "bytes": 106768,
+      "sha256": "473aad1aa09326dc98131328ae588464b475da3d10580083ecea6161b9c90710"
+    },
+    {
+      "path": "evaluation/final/data/discrepancies_and_corrections.csv",
+      "bytes": 4050,
+      "sha256": "04f1055fb7a07ecf91ab54d4564ccc7234c58e813277b365d35b5cf0b05bf317"
+    },
+    {
+      "path": "evaluation/final/data/evaluation_inventory.csv",
+      "bytes": 16313,
+      "sha256": "52e708438c3ab81a06d4cd7ae6b9be415281c0a981405dd93c8475c13207e3d1"
+    },
+    {
+      "path": "evaluation/final/data/evidence_traceability.csv",
+      "bytes": 3138,
+      "sha256": "788777cc157a16e9f8e8c36e8e133809ab613635386c24ca7479a3c7096fed03"
+    },
+    {
+      "path": "evaluation/final/data/figure_coverage_mapping.csv",
+      "bytes": 9715,
+      "sha256": "7191446368fc674bec161593284368289f4d26f6ac32f05d284120abac32a47a"
+    }
+  ]
+}
