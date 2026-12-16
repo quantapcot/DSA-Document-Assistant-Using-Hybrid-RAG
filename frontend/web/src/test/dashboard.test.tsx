@@ -231,7 +231,7 @@ describe("State 6.7.5: Personal Dashboard Page", () => {
       </QueryClientProvider>,
     );
 
-    expect(await screen.findByText("Đăng nhập để xem tiến độ & lịch sử học tập")).toBeInTheDocument();
+    expect(await screen.findByText("Đăng nhập để theo dõi tiến độ")).toBeInTheDocument();
   });
 
   it("renders State 6.7.6 Coding Practice Progress card when execution integration is active", async () => {

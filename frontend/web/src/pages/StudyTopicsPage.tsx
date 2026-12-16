@@ -213,12 +213,7 @@ export function StudyTopicsPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">Chủ đề học tập & Ôn tập</h1>
-        <p className="mt-1 text-sm text-[var(--text-muted)]">
-          Tổng hợp khái niệm DSA trích xuất trực tiếp từ tài liệu trong phiên.
-        </p>
-      </div>
+      <h1 className="text-2xl font-bold tracking-tight">Chủ đề &amp; Ôn tập</h1>
 
       <Tabs defaultValue="study-topics">
         <TabsList aria-label="Chế độ xem ôn tập">
@@ -233,30 +228,10 @@ export function StudyTopicsPage() {
         </TabsList>
 
         <TabsContent value="study-topics" className="space-y-5">
-          {/* Filter & Controls */}
+          {/* Compact Filter Bar */}
           <Card>
-            <CardHeader>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <CardTitle>Lọc khái niệm từ tài liệu hiện tại</CardTitle>
-                  <CardDescription>
-                    Ưu tiên các khái niệm <strong>Đầy đủ bằng chứng</strong> khi tạo bài kiểm tra trắc nghiệm.
-                  </CardDescription>
-                </div>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => void topicsQuery.refetch()}
-                  loading={topicsQuery.isFetching}
-                >
-                  <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Làm mới chủ đề</span>
-                </Button>
-              </div>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <form onSubmit={handleApplyFilter} className="flex flex-col gap-3 sm:flex-row sm:items-start">
+            <CardContent className="space-y-3 p-4">
+              <form onSubmit={handleApplyFilter} className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
                 <div className="flex-1">
                   <label htmlFor="study-topic-filter" className="sr-only">
                     Lọc theo tên khái niệm, alias hoặc nhóm chủ đề
@@ -271,7 +246,7 @@ export function StudyTopicsPage() {
                         setFilterInput(e.target.value);
                         if (filterError) setFilterError(null);
                       }}
-                      placeholder="Lọc theo chủ đề hoặc nhóm (ví dụ: Tree, AVL, Dijkstra, Graphs)…"
+                      placeholder="Lọc chủ đề (ví dụ: Tree, AVL, Dijkstra)…"
                       className="pl-9"
                     />
                   </div>
@@ -282,24 +257,34 @@ export function StudyTopicsPage() {
                   )}
                 </div>
 
-                <div className="flex flex-wrap gap-2">
-                  <Button type="submit" disabled={topicsQuery.isFetching}>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button type="submit" size="sm" disabled={topicsQuery.isFetching}>
                     Lọc
                   </Button>
                   {studyTopicsState.topicFilter && (
-                    <Button type="button" variant="outline" onClick={handleClearFilter}>
-                      Xóa bộ lọc
+                    <Button type="button" variant="outline" size="sm" onClick={handleClearFilter}>
+                      Xóa lọc
                     </Button>
                   )}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => void topicsQuery.refetch()}
+                    loading={topicsQuery.isFetching}
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Làm mới</span>
+                  </Button>
                 </div>
               </form>
 
-              <label className="inline-flex cursor-pointer items-center gap-2 text-sm">
+              <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-[var(--text-muted)]">
                 <input
                   type="checkbox"
                   checked={studyTopicsState.includeMentionedOnly}
                   onChange={(e) => handleToggleMentioned(e.target.checked)}
-                  className="h-4 w-4 rounded border-[var(--border-strong)] accent-[var(--primary)]"
+                  className="h-3.5 w-3.5 rounded border-[var(--border-strong)] accent-[var(--primary)]"
                 />
                 <span>Hiển thị cả khái niệm chỉ nhắc qua</span>
               </label>
@@ -372,7 +357,7 @@ export function StudyTopicsPage() {
                   </CardContent>
                 </Card>
               </div>
-              {data.warnings.length > 0 && (
+              {data.warnings.length > 0 && topics.length > 0 && (
                 <div
                   role="status"
                   className="rounded-xl border border-[var(--warning-border)] bg-[var(--warning-bg)] px-4 py-3 text-sm text-[var(--warning-text)]"
@@ -487,15 +472,8 @@ export function StudyTopicsPage() {
 
         <TabsContent value="legacy-roadmap" className="space-y-5">
           <Card>
-            <CardHeader>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <CardTitle>Lộ trình ôn tập theo chủ đề</CardTitle>
-                  <CardDescription>
-                    Gợi ý các bước ôn tập theo trình tự cho một chủ đề dựa trên tài liệu hiện tại.
-                  </CardDescription>
-                </div>
-              </div>
+            <CardHeader className="pb-3">
+              <CardTitle>Lộ trình ôn tập</CardTitle>
             </CardHeader>
             <CardContent>
               <form onSubmit={handleGenerateRoadmap} className="flex flex-col gap-3 sm:flex-row sm:items-start">

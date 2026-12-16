@@ -22,6 +22,7 @@ async def health_check():
             task: settings.request_timeout(task)
             for task in ("chat", "quiz", "revision")
         },
+        "upload_timeout_seconds": int(settings.OCR_TIMEOUT_SECONDS) + 90,
     }
 
 

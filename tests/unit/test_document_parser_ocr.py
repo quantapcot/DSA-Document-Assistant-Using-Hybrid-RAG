@@ -685,3 +685,185 @@ def test_upload_api_persists_partial_ocr_warnings_in_documents_list(tmp_path, mo
             assert any("bỏ qua OCR cho 2 trang" in w for w in doc["ocr_warnings"])
     finally:
         client.close()
+
+
+# ---------------------------------------------------------------------------
+# State 9.1 — Two-Pass Priority, Smart Decorative Filter & Partial Replace
+# ---------------------------------------------------------------------------
+
+def test_state9_two_pass_prioritizes_scanned_pages_before_embedded_images(tmp_path, monkeypatch):
+    """Pass 1 MUST OCR scanned pages across the whole PDF before Pass 2 spends budget on embedded images."""
+    pdf_path = tmp_path / "priority_two_pass.pdf"
+    diag1 = _make_text_image_bytes("Embedded Diagram One BFS", size=(500, 160))
+    diag2 = _make_text_image_bytes("Embedded Diagram Two DFS", size=(500, 160))
+    scan3 = _make_text_image_bytes("Scanned Page Three Dijkstra", size=(800, 220))
+
+    with pymupdf.open() as doc:
+        p1 = doc.new_page(width=600, height=500)
+        p1.insert_textbox(pymupdf.Rect(30, 30, 560, 150), "Page 1 native text about Breadth First Search traversal with queues.")
+        p1.insert_image(pymupdf.Rect(30, 180, 530, 340), stream=diag1)
+
+        p2 = doc.new_page(width=600, height=500)
+        p2.insert_textbox(pymupdf.Rect(30, 30, 560, 150), "Page 2 native text about Depth First Search recursion and stacks.")
+        p2.insert_image(pymupdf.Rect(30, 180, 530, 340), stream=diag2)
+
+        p3 = doc.new_page(width=600, height=250)
+        p3.insert_image(pymupdf.Rect(20, 20, 580, 220), stream=scan3)
+        doc.save(str(pdf_path))
+
+    clock = [100.0]
+
+    def fake_monotonic() -> float:
+        return clock[0]
+
+    def fake_ocr(_bytes: bytes, **kwargs) -> OCRResult:
+        # First OCR call consumes entire soft deadline so only 1 OCR call can run
+        clock[0] += 10.0
+        return OCRResult(
+            text="Scanned Page Three Dijkstra shortest path priority queue.",
+            status="ok",
+            avg_confidence=0.91,
+            low_confidence=False,
+            backend="easyocr",
+            device="cpu",
+            box_count=3,
+        )
+
+    monkeypatch.setattr(document_parser.time, "monotonic", fake_monotonic)
+    monkeypatch.setattr(ocr_engine, "extract_image_ocr", fake_ocr)
+
+    pages, stats = parse_document_with_stats(pdf_path, use_ocr=True, ocr_timeout_seconds=5.0)
+    # Page 3 (scanned) MUST have been OCR'd first!
+    assert stats.ocr_pages_processed == 1
+    assert stats.ocr_images_processed == 0
+    assert stats.ocr_timed_out is True
+    by_page = {p.page: p for p in pages}
+    assert by_page[1].extraction_source == "native"
+    assert by_page[2].extraction_source == "native"
+    assert by_page[3].extraction_source == "ocr"
+    assert "Dijkstra" in by_page[3].raw_text
+
+
+def test_state9_filters_flat_blank_and_extreme_banner_images_while_preserving_diagrams(tmp_path, monkeypatch):
+    """Flat solid backgrounds and >12:1 decorative strips are skipped while real diagram images are OCR'd."""
+    pdf_path = tmp_path / "decorative_vs_diagram.pdf"
+    flat_box = _make_blank_image_bytes(size=(400, 200))
+    thin_banner = _make_text_image_bytes("Header line", size=(1300, 50))
+    real_diagram = _make_text_image_bytes("AVL Left Right Rotation Diagram", size=(500, 160))
+
+    with pymupdf.open() as doc:
+        page = doc.new_page(width=600, height=700)
+        page.insert_textbox(
+            pymupdf.Rect(30, 30, 560, 140),
+            "AVL Trees maintain height balance factor in {-1, 0, +1} at every node.",
+        )
+        page.insert_image(pymupdf.Rect(30, 160, 430, 360), stream=flat_box)
+        page.insert_image(pymupdf.Rect(30, 380, 560, 405), stream=thin_banner)
+        page.insert_image(pymupdf.Rect(30, 430, 530, 590), stream=real_diagram)
+        doc.save(str(pdf_path))
+
+    ocr_calls = 0
+
+    def counting_ocr(_bytes: bytes, **kwargs) -> OCRResult:
+        nonlocal ocr_calls
+        ocr_calls += 1
+        return OCRResult(
+            text="AVL Left Right Rotation Diagram balance factor",
+            status="ok",
+            avg_confidence=0.90,
+            low_confidence=False,
+            backend="easyocr",
+            device="cpu",
+            box_count=3,
+        )
+
+    monkeypatch.setattr(ocr_engine, "extract_image_ocr", counting_ocr)
+
+    pages, stats = parse_document_with_stats(pdf_path, use_ocr=True, extract_embedded_images=True)
+    assert ocr_calls == 1
+    assert stats.ocr_images_processed == 1
+    assert stats.ocr_images_skipped_filter == 2
+    assert stats.ocr_partial is False
+    assert "[OCR Image]" in pages[0].raw_text
+    assert "AVL Left Right Rotation Diagram" in pages[0].raw_text
+
+
+def test_state9_replace_partial_ocr_document_removes_old_chunks_without_duplicates(tmp_path, monkeypatch):
+    """Re-uploading a partial-OCR PDF replaces stale chunks cleanly with 0 duplicate chunks and clears ocr_partial."""
+    from fastapi.testclient import TestClient
+
+    app, engine, client = _build_test_app(tmp_path, monkeypatch)
+    monkeypatch.setattr(document_parser.settings, "OCR_MAX_PAGES", 1)
+
+    page_counter = [0]
+
+    def fake_ocr(_bytes: bytes, **kwargs) -> OCRResult:
+        page_counter[0] += 1
+        return OCRResult(
+            text=(
+                f"Trang {page_counter[0]} về thuật toán tìm đường đi ngắn nhất Dijkstra và Bellman-Ford "
+                f"trên đồ thị có trọng số với hàng đợi ưu tiên min-heap có độ phức tạp O((V + E) log V)."
+            ),
+            status="ok",
+            avg_confidence=0.92,
+            low_confidence=False,
+            backend="easyocr",
+            device="cpu",
+            box_count=2,
+        )
+
+    monkeypatch.setattr(ocr_engine, "extract_image_ocr", fake_ocr)
+
+    three_page_scan = _make_scanned_pdf(
+        tmp_path / "graph_slides.pdf",
+        ["Graph Page 1", "Graph Page 2", "Graph Page 3"],
+    ).read_bytes()
+
+    try:
+        with TestClient(app) as api:
+            # 1. First upload hits OCR_MAX_PAGES=1 -> partial (1 page indexed)
+            r1 = api.post(
+                "/api/upload",
+                files={"file": ("graph_slides.pdf", three_page_scan)},
+                data={"workspace_id": "ocr-replace-ws", "corpus_id": "user-uploads"},
+            )
+            assert r1.status_code == 200, r1.text
+            b1 = r1.json()
+            assert b1["ocr_audit"]["ocr_partial"] is True
+            assert b1["ocr_audit"]["ocr_pages_processed"] == 1
+            first_doc_id = b1["document_id"]
+
+            # 2. Re-upload same filename after raising OCR_MAX_PAGES -> full 3 pages, replaced cleanly, 0 duplicate chunks
+            monkeypatch.setattr(document_parser.settings, "OCR_MAX_PAGES", 10)
+            r2 = api.post(
+                "/api/upload",
+                files={"file": ("graph_slides.pdf", three_page_scan)},
+                data={"workspace_id": "ocr-replace-ws", "corpus_id": "user-uploads"},
+            )
+            assert r2.status_code == 200, r2.text
+            b2 = r2.json()
+            assert b2["replaced"] is True
+            assert b2["ocr_audit"]["ocr_partial"] is False
+            assert b2["ocr_audit"]["ocr_pages_processed"] == 3
+            assert b2["document_id"] == first_doc_id
+
+            # Verify /api/documents lists ONLY 1 document with updated non-partial state and no orphan chunks
+            listed = api.get(
+                "/api/documents",
+                params={"workspace_id": "ocr-replace-ws", "corpus_id": "user-uploads"},
+            )
+            assert listed.status_code == 200, listed.text
+            docs = listed.json()["documents"]
+            assert len(docs) == 1
+            assert docs[0]["document_id"] == b2["document_id"]
+            assert docs[0]["page_count"] == 3
+            assert docs[0]["ocr_partial"] is False
+            assert docs[0]["ocr_warnings"] == []
+
+            # Verify exact point count in Qdrant equals chunk_count (zero orphan chunks from prior partial upload)
+            points, _ = client.scroll(collection_name=engine.config.collection, limit=100, with_payload=True)
+            assert len(points) == docs[0]["chunk_count"]
+            assert len(points) == 3
+            assert all(pt.payload.get("document_id") == b2["document_id"] for pt in points)
+    finally:
+        client.close()

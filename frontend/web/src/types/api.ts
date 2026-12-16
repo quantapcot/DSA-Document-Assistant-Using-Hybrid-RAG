@@ -11,6 +11,7 @@ export interface HealthResponse {
   environment: string;
   version: string;
   study_request_timeouts: StudyTimeouts;
+  upload_timeout_seconds?: number;
 }
 
 export interface ReadyResponse {

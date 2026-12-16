@@ -2,6 +2,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   FileText,
+  HelpCircle,
   Loader2,
   RefreshCw,
   Search,
@@ -279,8 +280,18 @@ export function DocumentsPage() {
 
       {/* Upload Dropzone */}
       <Card>
-        <CardHeader>
-          <CardTitle>Tải lên tài liệu mới</CardTitle>
+        <CardHeader className="flex flex-row items-center justify-between gap-3 pb-3">
+          <CardTitle>Tải lên tài liệu</CardTitle>
+          <details className="relative text-xs text-[var(--text-muted)]">
+            <summary className="inline-flex cursor-pointer list-none items-center gap-1 rounded-md px-2 py-1 hover:bg-[var(--surface-muted)] hover:text-[var(--text)]">
+              <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Hỗ trợ OCR</span>
+            </summary>
+            <div className="mt-1.5 max-w-md rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3 text-xs leading-relaxed text-[var(--text-muted)] shadow-sm">
+              Hệ thống tự động áp dụng OCR tiếng Việt/Anh cho PDF scan, ảnh nhúng chứa chữ và ảnh PNG/JPG tải lên.
+              OCR ưu tiên trích xuất văn bản gốc và trang scan trước, đồng thời lọc ảnh trang trí/lặp lại (không thay thế phân tích đầy đủ sơ đồ hay công thức toán phức tạp).
+            </div>
+          </details>
         </CardHeader>
         <CardContent className="space-y-4">
           <div
@@ -301,21 +312,18 @@ export function DocumentsPage() {
             onDragLeave={() => setIsDragging(false)}
             onDrop={handleDrop}
             className={cn(
-              "flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed px-6 py-8 text-center transition-colors",
+              "flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed px-6 py-7 text-center transition-colors",
               isDragging
                 ? "border-[var(--primary)] bg-[var(--accent-soft)]"
                 : "border-[var(--border-strong)] bg-[var(--surface-muted)]/40 hover:border-[var(--primary)]",
             )}
           >
-            <UploadCloud className="h-8 w-8 text-[var(--primary)]" aria-hidden="true" />
-            <p className="mt-2.5 text-sm font-medium">
-              Kéo thả tệp PDF, DOCX hoặc ảnh PNG/JPG vào đây, hoặc <span className="text-[var(--primary)] underline">chọn từ máy</span>
+            <UploadCloud className="h-7 w-7 text-[var(--primary)]" aria-hidden="true" />
+            <p className="mt-2 text-sm font-medium">
+              Kéo thả tệp vào đây hoặc <span className="text-[var(--primary)] underline">chọn từ máy</span>
             </p>
             <p className="mt-1 text-xs text-[var(--text-muted)]">
-              Định dạng hỗ trợ: <code>.pdf</code>, <code>.docx</code>, <code>.png</code>, <code>.jpg</code>, <code>.jpeg</code> · Tối đa 15 MB mỗi tệp · Tối đa 10 tệp/lượt
-            </p>
-            <p className="mt-1 text-[11px] text-[var(--text-muted)]">
-              Tự động áp dụng OCR tiếng Việt/Anh cho PDF scan, ảnh nhúng và ảnh tải lên (chỉ nhận diện văn bản hiển thị, không thay thế phân tích đầy đủ sơ đồ hay công thức toán phức tạp).
+              PDF, DOCX, PNG, JPG · tối đa 15 MB/tệp · 10 tệp/lượt
             </p>
             <input
               ref={fileInputRef}
@@ -462,11 +470,13 @@ export function DocumentsPage() {
             </div>
           )}
 
-          {/* Batch upload summary */}
+          {/* Batch upload summary — compact list */}
           {batchResults && batchResults.length > 0 && (
-            <div className="space-y-2 rounded-xl border border-[var(--border)] bg-[var(--surface-muted)]/30 p-4">
+            <div className="space-y-2 rounded-xl border border-[var(--border)] bg-[var(--surface-muted)]/30 p-3.5">
               <div className="flex items-center justify-between">
-                <h2 className="text-sm font-semibold">Kết quả lượt tải lên gần nhất</h2>
+                <h2 className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                  Kết quả tải lên ({batchResults.length})
+                </h2>
                 <button
                   type="button"
                   onClick={() => setBatchResults(null)}
@@ -476,51 +486,39 @@ export function DocumentsPage() {
                   Đóng
                 </button>
               </div>
-              <ul className="space-y-2">
+              <ul className="divide-y divide-[var(--border)] rounded-lg border border-[var(--border)] bg-[var(--surface)]">
                 {batchResults.map((res, idx) => (
-                  <li
-                    key={`${res.filename}-${idx}`}
-                    className={cn(
-                      "space-y-1.5 rounded-lg border px-3 py-2 text-xs",
-                      res.status === "success" && "border-[var(--success-border)] bg-[var(--success-bg)] text-[var(--success-text)]",
-                      res.status === "failed" && "border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger-text)]",
-                      res.status === "skipped" && "border-[var(--warning-border)] bg-[var(--warning-bg)] text-[var(--warning-text)]",
-                    )}
-                  >
+                  <li key={`${res.filename}-${idx}`} className="space-y-1.5 px-3 py-2 text-xs">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 font-medium">
-                        {res.status === "success" ? (
-                          <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-                        ) : (
-                          <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span
+                        className={cn(
+                          "inline-flex items-center gap-1.5 font-medium",
+                          res.status === "success" && "text-[var(--success-text)]",
+                          res.status === "failed" && "text-[var(--danger-text)]",
+                          res.status === "skipped" && "text-[var(--warning-text)]",
                         )}
-                        <span>{res.filename}</span>
+                      >
+                        {res.status === "success" ? (
+                          <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        ) : (
+                          <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        )}
+                        <span className="text-[var(--text)]">{res.filename}</span>
                       </span>
-                      <span>
+                      <span className="text-[var(--text-muted)]">
                         {res.status === "success" && res.response
                           ? [
-                              "Thành công",
-                              res.response.duplicate_content
-                                ? "Trùng nội dung (đã đồng bộ)"
-                                : res.response.replaced
-                                  ? "Đã cập nhật bản mới"
-                                  : null,
-                              res.response.cleaning_audit &&
-                              ((res.response.cleaning_audit.boilerplate_lines_removed ?? 0) +
-                                (res.response.cleaning_audit.repeated_headers_footers_removed ?? 0) >
-                                0)
-                                ? `Đã lọc ${(res.response.cleaning_audit.boilerplate_lines_removed ?? 0) + (res.response.cleaning_audit.repeated_headers_footers_removed ?? 0)} dòng nhiễu`
-                                : null,
+                              res.response.replaced ? "Đã cập nhật" : "Thành công",
                               res.response.ocr_audit?.ocr_partial
                                 ? "OCR một phần"
                                 : res.response.ocr_audit?.ocr_used
                                   ? res.response.ocr_audit.ocr_low_confidence_pages &&
                                     res.response.ocr_audit.ocr_low_confidence_pages > 0
-                                    ? "OCR (độ tin cậy thấp — cần kiểm tra)"
+                                    ? "OCR (độ tin cậy thấp)"
                                     : "Đã OCR"
                                   : null,
                               (res.response.source_quality_warning_count ?? 0) > 0
-                                ? `${res.response.source_quality_warning_count} cảnh báo chất lượng nguồn`
+                                ? `${res.response.source_quality_warning_count} cảnh báo nguồn`
                                 : null,
                             ]
                               .filter(Boolean)
@@ -533,17 +531,19 @@ export function DocumentsPage() {
                     {res.status === "success" &&
                       res.response?.ocr_audit?.warnings &&
                       res.response.ocr_audit.warnings.length > 0 && (
-                        <ul
-                          data-testid={`upload-ocr-warnings-${idx}`}
-                          className="space-y-1 rounded-md border border-[var(--warning-border)] bg-[var(--warning-bg)] px-2.5 py-1.5 text-[11px] text-[var(--warning-text)]"
-                        >
-                          {res.response.ocr_audit.warnings.map((warning, wIdx) => (
-                            <li key={wIdx} className="flex items-start gap-1.5">
-                              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                              <span>{warning}</span>
-                            </li>
-                          ))}
-                        </ul>
+                        <details className="rounded-md border border-[var(--warning-border)] bg-[var(--warning-bg)] px-2.5 py-1.5 text-[11px] text-[var(--warning-text)]">
+                          <summary className="cursor-pointer font-medium">
+                            Chi tiết cảnh báo OCR ({res.response.ocr_audit.warnings.length})
+                          </summary>
+                          <ul data-testid={`upload-ocr-warnings-${idx}`} className="mt-1 space-y-1">
+                            {res.response.ocr_audit.warnings.map((warning, wIdx) => (
+                              <li key={wIdx} className="flex items-start gap-1.5">
+                                <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" />
+                                <span>{warning}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </details>
                       )}
                   </li>
                 ))}
@@ -620,7 +620,12 @@ export function DocumentsPage() {
                       <div className="min-w-0 space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <FileText className="h-4 w-4 shrink-0 text-[var(--primary)]" aria-hidden="true" />
-                          <span className="truncate font-semibold text-sm">{doc.filename}</span>
+                          <span
+                            className="truncate font-semibold text-sm"
+                            title={doc.document_sha256 ? `SHA-256: ${doc.document_sha256.slice(0, 12)}` : doc.filename}
+                          >
+                            {doc.filename}
+                          </span>
                           <Badge variant="outline">{doc.file_type.toUpperCase()}</Badge>
                           {doc.ocr_partial && (
                             <Badge variant="warning">
@@ -640,36 +645,30 @@ export function DocumentsPage() {
                             </Badge>
                           )}
                         </div>
-                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--text-muted)]">
+                        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[var(--text-muted)]">
                           <span>{doc.page_count} trang</span>
                           <span>·</span>
                           <span>{doc.size_kb !== null ? `${doc.size_kb} KB` : "—"}</span>
                           <span>·</span>
-                          <span>Tải lúc: {formatDate(doc.uploaded_at)}</span>
-                          {doc.document_sha256 && (
-                            <>
-                              <span>·</span>
-                              <span className="font-mono" title="Mã băm SHA-256 nội dung tài liệu">
-                                SHA-256: {doc.document_sha256.slice(0, 8)}
-                              </span>
-                            </>
-                          )}
+                          <span>{formatDate(doc.uploaded_at)}</span>
                         </div>
-                        <p className="truncate font-mono text-[11px] text-[var(--text-muted)]">
-                          ID: {doc.document_id}
-                        </p>
                         {doc.ocr_warnings && doc.ocr_warnings.length > 0 && (
-                          <ul
-                            data-testid={`document-ocr-warnings-${doc.document_id}`}
-                            className="mt-1.5 space-y-1 rounded-md border border-[var(--warning-border)] bg-[var(--warning-bg)] px-2.5 py-1.5 text-[11px] text-[var(--warning-text)]"
-                          >
-                            {doc.ocr_warnings.map((warning, wIdx) => (
-                              <li key={wIdx} className="flex items-start gap-1.5">
-                                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                                <span>{warning}</span>
-                              </li>
-                            ))}
-                          </ul>
+                          <details className="mt-1.5 rounded-md border border-[var(--warning-border)] bg-[var(--warning-bg)] px-2.5 py-1.5 text-[11px] text-[var(--warning-text)]">
+                            <summary className="cursor-pointer font-medium">
+                              Xem cảnh báo OCR ({doc.ocr_warnings.length})
+                            </summary>
+                            <ul
+                              data-testid={`document-ocr-warnings-${doc.document_id}`}
+                              className="mt-1 space-y-1"
+                            >
+                              {doc.ocr_warnings.map((warning, wIdx) => (
+                                <li key={wIdx} className="flex items-start gap-1.5">
+                                  <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" />
+                                  <span>{warning}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          </details>
                         )}
                       </div>
 

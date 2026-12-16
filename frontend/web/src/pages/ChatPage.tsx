@@ -266,12 +266,7 @@ export function ChatPage() {
   return (
     <div className="flex h-full flex-col gap-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Hỏi đáp AI môn DSA</h1>
-          <p className="mt-1 text-sm text-[var(--text-muted)]">
-            Hỏi đáp trực tiếp dựa trên tài liệu bạn đã tải lên.
-          </p>
-        </div>
+        <h1 className="text-2xl font-bold tracking-tight">Hỏi đáp AI</h1>
 
         <div className="flex flex-wrap items-center gap-2">
           <Button
@@ -332,17 +327,12 @@ export function ChatPage() {
       {/* Empty state with suggested questions */}
       {chatMessages.length === 0 && !isSending ? (
         <Card>
-          <CardContent className="space-y-4 p-6">
-            <div className="flex items-start gap-3">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent-text)]">
+          <CardContent className="space-y-4 p-5">
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--accent-soft)] text-[var(--accent-text)]">
                 <Sparkles className="h-4 w-4" aria-hidden="true" />
               </div>
-              <div>
-                <h2 className="text-base font-semibold">Bắt đầu phiên hỏi đáp tài liệu DSA</h2>
-                <p className="mt-1 text-sm text-[var(--text-muted)]">
-                  Chọn câu hỏi gợi ý hoặc nhập câu hỏi của bạn. Câu trả lời được tổng hợp từ tài liệu trong phiên hiện tại.
-                </p>
-              </div>
+              <h2 className="text-sm font-semibold">Bắt đầu phiên hỏi đáp tài liệu DSA</h2>
             </div>
 
             <div className="grid gap-2.5 sm:grid-cols-2">
@@ -483,9 +473,9 @@ export function ChatPage() {
                         </Badge>
                       )}
                       {item.process_time_ms && (
-                        <span className="inline-flex items-center gap-1">
+                        <span className="inline-flex items-center gap-1" title="Thời gian xử lý phản hồi">
                           <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                          <span>Thời gian xử lý API: {item.process_time_ms} ms</span>
+                          <span>{item.process_time_ms} ms</span>
                         </span>
                       )}
                     </div>
@@ -502,11 +492,8 @@ export function ChatPage() {
             >
               <div className="flex items-center gap-2 font-medium text-[var(--accent-text)]">
                 <Loader2 className="h-4 w-4 animate-spin shrink-0" aria-hidden="true" />
-                <span>Đang tìm kiếm trong tài liệu và tổng hợp câu trả lời…</span>
+                <span>Đang tìm tài liệu và tạo câu trả lời…</span>
               </div>
-              <p className="text-xs text-[var(--text-muted)]">
-                Trên môi trường CPU, bước Reranking và sinh câu trả lời có thể mất vài giây tới tối đa 90 giây.
-              </p>
               <div>
                 <Button type="button" variant="outline" size="sm" onClick={handleCancelWait}>
                   <Square className="h-3.5 w-3.5" aria-hidden="true" />
@@ -553,15 +540,9 @@ export function ChatPage() {
         )}
 
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] pt-2">
-          <div className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
-            <span className={cn(overLimit && "font-semibold text-[var(--danger-text)]")}>
-              {trimmedLen}/{MAX_CHAT_QUERY_LENGTH} ký tự
-            </span>
-            <span>·</span>
-            <Badge variant="outline" className="text-[11px]">
-              Gửi tối đa 6 tin gần nhất
-            </Badge>
-          </div>
+          <span className={cn("text-xs text-[var(--text-muted)]", overLimit && "font-semibold text-[var(--danger-text)]")}>
+            {trimmedLen}/{MAX_CHAT_QUERY_LENGTH}
+          </span>
 
           <Button
             type="submit"

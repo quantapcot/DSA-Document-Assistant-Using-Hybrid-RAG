@@ -57,16 +57,16 @@ export function DashboardPage() {
   if (authStatus !== "authenticated" || !user) {
     return (
       <div className="space-y-4">
-        <h1 className="text-2xl font-bold tracking-tight">Bảng điều khiển học tập cá nhân</h1>
+        <h1 className="text-2xl font-bold tracking-tight">Bảng điều khiển</h1>
         <Card>
           <CardContent className="p-6">
             <EmptyState
               icon={<LayoutDashboard className="h-5 w-5 text-[var(--primary)]" aria-hidden="true" />}
-              title="Đăng nhập để xem tiến độ & lịch sử học tập"
-              description="Bảng điều khiển lưu trữ kết quả trắc nghiệm do máy chủ chấm điểm, lộ trình đã lưu, chủ đề cần ôn tập và lịch sử hội thoại theo tài khoản."
+              title="Đăng nhập để theo dõi tiến độ"
+              description="Lưu kết quả trắc nghiệm, lộ trình ôn tập và chủ đề cần cải thiện theo tài khoản."
               action={
                 <Link to="/login">
-                  <Button type="button">Đăng nhập ngay</Button>
+                  <Button type="button">Đăng nhập</Button>
                 </Link>
               }
             />
@@ -82,10 +82,8 @@ export function DashboardPage() {
     <div className="space-y-6">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Bảng điều khiển học tập</h1>
-          <p className="mt-1 text-sm text-[var(--text-muted)]">
-            Tổng hợp dữ liệu học tập thực tế của <strong>{user.email}</strong> (không dùng dữ liệu giả).
-          </p>
+          <h1 className="text-2xl font-bold tracking-tight">Bảng điều khiển</h1>
+          <p className="mt-0.5 text-sm text-[var(--text-muted)]">{user.email}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Link to="/quiz">
@@ -193,14 +191,11 @@ export function DashboardPage() {
           {/* Rule-based Recommendations */}
           {data.recommendations.length > 0 && (
             <Card>
-              <CardHeader>
+              <CardHeader className="pb-3">
                 <CardTitle className="flex items-center gap-2 text-base">
                   <Compass className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
-                  <span>Gợi ý học tập tiếp theo (Rule-based)</span>
+                  <span>Gợi ý học tập tiếp theo</span>
                 </CardTitle>
-                <CardDescription>
-                  Suy luận hoàn toàn từ kết quả kiểm tra, tiên quyết lộ trình và hoạt động thực tế (không gọi LLM).
-                </CardDescription>
               </CardHeader>
               <CardContent className="space-y-2.5">
                 {data.recommendations.map((rec, idx) => (
@@ -234,10 +229,10 @@ export function DashboardPage() {
           {/* Topic Progress & Weak Topics */}
           {data.topic_progress.length > 0 && (
             <Card>
-              <CardHeader>
+              <CardHeader className="pb-3">
                 <CardTitle className="flex items-center gap-2 text-base">
                   <BookOpen className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
-                  <span>Tiến độ theo chủ đề (Tách biệt Mức độ tương tác &amp; Đánh giá)</span>
+                  <span>Tiến độ theo chủ đề</span>
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-2">

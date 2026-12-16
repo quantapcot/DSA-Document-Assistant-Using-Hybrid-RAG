@@ -265,7 +265,7 @@ describe("State 6.6.5 / 6.6.6 — Frontend AI Code Tutor Integration", () => {
 
     // Verify Judge-unavailable notice & all 9 modes rendered
     expect(await screen.findByTestId("tutor-judge-unavailable-notice")).toHaveTextContent(
-      /Chưa tích hợp hệ thống chấm bài Judge/i,
+      /chưa kết nối máy chấm/i,
     );
     expect(await screen.findByTestId("tutor-mode-explain_code")).toBeInTheDocument();
     expect(screen.getByTestId("tutor-mode-dsa_knowledge")).toBeEnabled();

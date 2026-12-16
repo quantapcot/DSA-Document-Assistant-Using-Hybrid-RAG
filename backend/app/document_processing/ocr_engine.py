@@ -297,6 +297,12 @@ def _ocr_with_easyocr(
     except RuntimeError as exc:
         if gpu:
             logger.warning("EasyOCR GPU failed (%s); falling back to CPU with explicit warning.", exc)
+            try:
+                import torch
+                if torch.cuda.is_available():
+                    torch.cuda.empty_cache()
+            except Exception:
+                pass
             actual_device = "cpu"
             reader = _get_easyocr_reader(languages, False, model_dir, download_enabled)
             detections = reader.readtext(arr, detail=1, paragraph=False)
